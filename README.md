@@ -4,9 +4,11 @@ Save one contact. Pay anyone from the chat you're already in.
 
 You text Penny "send maya 20 for dinner". Penny says it back, you say yes, and Maya gets euros in her own chat, even if she uses a different app from yours.
 
+It is for people who send money to friends and family in other countries, and already talk to them in a chat.
+
 Built for Stellar Hacks: Full Orbit. Test money only.
 
-## Run it
+## How to run
 
 You need Node 22.18 or newer.
 
@@ -19,11 +21,18 @@ Then open http://localhost:5210/try. You are Leo on the left, Maya is on the rig
 The landing is at http://localhost:5210 and the app at http://localhost:5210/app.
 
 ```bash
-npm test          # what Penny understands, limits, repeats, bad networks
+npm test          # what Penny understands, limits, repeats, bad networks, restarts
 npm run crowd     # two people paying at the same moment, with test money, while the site is running
+npm run kill      # kills its own server in the middle of eight payments, then counts them on the ledger
 ```
 
-To put Penny on Telegram, set `TELEGRAM_BOT_TOKEN` (see `.env.example`) and start it again.
+`npm run kill` needs `npm run build` first, and your own Penny stopped.
+
+No environment variables are needed. They are all listed in `.env.example`. To put Penny on Telegram, set `TELEGRAM_BOT_TOKEN` and start it again.
+
+## Put it online
+
+It needs one server that stays on, with a disk. On Railway, `railway.json` has the build, the start command and the health check (`/api/health`). Add a volume, and Penny keeps everything on it.
 
 ## What works
 
@@ -31,8 +40,10 @@ To put Penny on Telegram, set `TELEGRAM_BOT_TOKEN` (see `.env.example`) and star
 - **Texting like a person.** "actually make it 30", "yes but only 10", "yh", "send dad and sam 10 each", "how much do i have left", "did maya get it". Changing a payment kills the old one. A yes buried in a longer text approves nothing.
 - **The daily limit.** A plain yes covers $50 a day, and the network enforces it, not our server. Above it, Penny asks for Face ID.
 - **No double payments.** Each approval carries a number made from the payment, and the network accepts it once.
-- **A bad network.** Penny says it does not know, keeps looking, and only says the money stayed when it can no longer leave.
+- **A bad network.** Penny says it does not know, keeps looking, and only says the money stayed when it can no longer leave. A text that did not go stays on the screen until you send it again.
+- **A restart.** Chats, accounts and payments on their way are in one file, `penny.db`. Stop the server at any moment, and the next one finishes the same payment, once.
 - **The app.** The same account and the same Penny, as one screen.
+- **One account, more than one chat.** A code from the app puts Telegram on that same account, as Leo or as Maya. It works once, for ten minutes.
 
 Plain code reads the texts and decides, in `lib/brain`. No model is involved.
 
@@ -42,7 +53,7 @@ Plain code reads the texts and decides, in `lib/brain`. No model is involved.
 - **Leo and Maya are made up, and so are their chat apps.** The Telegram bot is written and has only met a stand-in for Telegram (`scripts/pretend-telegram.mjs`), because it needs a token. Penny is not on iMessage. "Text Penny" opens the two chats until there is a bot.
 - **Our server opens each demo account and keeps an owner key to it**, even after a visitor adds their own passkey. In a real product the passkey would be the only owner from the start.
 - Face ID has been tried with a stand-in key in the browser, not yet with a real face on a real phone.
-- The chats are kept in memory. Restart the server and they start again.
+- A demo account that nobody uses for a week is forgotten.
 - Raising the limit above $50 works on the network but is not in the app.
 - Splitting a bill, monthly payments, sending to a bank and "Keep it" are not built.
 

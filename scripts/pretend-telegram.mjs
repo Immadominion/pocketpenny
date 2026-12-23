@@ -5,7 +5,11 @@
      TELEGRAM_BOT_TOKEN=1:pretend-token-pretend-token-pretend TELEGRAM_API_URL=http://localhost:5299 npm start
 
    A line starting with "tap" presses that button under the newest message that has it.
-   "forward" passes the words on as somebody else's, and "old tap" presses the first Yes ever shown. */
+   "forward" passes the words on as somebody else's, and "old tap" presses the first Yes ever shown.
+   "app ..." is Leo texting in Penny's own app. "link leo" or "link maya" puts this chat on that same
+   account, with a code from the app:
+
+     node scripts/pretend-telegram.mjs "link maya" "app send maya 20 for dinner" "app yes" "who paid me" */
 
 import { createServer } from "node:http";
 
@@ -14,6 +18,7 @@ const script = lines.length ? lines : [
   "/start", "send maya 20 for dinner", "actually make it 10", "old tap Yes", "forward yes", "tap Yes",
   "did maya get it", "send dad 60", "5", "yh", "how much do i have left",
 ];
+const SITE = process.env.PENNY_URL ?? "http://127.0.0.1:5210";
 const me = { id: 7, is_bot: false, first_name: "Ada" }, chat = { id: 7, type: "private" };
 const shown = new Map(), pending = [];
 let id = 1, update = 1, wake = () => {}, firstYes, lastHeard = Date.now();
@@ -56,12 +61,37 @@ createServer(async (req, res) => {
 const push = (u) => { pending.push({ update_id: update++, ...u }); wake(); };
 const moving = () => [...shown.values()].some((m) => /^(Sending|Still on its way):/.test(m.text));
 
+/** Leo's phone, with Penny's own app on it. */
+let cookie = "", seen;
+async function app(body) {
+  const res = await fetch(`${SITE}/api/penny`, {
+    method: body ? "POST" : "GET", headers: { cookie, origin: SITE, "content-type": "application/json" },
+    ...(body ? { body: JSON.stringify({ ...body, seen }) } : {}),
+  });
+  cookie = res.headers.get("set-cookie")?.split(";")[0] ?? cookie;
+  if (!res.ok) throw new Error(`the app got ${res.status}`);
+  const view = await res.json();
+  seen = view.waiting?.id;
+  return view;
+}
+
 await new Promise((r) => { const ready = methods.getUpdates; methods.getUpdates = (p) => { r(); return ready(p); }; });
 for (const step of script) {
   const tap = /^(old )?tap (.+)$/.exec(step), forward = /^forward (.+)$/.exec(step);
-  console.log(`Ada    ${step}`);
+  const inApp = /^app (.+)$/.exec(step), link = /^link (leo|maya)$/.exec(step);
+  console.log(inApp ? `app    Leo: ${inApp[1]}` : `Ada    ${step}`);
   lastHeard = Infinity;
-  if (tap) {
+  if ((inApp || link) && !cookie) await app();
+  if (inApp) {
+    let view = await app({ do: "text", from: "leo", text: inApp[1] });
+    while (view.moving) { await new Promise((r) => setTimeout(r, 700)); view = await app(); }
+    const line = view.leo.findLast((l) => l.from !== "me");
+    console.log(`app    Penny: ${line.kind === "text" ? line.text : line.status}   ($${view.balance / 100} left, linked to ${JSON.stringify(view.linked)})`);
+    lastHeard = Date.now();
+  } else if (link) {
+    const { code } = await app({ do: "link", side: link[1] });
+    push({ message: { message_id: id++, date: Math.floor(Date.now() / 1_000), chat, from: me, text: `/start ${code.code.replace("-", "")}` } });
+  } else if (tap) {
     const under = tap[1] ? firstYes : [...shown.values()].findLast((m) => m.buttons.some((b) => b.text === tap[2]))?.message_id;
     push({ callback_query: { id: String(update), from: me, data: tap[2] === "Yes" ? "yes" : "no", message: { message_id: under, chat } } });
   } else {

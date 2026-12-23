@@ -26,7 +26,7 @@ const gotMoney = (view: View | null) => (view?.maya ?? []).filter((l): l is Extr
    and a switch at the top picks up Maya's. */
 export default function TryPenny() {
   const penny = usePenny();
-  const { view, ghost, face, problem, send, tap, useFace, startOver } = penny;
+  const { view, ghost, unsent, face, problem, send, resend, tap, useFace, startOver } = penny;
   const [holding, setHolding] = useState<Who>("leo");
   const arrived = gotMoney(view);
   const seen = useRef<number | null>(null);
@@ -78,7 +78,9 @@ export default function TryPenny() {
           photo={ME.photo}
           app={ME.app}
           lines={view?.leo ?? []}
-          ghost={ghost?.from === "leo" ? ghost.text : null}
+          ghost={ghost?.from === "leo" ? ghost : null}
+          unsent={unsent.filter((t) => t.from === "leo")}
+          onResend={resend}
           busy={!view || !!ghost || !!face}
           approve={{ waiting: view?.waiting ?? null, face, onTap: tap, onFace: useFace }}
           ideas={ideasFor(view)}
@@ -104,7 +106,9 @@ export default function TryPenny() {
           photo={MAYA.photo}
           app={MAYA.app}
           lines={view?.maya ?? []}
-          ghost={ghost?.from === "maya" ? ghost.text : null}
+          ghost={ghost?.from === "maya" ? ghost : null}
+          unsent={unsent.filter((t) => t.from === "maya")}
+          onResend={resend}
           busy={!view || !!ghost}
           ideas={arrived.length ? ["who paid me", "how much do i have"] : []}
           placeholder="Text Penny"

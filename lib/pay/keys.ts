@@ -5,9 +5,10 @@ import { createECDH, createHmac, createPrivateKey, randomBytes, sign as nodeSign
 import { existsSync, linkSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
+import { HOME } from "../keep.ts";
 import { assertion, rawSignature, sha256, type Signer } from "./signing.ts";
 
-const FILE = join(process.cwd(), ".penny-seed");
+const FILE = join(HOME, ".penny-seed");
 
 function readSeed(): Buffer {
   const given = process.env.PENNY_SEED?.trim();
@@ -25,6 +26,9 @@ function readSeed(): Buffer {
 }
 let seed: Buffer | undefined;
 const derive = (label: string) => createHmac("sha256", (seed ??= readSeed())).update(label).digest();
+
+/** Stands for something we need to recognise again but not to know, like a visitor's address or a code. */
+export const nameless = (what: string) => derive(`nameless ${what}`).toString("base64url").slice(0, 22);
 
 export const keypair = (label: string) => Keypair.fromRawEd25519Seed(derive(label));
 

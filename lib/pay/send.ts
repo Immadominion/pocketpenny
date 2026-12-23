@@ -1,15 +1,18 @@
 /* One payment to one person, from an approved read-back to its end. */
 
+import { xdr } from "@stellar/stellar-sdk";
 import type { Cents } from "../money.ts";
 import type { Person } from "../people.ts";
-import { carry, outlive, type Ticket } from "./courier.ts";
+import { carry } from "./courier.ts";
+import { payOnce, type Result, type Steps, type Tell, type Why } from "./once.ts";
 import {
-  REASON, Refused, addPasskey, askFor, balanceOf, faceSignature, network, prepare, quote, sendDollars, sendEuros, toCents, units, type Approval,
+  FACE_RULE, REASON, Refused, addPasskey, askFor, balanceOf, faceSignature, hasPasskey, network, prepare, quote, sendDollars, sendEuros, toCents, units, type Approval,
 } from "./stellar.ts";
 import type { Agreed, Key, Signer } from "./signing.ts";
-import { addressOf, leftDesk, penny, reserveEuros, retry, returnEuros, withChannel, type Visitor } from "./treasury.ts";
+import { addressOf, book, channelOf, leftDesk, penny, reserveEuros, retry, returnEuros, withChannel, type Visitor } from "./treasury.ts";
 import net from "./network.json" with { type: "json" };
 
+export type { Result, Tell };
 export type Order = {
   /** never used for another payment: the network refuses a second one that carries it */
   id: string;
@@ -18,11 +21,6 @@ export type Order = {
   /** what the read-back promised. They get this much or more, or the payment does not happen. */
   eurCents?: Cents;
 };
-
-export type Result =
-  | { status: "landed"; receipt?: string; eurCents?: Cents }
-  /** in every case below, the money is still where it was */
-  | { status: "failed"; why: "no line" | "rate moved" | "no euros" | "refused" };
 
 const agreedFor = (v: Visitor, o: Order, byFace: boolean): Agreed =>
   o.eurCents != null
@@ -37,52 +35,50 @@ async function signOnce(signer: Signer, agreed: Agreed, id: string): Promise<App
   return { entry: draft.signedBy(signer, await signer.sign(draft.digest)), until: draft.until };
 }
 
-/** What the chat wants to hear about on the way. Until `leaving`, nothing has been sent. */
-export type Tell = { leaving(): void; slow(): void };
-
+/** Pays, or carries on with a payment that was already under way. `approve` is only called for a payment nobody has signed yet. */
 async function deliver(v: Visitor, o: Order, byFace: boolean, approve: (agreed: Agreed) => Promise<Approval>, tell: Tell): Promise<Result> {
-  const inEuros = o.eurCents != null;
+  const inEuros = o.eurCents != null, agreed = agreedFor(v, o, byFace);
   let release = () => {};
-  if (inEuros) {
-    try { release = await reserveEuros(units(o.eurCents!)); }
-    catch { return { status: "failed", why: "no euros" }; }
-  }
-  try {
-    const agreed = agreedFor(v, o, byFace);
-    let dollars: bigint, approval: Approval, euros: bigint | undefined;
-    try {
-      [dollars, approval, euros] = await Promise.all([
-        retry("counting the money", 90, () => balanceOf(net.dollar.contract, v.account)),
-        approve(agreed),
-        inEuros ? retry("asking the rate", 90, () => quote(units(o.cents)), isRefusal) : undefined,
-      ]);
-    } catch (e) { return { status: "failed", why: isRefusal(e) ? "refused" : "no line" }; }
-    // the usual reason for a no, found while the approval is still in our own hands
-    if (euros != null && euros < units(o.eurCents!)) return { status: "failed", why: "rate moved" };
-    const before = { account: v.account, dollars };
-
-    return await withChannel(async (channel) => {
-      let ticket: Ticket;
-      // the same approval each time, for as long as it is good
-      try { ticket = { ...(await retry("getting ready to send", 25, () => prepare(agreed, approval, channel), isRefusal)), before }; }
-      catch (e) {
-        // it was never sent, but a server has seen the approval. Only once it has run out is the money sure to stay.
-        if (await outlive(network, { until: approval.until, before })) return { status: "landed", ...(inEuros ? { eurCents: o.eurCents } : {}) };
-        if (!(e instanceof Refused)) return { status: "failed", why: "no line" };
-        const has = (code: number) => e.codes.includes(code);
-        if (inEuros && has(REASON.belowMinimum)) return { status: "failed", why: "rate moved" };
-        if (inEuros && has(REASON.outOfEuros)) return { status: "failed", why: "no euros" };
-        console.warn(`penny: refused before sending: ${e.message} ${e.codes}`);
-        return { status: "failed", why: "refused" };
+  const steps: Steps = {
+    async approve() {
+      if (inEuros) {
+        try { release = await reserveEuros(units(o.eurCents!)); }
+        catch { return { why: "no euros" }; }
       }
-      tell.leaving();
-      const end = await carry(network, ticket, tell.slow);
-      if (end.status === "failed") return { status: "failed", why: "refused" };
-      const euros = inEuros ? (end.euros ?? units(o.eurCents!)) : 0n;
-      if (inEuros) leftDesk(euros);
-      return { status: "landed", ...(end.hash ? { receipt: `https://stellar.expert/explorer/testnet/tx/${end.hash}` } : {}), ...(inEuros ? { eurCents: toCents(euros) } : {}) };
-    });
-  } finally {
+      try {
+        const [dollars, { entry, until }, euros] = await Promise.all([
+          retry("counting the money", 90, () => balanceOf(net.dollar.contract, v.account)),
+          approve(agreed),
+          inEuros ? retry("asking the rate", 90, () => quote(units(o.cents)), isRefusal) : undefined,
+        ]);
+        // the usual reason for a no, found while the approval is still in our own hands
+        if (euros != null && euros < units(o.eurCents!)) return { why: "rate moved" };
+        return { entry: entry.toXdr("base64"), until, account: v.account, dollars: `${dollars}` };
+      } catch (e) { return { why: isRefusal(e) ? "refused" : "no line" }; }
+    },
+    seal({ entry, until }, channel) {
+      const approval = { entry: xdr.SorobanAuthorizationEntry.fromXdr(entry, "base64"), until };
+      // the same approval each time, for as long as it is good
+      return retry("getting ready to send", 25, () => prepare(agreed, approval, channelOf(channel)), isRefusal);
+    },
+    whyNot(e): Why {
+      if (!(e instanceof Refused)) return "no line";
+      if (inEuros && e.codes.includes(REASON.belowMinimum)) return "rate moved";
+      if (inEuros && e.codes.includes(REASON.outOfEuros)) return "no euros";
+      console.warn(`penny: refused before sending: ${e.message} ${e.codes}`);
+      return "refused";
+    },
+    withChannel: (fn, held) => withChannel((channel) => fn(channel.publicKey()), held),
+    landed({ hash, euros }) {
+      if (inEuros) leftDesk(euros ?? units(o.eurCents!));
+      return {
+        status: "landed", ...(hash ? { receipt: `https://stellar.expert/explorer/testnet/tx/${hash}` } : {}),
+        ...(inEuros ? { eurCents: euros != null ? toCents(euros) : o.eurCents } : {}),
+      };
+    },
+  };
+  try { return await payOnce(o.id, book(), network, steps, tell); }
+  finally {
     release();
     if (inEuros) void returnEuros(o.person.id);
   }
@@ -91,6 +87,12 @@ async function deliver(v: Visitor, o: Order, byFace: boolean, approve: (agreed: 
 /** On a plain yes, up to the daily limit, which the account itself enforces. */
 export const sendOnYes = (v: Visitor, o: Order, tell: Tell) =>
   deliver(v, o, false, (agreed) => signOnce(penny, agreed, o.id), tell);
+
+/** True once a payment was signed, whatever became of it. */
+export const begun = (id: string) => book().has(id);
+/** Carries on after a restart, with what was signed before it and nothing else. */
+export const carryOn = (v: Visitor, o: Order, byFace: boolean, tell: Tell) =>
+  deliver(v, o, byFace, () => { throw new Error("nothing was signed for this one"); }, tell);
 
 // ---------- Face ID ----------
 
@@ -119,8 +121,9 @@ export function passkeyFrom(spki: string): Key {
   if (der.length !== 91 || publicKey[0] !== 4) throw new Error("not a passkey we can use");
   return { verifier: net.passkeyVerifier, publicKey };
 }
-/** Makes the visitor's passkey an owner of their account. */
+/** Makes the visitor's passkey an owner of their account. Safe to ask for again with the same passkey. */
 export async function learnFace(v: Visitor, passkey: Key, id: string) {
+  if (await retry("looking for the passkey", 25, () => hasPasskey(v.account, passkey))) return;
   const agreed = addPasskey(v.account, passkey);
   const approval = await signOnce(v.owner, agreed, id);
   await withChannel(async (channel) => {

@@ -1,23 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { inMemory, type Keep } from "../keep.ts";
 import type { Result } from "../pay/send.ts";
-import { createDemo, household, type Demo, type Line, type Money } from "./demo.ts";
+import { household } from "./address.ts";
+import { createDemo, type Demo, type Line, type Money } from "./demo.ts";
+import { codeIn, createCodes, GOOD_FOR } from "./link.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 1));
 const LANDED: Result = { status: "landed", receipt: "https://example.test/tx/1", eurCents: 1_870 };
 
-function pretend(over: Partial<Money> = {}) {
+function pretend(over: Partial<Money> = {}, keep: Keep = inMemory()) {
   const orders: string[] = [];
+  let accounts = 0;
   const money: Money = {
     warmUp() {}, roomForOneMore: () => true,
     market: async () => ({ rateMicros: 934_632, euroRoom: 2_300, fresh: true }),
-    takeAccount: async () => ({ account: "C", owner: {} as never }),
+    takeAccount: async () => ({ account: `C${++accounts}`, salt: "salt", owner: {} as never }),
+    visitorFrom: (o) => ({ ...o, owner: {} as never }), begun: () => false, carryOn: async () => { throw new Error("nothing to carry on"); },
     sendOnYes: async (_v, o) => { orders.push(`${o.id.split(".").slice(1).join(".")} ${o.person.id} ${o.cents}`); return o.eurCents != null ? LANDED : { status: "landed", receipt: "r" }; },
     challengeFor: async (_v, o) => ({ challenge: `sign ${o.person.id} ${o.cents}`, send: async () => { orders.push(`face ${o.person.id} ${o.cents}`); return { status: "landed", receipt: "r" }; } }),
     learnFace: async () => {}, passkeyFrom: () => ({ verifier: "V", publicKey: new Uint8Array(65) }),
     ...over,
   };
-  return { demo: createDemo(money), orders };
+  return { demo: createDemo(money, keep), orders, keep };
 }
 type S = ReturnType<Demo["open"]>;
 /** Someone typing with Penny's newest read-back in front of them. */
@@ -56,7 +61,7 @@ test("starting over is a new chat, and one address cannot use up all the account
   const { demo } = pretend();
   let s = demo.open("1.2.3.4");
   const first = s.id;
-  for (let i = 0; i < 31; i++) { if (i) s = demo.open("1.2.3.4", s); s.texts = []; await texts(demo, s, "leo", "send dad 5"); }
+  for (let i = 0; i < 11; i++) { if (i) s = demo.open("1.2.3.4", s); s.texts = []; await texts(demo, s, "leo", "send dad 5"); }
   assert.equal(last(s.leo), "A lot of people are trying me right now. Come back in a few minutes.");
   assert.equal(demo.find(first), undefined);
   const other = demo.open("5.6.7.8");
@@ -223,4 +228,176 @@ test("everyone in one home counts as one address", () => {
     ["1.2.3.4", "1.2.3.4"], ["::ffff:1.2.3.4", "1.2.3.4"], ["2001:db8:0:1:aaaa::5", "2001:db8:0:1"],
     ["2001:0db8:0000:0001:bbbb:1:2:3", "2001:db8:0:1"], ["2001:db8::1", "2001:db8:0:0"], ["::1", "0:0:0:0"],
   ]) assert.equal(household(ip), home);
+});
+
+// ---------- the server stops and starts again ----------
+
+/** The old server is gone: it never hears back about anything. */
+const HANGS: Partial<Money> = { sendOnYes: () => new Promise(() => {}) };
+
+test("after a restart the chat, the money and the waiting payment are still there", async () => {
+  const { demo, keep } = pretend();
+  const s = demo.open("home");
+  await texts(demo, s, "leo", "send dad 5");
+  await texts(demo, s, "leo", "yes");
+  await settledDown(demo, s);
+  demo.limit(s, 3_000);
+  await texts(demo, s, "leo", "send maya 20 for dinner");
+  await tick();
+  const before = demo.view(s);
+
+  const back = pretend({ takeAccount: async () => { throw new Error("it has one"); } }, keep);
+  const again = back.demo.find(s.id)!;
+  assert.equal(JSON.stringify(back.demo.view(again)), JSON.stringify(before));
+  assert.equal(again.visitor!.account, "C1");
+  await texts(back.demo, again, "leo", "yh");
+  await settledDown(back.demo, again);
+  assert.deepEqual([back.orders, back.demo.view(again).balance], [["2.0 maya 2000"], 7_500]);
+});
+
+test("a page nobody used is not written down", async () => {
+  const { demo, keep } = pretend();
+  demo.open("home");
+  await tick();
+  assert.deepEqual(keep.all("chat"), []);
+});
+
+test("stopped before anything was signed: a fresh yes still goes, an old one does not", async (t) => {
+  for (const [minutes, says] of [[1, "Sent. Dad has it."], [20, "$5 to Dad. Send it?"]] as const) {
+    const { demo, keep } = pretend(HANGS);
+    const s = demo.open();
+    await texts(demo, s, "leo", "send dad 5");
+    await texts(demo, s, "leo", "yes");
+    await tick();
+    const now = Date.now() + minutes * 60_000;
+    t.mock.method(Date, "now", () => now);
+    const back = pretend({}, keep), again = back.demo.find(s.id)!;
+    assert.equal(back.demo.view(again).moving, true);
+    await settledDown(back.demo, again);
+    assert.equal(last(again.leo), says);
+    assert.equal(back.orders.length, minutes === 1 ? 1 : 0);
+    if (minutes > 1) assert.ok(again.leo.some((l) => l.kind === "text" && l.text === "I was away for a bit. Your $5 never left."));
+    assert.equal(back.demo.view(again).balance, minutes === 1 ? 9_500 : 10_000);
+    t.mock.restoreAll();
+  }
+});
+
+test("stopped after it was signed: the same payment is carried on, however late, and told once", async (t) => {
+  const { demo, keep } = pretend({ sendOnYes: (_v, o, tell) => { tell.leaving(); if (o.person.id === "dad") return Promise.resolve({ status: "landed", receipt: "d" }); tell.slow(); return new Promise(() => {}); } });
+  const s = demo.open();
+  await texts(demo, s, "leo", "send dad and maya 10 each");
+  await texts(demo, s, "leo", "yes");
+  await tick();
+  assert.equal(money(s.leo).filter((l) => l.kind === "money" && l.status === "unsure").length, 1);
+  const now = Date.now() + 3 * 3_600_000;
+  t.mock.method(Date, "now", () => now);
+  const carried: string[] = [];
+  const back = pretend({
+    begun: (id) => id.endsWith(".1"), sendOnYes: async () => { throw new Error("never signed again"); },
+    carryOn: async (v, o, byFace, tell) => { carried.push(`${v.account} ${o.person.id} ${byFace}`); tell.slow(); return LANDED; },
+  }, keep);
+  const again = back.demo.find(s.id)!;
+  await settledDown(back.demo, again);
+  // Dad's was over before the stop, so nobody touches it
+  assert.deepEqual(carried, ["C1 maya false"]);
+  assert.equal(last(again.leo), "Sent. Dad and Maya have it.");
+  assert.equal(again.leo.filter((l) => l.kind === "text" && /network is slow/.test(l.text)).length, 1);
+  assert.deepEqual([money(again.maya).length, back.demo.view(again).balance], [1, 8_000]);
+  // and once more: nothing is left to do
+  await tick();
+  const third = pretend({ carryOn: async () => { throw new Error("done already"); } }, keep);
+  assert.equal(third.demo.view(third.demo.find(s.id)!).moving, false);
+});
+
+test("the pay step breaks: it is done again, and the chat never gets stuck", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(console, "error", () => {});
+  let broken = 2;
+  const { demo } = pretend({ begun: () => { if (broken-- > 0) throw new Error("disk"); return false; } });
+  const s = demo.open();
+  await texts(demo, s, "leo", "send dad 5");
+  await texts(demo, s, "leo", "yes");
+  for (let i = 0; i < 4; i++) { await new Promise(setImmediate); t.mock.timers.tick(4_000); }
+  await new Promise(setImmediate);
+  assert.deepEqual([last(s.leo), demo.view(s).moving], ["Sent. Dad has it.", false]);
+});
+
+test("Face ID cut short: the same passkey is finished, never a second one", async (t) => {
+  const learned: string[] = [];
+  const passkeyFrom: Money["passkeyFrom"] = (spki) => ({ verifier: spki, publicKey: new Uint8Array(65) });
+  const { demo, keep } = pretend({ passkeyFrom, learnFace: async () => { throw new Error("line went"); } });
+  const s = demo.open();
+  await texts(demo, s, "leo", "send dad 60");
+  await assert.rejects(demo.faceLearn(s, "cred", "first"));
+  await assert.rejects(demo.faceLearn(s, "cred 2", "second"), { name: "PennyBusy" });
+  await tick();
+  const back = pretend({ passkeyFrom, learnFace: async (_v, key) => { learned.push(key.verifier); } }, keep), again = back.demo.find(s.id)!;
+  assert.deepEqual(await back.demo.faceAsk(again, back.demo.view(again).waiting!.id), { credentialId: "cred", challenges: ["sign dad 6000"] });
+  assert.deepEqual(learned, ["first"]);
+});
+
+test("the same text sent again, because the page never heard back, is said once", async () => {
+  const { demo, orders } = pretend();
+  const s = demo.open();
+  const say = (words: string, key: string) => { const on = demo.view(s).waiting?.id; return demo.text(s, "leo", words, (id) => id === on, { key }); };
+  await say("send dad 5", "a");
+  await say("send dad 5", "a");
+  assert.equal(s.leo.filter((l) => l.kind === "text" && l.from === "me").length, 1);
+  await say("yes", "b");
+  await say("yes", "b");
+  await settledDown(demo, s);
+  assert.equal(orders.length, 1);
+});
+
+test("the daily limit is for a day", async (t) => {
+  const { demo } = pretend();
+  const s = demo.open();
+  await texts(demo, s, "leo", "send dad 40");
+  await texts(demo, s, "leo", "yes");
+  await settledDown(demo, s);
+  await texts(demo, s, "leo", "send sam 20");
+  assert.equal(demo.view(s).waiting!.needs, "face");
+  const later = Date.now() + 25 * 3_600_000;
+  t.mock.method(Date, "now", () => later);
+  await texts(demo, s, "leo", "send sam 20");
+  assert.equal(demo.view(s).waiting!.needs, "yes");
+});
+
+// ---------- one account in two places ----------
+
+test("a code works once, for ten minutes, and a new one replaces it", () => {
+  const codes = createCodes(inMemory()), now = 1_000_000;
+  const { code } = codes.make("a", "leo", now);
+  assert.equal(codeIn(code), code);
+  assert.equal(codeIn(` ${code.toLowerCase().replace("-", "")} `), code);
+  assert.deepEqual(codes.use(code, now), { chat: "a", side: "leo", until: now + GOOD_FOR });
+  assert.equal(codes.use(code, now), null);
+  const old = codes.make("a", "leo", now).code, maya = codes.make("a", "maya", now).code, fresh = codes.make("a", "leo", now).code;
+  assert.equal(codes.use(old, now), null);
+  assert.equal(codes.use(maya, now)!.side, "maya");
+  assert.equal(codes.use(fresh, now + GOOD_FOR), null);
+});
+
+test("nothing people really say looks like a code", () => {
+  for (const words of ["send maya", "send 2999", "SEND MAYA", "pay sam 5", "yes", "thankyou", "20 to sam", "2345 6789", "sendmaya", "maya 25", "K7QM"]) assert.equal(codeIn(words), null, words);
+});
+
+test("a linked chat is the same account, and starting over keeps it", async () => {
+  const { demo, keep } = pretend();
+  const s = demo.open("home");
+  assert.equal(demo.link("K7QM-4XPD", 7, "Ada"), null);
+  const { code } = demo.linkCode(s, "leo");
+  assert.deepEqual({ ...demo.link(code, 7, "Ada")!, s: 0 }, { s: 0, side: "leo" });
+  assert.equal(demo.link(code, 8, "Eve"), null);
+  assert.deepEqual([demo.view(s).linked.leo, demo.linkedTo(8)], ["Ada", undefined]);
+  await tick();
+  assert.equal(pretend({}, keep).demo.linkedTo(7)!.s.id, s.id);
+  const next = demo.open("home", s);
+  assert.equal(demo.linkedTo(7)!.s, next);
+  // the same Telegram on another account leaves this one
+  const other = demo.open("away");
+  demo.link(demo.linkCode(other, "maya").code, 7, "Ada");
+  assert.deepEqual([demo.view(next).linked.leo, demo.linkedTo(7)!.side], [undefined, "maya"]);
+  demo.unlink(other, "maya");
+  assert.equal(demo.linkedTo(7), undefined);
 });

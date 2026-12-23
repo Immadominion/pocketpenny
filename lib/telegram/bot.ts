@@ -1,4 +1,5 @@
-/* Penny in Telegram. Each private chat is its own Leo, with an account of its own.
+/* Penny in Telegram. A private chat starts as its own Leo, with an account of its
+   own. With a code from the app it becomes that account instead, as Leo or as Maya.
    This only carries words and taps across: what they mean, and whether money may
    move, is decided in lib/brain like everywhere else.
 
@@ -9,10 +10,12 @@
 
 import { FORWARDED } from "../brain/brain.ts";
 import { EXAMPLE, list } from "../brain/say.ts";
-import { isBusy, START, type Demo, type Line, type Session } from "../demo/demo.ts";
+import { isBusy, START, type Demo, type Line } from "../demo/demo.ts";
+import { codeIn, type Side } from "../demo/link.ts";
+import type { Keep } from "../keep.ts";
 import { eur, usd } from "../money.ts";
 import { PEOPLE } from "../people.ts";
-import type { Api } from "./api.ts";
+import { TelegramSaid, type Api } from "./api.ts";
 
 type Who = { id: number; is_bot: boolean; first_name?: string };
 type Where = { id: number; type: string };
@@ -26,16 +29,23 @@ export type Update = {
 export const WANTED = ["message", "edited_message", "callback_query"];
 
 type MoneyLine = Extract<Line, { kind: "money" }>;
-type Chat = {
+/** What is written down about a chat. Message numbers matter: they say which payment a tap or a yes belongs to. */
+type Kept = {
   id: number;
-  session?: Session;
-  /** how far into the session's lines this chat has been shown */
-  shown: number;
-  money: Map<number, { message: number; text: string }>;
-  /** which payment each read-back was about */
-  reads: Map<number, string>;
+  /** the account this chat opened for itself */
+  own?: string;
+  /** the account it shows now, whose side of it, and the last line it was sent */
+  at?: { session: string; side: Side; shown: number };
+  /** payments still moving: the message that shows each, by line */
+  money: Record<number, { message: number; text: string }>;
+  /** which payment each read-back was about, by message */
+  reads: Record<number, string>;
   /** the first read-back of the waiting payment, and the one that has the buttons now */
   asked?: { draft: string; first: number; buttons: number };
+  /** when they last sent a wrong code */
+  wrong: number[];
+};
+type Chat = Kept & {
   /** everything in a chat happens one after another, starting over included */
   work: Promise<void>;
   queued: number;
@@ -46,14 +56,16 @@ type Chat = {
 };
 
 const LATE = 5 * 60;
-const IDLE = 2 * 3_600_000;
+const HOUR = 3_600_000;
 /** texts and taps a minute from one person */
 const A_MINUTE = 30;
+const WRONG_CODES = 5;
 const AWAY = "I was away for a bit. Say that again?";
 const SLOW = "Slow down a little. Try me again in a minute.";
 const BUSY = "A lot of people are trying me right now. Come back in a few minutes.";
 
-export function createBot(demo: Demo, api: Api) {
+/** `app` is where the app lives, once it has an address a phone can open. `kind` keeps two bots' chats apart. */
+export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "telegram chat" }: { app?: string; kind?: string } = {}) {
   const chats = new Map<number, Chat>();
   const send = (chat: number, text: string, buttons?: object[][]) =>
     api<{ message_id: number }>("sendMessage", {
@@ -63,49 +75,102 @@ export function createBot(demo: Demo, api: Api) {
   const hello = (name: string) =>
     `Hi${name ? ` ${name}` : ""}. You have ${usd(START)} of test money. You can pay ${list(PEOPLE.map((p) => p.name))}. Like: send maya 20 for dinner.`;
 
-  /** A new account. Nothing from before can reach it: not a button, not a read-back. */
-  function begin(chat: Chat, greeting?: string) {
-    const session = demo.open(`tg${chat.id}`, chat.session, { hello: greeting, changed: () => void queue(chat, () => show(chat)) });
-    Object.assign(chat, { session, shown: 0, money: new Map(), reads: new Map(), asked: undefined });
-    return session;
+  const live = (k: Kept): Chat => ({ ...k, work: Promise.resolve(), queued: 0, recent: [], told: 0 });
+  function chatOf(id: number): Chat {
+    let c = chats.get(id);
+    if (!c) chats.set(id, c = live(keep.get<Kept>(kind, `${id}`) ?? { id, money: {}, reads: {}, wrong: [] }));
+    return c;
+  }
+  const save = ({ id, own, at, money, reads, asked, wrong }: Chat) => keep.put(kind, `${id}`, { id, own, at, money, reads, asked, wrong } satisfies Kept);
+
+  /** The account this chat is on: the one it was linked to, or its own. */
+  function where(c: Chat) {
+    const linked = demo.linkedTo(c.id), own = demo.find(c.own);
+    return linked ? { ...linked, linked: true } : own ? { s: own, side: "leo" as Side, linked: false } : undefined;
+  }
+
+  /** Points the chat at an account, from here on. Nothing from before can reach it: not a button, not a read-back. */
+  function face(c: Chat, at: Pick<NonNullable<ReturnType<typeof where>>, "s" | "side">, shown = at.s.nextLine - 1) {
+    c.at = { session: at.s.id, side: at.side, shown };
+    Object.assign(c, { money: {}, reads: {}, asked: undefined });
+  }
+
+  /** A new account of its own. */
+  function begin(c: Chat, greeting?: string) {
+    const s = demo.open(`tg${c.id}`, demo.find(c.own), { hello: greeting });
+    c.own = s.id;
+    face(c, { s, side: "leo" }, 0);
+    return s;
   }
 
   /** One thing at a time in each chat, in the order it came. */
   function queue(chat: Chat, job: () => Promise<unknown>): Promise<void> {
     chat.queued++;
     chat.work = chat.work.then(job).then(() => {}, (e) => console.error("penny on telegram:", e instanceof Error ? e.message : "failed"))
+      .then(() => save(chat)).catch((e) => console.error("penny on telegram:", e instanceof Error ? e.message : "failed"))
       .finally(() => { chat.queued--; });
     return chat.work;
   }
 
   // ---------- what Penny says ----------
 
-  async function show(chat: Chat) {
-    const s = chat.session!;
-    while (chat.shown < s.leo.length) {
-      const line = s.leo[chat.shown++];
-      if (line.kind === "money") {
-        const text = sending(line);
-        chat.money.set(line.id, { text, message: (await send(chat.id, text, receipt(line))).message_id });
-      } else if (line.from === "penny") {
-        const draft = s.account.draft;
-        const asks = line.asks && line.asks === draft?.id && draft.needs === "yes" ? line.asks : undefined;
-        const { message_id } = await send(chat.id, line.text, asks ? [[{ text: "Not now", callback_data: "no" }, { text: "Yes", callback_data: "yes", style: "success" }]] : undefined);
-        if (asks) {
-          chat.reads.set(message_id, asks);
-          await takeButtons(chat.id, chat.asked);
-          chat.asked = { draft: asks, first: chat.asked?.draft === asks ? chat.asked.first : message_id, buttons: message_id };
-        }
+  /** Follows the app when the account under this chat was started over, or taken away. */
+  async function follow(c: Chat) {
+    const at = where(c);
+    if (c.at && (at?.s.id !== c.at.session || at.side !== c.at.side)) {
+      const before = c.asked, was = c.at;
+      if (at) face(c, at); else Object.assign(c, { at: undefined, money: {}, reads: {}, asked: undefined });
+      await takeButtons(c.id, before);
+      if (at?.linked && at.side === "leo") await send(c.id, `You started over in the app. You have ${usd(at.s.account.balance)}.`);
+      else if (was.session !== c.own) await send(c.id, "This chat isn't on that account anymore.");
+    } else if (at && !c.at) face(c, at);
+    return at;
+  }
+
+  async function show(c: Chat) {
+    const at = await follow(c);
+    if (!at) return;
+    const { s, side } = at, here = c.at!;
+    for (const line of [...s[side]]) {
+      if (line.id <= here.shown) continue;
+      try { await tell(c, line, side === "leo" ? s.account.draft : null); }
+      catch (e) {
+        // no answer from Telegram: this line is still owed. A plain no will not turn into a yes.
+        if (!(e instanceof TelegramSaid) || e.code === 0 || e.code >= 500) { setTimeout(() => void queue(c, () => show(c)), 20_000).unref(); throw e; }
+        console.error("penny on telegram:", e.message);
       }
+      here.shown = line.id;
+      save(c);
     }
-    if (chat.asked && chat.asked.draft !== s.account.draft?.id) { await takeButtons(chat.id, chat.asked); chat.asked = undefined; }
-    for (const line of s.leo) {
-      const was = line.kind === "money" ? chat.money.get(line.id) : undefined;
-      if (!was || line.kind !== "money" || sending(line) === was.text) continue;
-      was.text = sending(line);
-      const buttons = receipt(line);
-      await api("editMessageText", { chat_id: chat.id, message_id: was.message, text: was.text, ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}) });
+    if (c.asked && c.asked.draft !== s.account.draft?.id) { await takeButtons(c.id, c.asked); c.asked = undefined; }
+    for (const line of s[side]) {
+      const was = c.money[line.id];
+      if (!was || line.kind !== "money") continue;
+      const text = sending(line), buttons = receipt(line);
+      if (text !== was.text)
+        await api("editMessageText", { chat_id: c.id, message_id: was.message, text, ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}) });
+      if (line.status === "landed" || line.status === "failed") delete c.money[line.id]; else was.text = text;
     }
+  }
+
+  /** Puts one new line in the chat. Money shows up wherever it was sent from. Words stay in the chat they were said in. */
+  async function tell(c: Chat, line: Line, draft: { id: string; needs: "yes" | "face" } | null) {
+    if (line.kind === "money") {
+      const text = sending(line), { message_id } = await send(c.id, text, receipt(line));
+      if (line.status !== "landed" && line.status !== "failed") c.money[line.id] = { text, message: message_id };
+      return;
+    }
+    if (line.from !== "penny" || line.via !== "telegram") return;
+    const about = line.asks && line.asks === draft?.id ? line.asks : undefined;
+    // a face can only be asked for in the app
+    if (about && draft?.needs === "face")
+      return void await send(c.id, `${line.text}${app ? "" : " Face ID is in the app."}`, app ? [[{ text: "Use Face ID", url: app }]] : undefined);
+    const { message_id } = await send(c.id, line.text, about ? [[{ text: "Not now", callback_data: "no" }, { text: "Yes", callback_data: "yes", style: "success" }]] : undefined);
+    if (!about) return;
+    c.reads[message_id] = about;
+    for (const old of Object.keys(c.reads).slice(0, -20)) delete c.reads[Number(old)];
+    await takeButtons(c.id, c.asked);
+    c.asked = { draft: about, first: c.asked?.draft === about ? c.asked.first : message_id, buttons: message_id };
   }
 
   /** Yes only ever sits under the newest read-back. Even if this fails, an old one does nothing. */
@@ -115,6 +180,7 @@ export function createBot(demo: Demo, api: Api) {
 
   function sending(l: MoneyLine): string {
     const note = l.note ? ` for ${l.note}` : "", what = `${usd(l.cents)} to ${l.name}${note}`;
+    if (l.dir === "in") return `${l.name} sent you ${l.eurCents != null ? eur(l.eurCents) : usd(l.cents)}${note}.`;
     if (l.status === "landed") return `You sent ${l.name} ${usd(l.cents)}${note}.${l.eurCents != null ? ` ${l.name} got ${eur(l.eurCents)}.` : ""}`;
     if (l.status === "failed") return `Not sent: ${what}.`;
     return `${l.status === "unsure" ? "Still on its way" : "Sending"}: ${what}.`;
@@ -123,60 +189,86 @@ export function createBot(demo: Demo, api: Api) {
 
   // ---------- what people say ----------
 
-  function receive(u: Update) {
-    const tap = u.callback_query, message = u.message ?? u.edited_message;
-    const from = tap?.from ?? message?.from, where = tap?.message?.chat ?? message?.chat;
+  /** Settles once whatever they sent has been dealt with. */
+  function receive(u: Update): Promise<void> {
+    const tap = u.callback_query, message = u.message ?? u.edited_message, done = Promise.resolve();
+    const from = tap?.from ?? message?.from, place = tap?.message?.chat ?? message?.chat;
     // only a person, alone with Penny
-    if (!from || from.is_bot || where?.type !== "private" || where.id !== from.id) return;
+    if (!from || from.is_bot || place?.type !== "private" || place.id !== from.id) return done;
     const text = message?.text?.trim() ?? "";
     // Telegram also calls it an edit when a shared place moves
-    if (u.edited_message && !text) return;
+    if (u.edited_message && !text) return done;
     tidy();
-    let c = chats.get(from.id);
-    if (!c) chats.set(from.id, c = { id: from.id, shown: 0, money: new Map(), reads: new Map(), work: Promise.resolve(), queued: 0, recent: [], told: 0 });
-    const chat = c, now = Date.now();
+    const chat = chatOf(from.id), now = Date.now();
     chat.recent = [...chat.recent.filter((t) => now - t < 60_000), now].slice(-A_MINUTE - 1);
-    if (chat.recent.length > A_MINUTE || chat.queued > 60) return void once(chat, SLOW).catch(() => {});
-    void queue(chat, async () => {
+    if (chat.recent.length > A_MINUTE || chat.queued > 60) return once(chat, SLOW).catch(() => {});
+    return queue(chat, async () => {
       try { await (tap ? onTap(chat, tap) : onMessage(chat, message!, text, !!u.edited_message)); }
       catch (e) {
         if (!isBusy(e)) throw e;
-        await once(chat, chat.session ? SLOW : BUSY);
+        await once(chat, where(chat) ? SLOW : BUSY);
       }
     });
   }
-
-  const current = (c: Chat) => c.session && demo.find(c.session.id);
 
   async function onTap(c: Chat, tap: NonNullable<Update["callback_query"]>) {
     // Telegram refuses to answer a tap that has been lying around, so then it does not count
     const fresh = await api("answerCallbackQuery", { callback_query_id: tap.id }).then(() => true, () => false);
     if (!fresh) return once(c, AWAY);
-    const s = current(c) ?? begin(c);
-    if (tap.data === "yes" || tap.data === "no") demo.button(s, tap.data, c.reads.get(tap.message!.message_id) ?? "old");
+    const at = await follow(c);
+    if (at?.side === "maya") return;
+    const s = at?.s ?? begin(c);
+    if (tap.data === "yes" || tap.data === "no") demo.button(s, tap.data, c.reads[tap.message!.message_id] ?? "old", "telegram");
   }
 
   async function onMessage(c: Chat, m: Message, text: string, edited: boolean) {
     // sent while Penny was off: nobody expects it to count now
     if (!edited && Date.now() / 1_000 - m.date > LATE) return once(c, AWAY);
-    const own = !edited && !m.forward_origin && !m.via_bot, again = own && /^\/new\b/i.test(text);
-    let s = current(c);
-    if (!s || (again && !s.moving)) {
+    const own = !edited && !m.forward_origin && !m.via_bot, name = firstName(m.from!);
+    const code = own && codeIn(text.replace(/^\/start\s+/i, ""));
+    if (code) return join(c, code, name);
+
+    let at = await follow(c);
+    const again = own && /^\/new\b/i.test(text);
+    if (own && at?.linked && /^\/unlink\b/i.test(text)) { demo.unlink(at.s, at.side); return; }
+    if (!at || (again && !at.linked && !demo.moving(at.s))) {
       // how the last payment ended is told before its chat is left behind
-      if (s) await show(c);
+      if (at) await show(c);
       const before = c.asked, greet = own && /^\/(start|new)\b/i.test(text);
-      s = begin(c, greet ? hello(firstName(m.from!)) : undefined);
+      at = { s: begin(c, greet ? hello(name) : undefined), side: "leo", linked: false };
       await takeButtons(c.id, before);
       if (greet) return;
     }
-    if (edited) return demo.other(s, "I don't read edits. Text me again.");
-    if (!own) return demo.other(s, FORWARDED);
-    if (!text) return demo.other(s, "I only read texts.");
-    if (text.length > 300) return demo.other(s, "That's a lot. Just tell me who and how much.");
-    if (again) return demo.other(s, "Wait for this one to land first.");
-    if (/^\/(start|help)\b/i.test(text)) return demo.other(s, EXAMPLE);
+    const { s, side, linked } = at, say = (line: string) => demo.other(s, line, side, "telegram");
+    if (edited) return say("I don't read edits. Text me again.");
+    if (!own) return say(FORWARDED);
+    if (!text) return say("I only read texts.");
+    if (text.length > 300) return say("That's a lot. Just tell me who and how much.");
+    if (again) return say(linked ? "Start over in the app, and this chat comes along." : "Wait for this one to land first.");
+    if (/^\/unlink\b/i.test(text)) return say("This chat isn't linked to the app.");
+    if (/^\/(start|help)\b/i.test(text)) return say(side === "leo" ? EXAMPLE : "I'll text you when money lands.");
     void api("sendChatAction", { chat_id: c.id, action: "typing" }).catch(() => {});
-    await demo.text(s, "leo", text, (draft) => c.asked?.draft === draft && m.message_id > c.asked.first);
+    await demo.text(s, side, text, (draft) => c.asked?.draft === draft && m.message_id > c.asked.first, { via: "telegram" });
+  }
+
+  /** A code from the app puts this chat on that account. */
+  async function join(c: Chat, code: string, name: string) {
+    const at = await follow(c), now = Date.now();
+    c.wrong = c.wrong.filter((t) => now - t < HOUR);
+    if (c.wrong.length >= WRONG_CODES) return void await send(c.id, "That's too many tries. Give it an hour.");
+    // they still have to hear how it ended
+    if (at && !at.linked && demo.moving(at.s)) return void await send(c.id, "Wait for this one to land first.");
+    const before = c.asked, on = demo.link(code, c.id, name || "Telegram");
+    if (!on) {
+      c.wrong.push(now);
+      return void await send(c.id, "That code doesn't work. It lasts ten minutes and works once. Get a new one in the app.");
+    }
+    face(c, on);
+    save(c);
+    await takeButtons(c.id, before);
+    await send(c.id, on.side === "leo"
+      ? `Linked. You have ${usd(on.s.account.balance)}, the same money as in the app.`
+      : "Linked. You're Maya now. I'll text you when money lands.");
   }
 
   async function once(c: Chat, line: string) {
@@ -187,10 +279,33 @@ export function createBot(demo: Demo, api: Api) {
 
   function tidy() {
     if (chats.size < 500) return;
-    for (const [id, c] of chats) if (!c.queued && !c.session?.moving && Date.now() - (c.recent.at(-1) ?? 0) > IDLE) chats.delete(id);
+    for (const [id, c] of chats) if (!c.queued && Date.now() - (c.recent.at(-1) ?? 0) > HOUR) chats.delete(id);
   }
 
-  return { receive, quiet: async () => { for (const c of chats.values()) while (c.queued || c.session?.moving) await new Promise((r) => setTimeout(r, 1)); } };
+  // ---------- whatever changes on an account, its chats hear of it ----------
+
+  demo.watch((s) => {
+    const on = new Set([s.linked.leo?.chat, s.linked.maya?.chat]);
+    for (const c of chats.values()) if (c.at?.session === s.id) on.add(c.id);
+    for (const id of on) if (id != null) { const c = chatOf(id); void queue(c, () => show(c)); }
+  });
+  // after a restart: say what happened while nobody could
+  for (const [id, k] of keep.all<Kept>(kind)) {
+    const c = live(k);
+    if (!where(c)) {
+      // somebody guessing at codes has no account either, and is not forgotten for that
+      if (!c.wrong.some((t) => Date.now() - t < HOUR)) keep.drop(kind, id);
+      continue;
+    }
+    chats.set(c.id, c);
+    void queue(c, () => show(c));
+  }
+
+  return {
+    receive,
+    /** For tests: until nothing is left to do. */
+    quiet: async () => { do await new Promise((r) => setTimeout(r, 1)); while ([...chats.values()].some((c) => c.queued || (where(c) && demo.moving(where(c)!.s)))); },
+  };
 }
 
 const firstName = (w: Who) => (w.first_name ?? "").replace(/[^\p{L}\p{M}\p{N} '’-]/gu, "").trim().slice(0, 30);

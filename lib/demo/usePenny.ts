@@ -3,40 +3,65 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { View } from "./demo";
 import { canUseFace, makePasskey, signWithFace } from "./face";
+import type { Side } from "./link";
 
-export type Who = "leo" | "maya";
+export type Who = Side;
 type Face = { make: string } | { credentialId: string; challenges: string[] };
-type Answer = View & { face?: Face };
+export type Code = { code: string; until: number };
+/** `telegram` is the bot's name, when Penny is on Telegram. */
+type Seen = View & { telegram?: string };
+type Answer = Seen & { face?: Face; code?: Code };
+/** A text of theirs. The key goes along, so the server knows it when it comes twice.
+    So does the payment that was on the screen, so a yes sent again can never mean a newer one. */
+export type Text = { from: Who; text: string; key: string; seen?: string };
 
 class Failed extends Error {
   status: number;
   constructor(status: number) { super(`${status}`); this.status = status; }
 }
-async function ask(body?: object): Promise<Answer> {
-  const res = await fetch("/api/penny", body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+type Body = { do: string; [more: string]: unknown };
+async function ask(body?: Body): Promise<Answer> {
+  const res = await fetch("/api/penny", {
+    ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+    // a passkey takes a payment of its own to add. Anything else is quick or lost.
+    signal: AbortSignal.timeout(body?.do.startsWith("face") ? 180_000 : 30_000),
+  });
   if (!res.ok) throw new Failed(res.status);
   return res.json();
 }
+
+const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+const has = (view: Seen, t: Text) => view[t.from].some((l) => l.kind === "text" && l.key === t.key);
 
 /** Long enough to see that Penny is typing, short enough not to wait for it. */
 const TYPING = 480;
 
 /** Both chats, live. The server holds the truth; this shows it and passes on what you do. */
 export function usePenny() {
-  const [view, setView] = useState<View | null>(null);
+  const [view, setView] = useState<Seen | null>(null);
   /** a text on its way to Penny, shown before the answer comes back */
-  const [ghost, setGhost] = useState<{ from: Who; text: string } | null>(null);
+  const [ghost, setGhost] = useState<Omit<Text, "key"> & { key?: string } | null>(null);
+  /** texts that did not go. They stay on the screen until they do. */
+  const [unsent, setUnsent] = useState<Text[]>([]);
+  /** somebody is looking at the code, waiting for the other phone */
+  const [linking, setLinking] = useState(false);
   const [face, setFace] = useState<"making" | "asking" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const busy = useRef(false);
 
+  const show = useCallback((next: Seen) => {
+    setView(next);
+    // it did arrive: only the answer was lost
+    setUnsent((all) => (all.some((t) => has(next, t)) ? all.filter((t) => !has(next, t)) : all));
+  }, []);
+
   const refresh = useCallback(async () => {
     try {
       const next = await ask();
-      if (!busy.current) setView(next);
+      if (!busy.current) show(next);
       setProblem(null);
     } catch (e) { setProblem(e instanceof Failed && e.status === 429 ? "Too many people right now. Try again in a minute." : "No connection."); }
-  }, []);
+  }, [show]);
 
   useEffect(() => {
     void refresh();
@@ -45,36 +70,42 @@ export function usePenny() {
     return () => document.removeEventListener("visibilitychange", back);
   }, [refresh]);
 
-  // while money is moving, or the page could not reach us, look again soon
-  const watch = view?.moving || problem != null;
+  // while money is moving, the page could not reach us, or another phone is on this account, look again soon
+  const every = problem ? 3_000 : view?.moving ? 700 : linking || view?.linked.leo || view?.linked.maya ? 2_000 : 0;
   useEffect(() => {
-    if (!watch) return;
-    const t = window.setInterval(refresh, problem ? 3_000 : 700);
+    if (!every) return;
+    const t = window.setInterval(() => document.visibilityState === "visible" && void refresh(), every);
     return () => clearInterval(t);
-  }, [watch, problem, refresh]);
+  }, [every, refresh]);
 
-  const act = useCallback(async (body: object, shown?: { from: Who; text: string }): Promise<Answer | null> => {
+  const act = useCallback(async (body: Body, shown?: { from: Who; text: string; key?: string }): Promise<Answer | null> => {
     if (busy.current) return null;
     busy.current = true;
     if (shown) setGhost(shown);
     try {
       const [next] = await Promise.all([ask(body), new Promise((r) => setTimeout(r, shown ? TYPING : 0))]);
-      setView(next);
+      show(next);
       setProblem(null);
       return next;
     } catch (e) {
       const status = e instanceof Failed ? e.status : 0;
-      setProblem(status === 429 ? "One at a time. Give it a moment." : status === 410 ? "That chat timed out, so here is a new one." : "No connection. That didn't send.");
+      setProblem(status === 429 ? "One at a time. Give it a moment." : status === 410 ? "That chat timed out, so here is a new one." : "No connection.");
       return null;
     } finally {
       busy.current = false;
       setGhost(null);
     }
-  }, []);
+  }, [show]);
 
   // the payment on the screen goes along, so a yes can only be for that one
   const seen = view?.waiting?.id;
-  const send = useCallback((from: Who, text: string) => act({ do: "text", from, text, seen }, { from, text }), [act, seen]);
+  const resend = useCallback(async (mine: Text) => {
+    if (await act({ do: "text", ...mine }, mine)) return setUnsent((all) => all.filter((t) => t.key !== mine.key));
+    setUnsent((all) => (all.some((t) => t.key === mine.key) ? all : [...all, mine]));
+  }, [act]);
+  const send = useCallback((from: Who, text: string) => resend({ from, text, key: newKey(), seen }), [resend, seen]);
+  const link = useCallback(async (side: Side) => (await act({ do: "link", side }))?.code ?? null, [act]);
+  const unlink = useCallback((side: Side) => act({ do: "unlink", side }), [act]);
   const tap = useCallback((does: "yes" | "no", id: string) => act({ do: does, id }, { from: "leo", text: does === "yes" ? "Yes" : "Not now" }), [act]);
   const setLimit = useCallback((cents: number) => act({ do: "limit", cents }), [act]);
   const startOver = useCallback(() => act({ do: "start over" }), [act]);
@@ -103,6 +134,6 @@ export function usePenny() {
     finally { setFace(null); }
   }, [act]);
 
-  return { view, ghost, face, problem, send, tap, useFace, setLimit, startOver };
+  return { view, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, startOver, link, unlink, setLinking };
 }
 export type Penny = ReturnType<typeof usePenny>;

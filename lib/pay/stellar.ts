@@ -189,6 +189,16 @@ export function addPasskey(account: string, key: Key): Agreed {
     rules: [0],
   };
 }
+/** Whether that passkey is an owner already. */
+export async function hasPasskey(account: string, key: Key): Promise<boolean> {
+  try {
+    const rule: { signers: unknown[][] } = await readContract(call(account, "get_context_rule", u32(FACE_RULE)));
+    return rule.signers.some((s) => s.some((part) => part instanceof Uint8Array && Buffer.compare(part, key.publicKey) === 0));
+  } catch (e) {
+    if (e instanceof Refused) return false; // no such rule yet
+    throw e;
+  }
+}
 
 /** A new account with its three rules: the owner, Penny for dollars up to the limit, Penny at the desk. */
 export function openAccount(deployer: string, salt: Uint8Array, owner: Key, penny: Key, dailyLimit: bigint) {

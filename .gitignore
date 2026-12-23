@@ -13,5 +13,6 @@ target/
 
 .DS_Store
 
-# the demo's one secret, made on first run
+# the demo's one secret, and everything it must not forget. Both are made on first run
 .penny-seed
+penny.db*

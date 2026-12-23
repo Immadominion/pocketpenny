@@ -1,24 +1,39 @@
 /* The two chats. Each visitor is Leo, with an account of their own, and Maya is
    on the other end. This holds what was said and passes payments on; what Penny
-   may do with a text is decided in lib/brain. */
+   may do with a text is decided in lib/brain.
+
+   Every change is written down before anyone is told about it, so a restart goes
+   on from the same chat, the same account and the same payment. */
 
 import { randomUUID } from "node:crypto";
-import { handleButton, handleOther, handleText, newAccount, readBack, settle, settled, type Account, type Leg, type Outcome, type Sent } from "../brain/brain.ts";
+import { handleButton, handleOther, handleText, newAccount, readBack, settle, settled, today, type Account, type Leg, type Outcome, type Sent } from "../brain/brain.ts";
 import { handleReceiver, type Received } from "../brain/receive.ts";
 import { total } from "../brain/say.ts";
+import type { Keep } from "../keep.ts";
 import { usd, type Cents } from "../money.ts";
+import { createCodes, type Side } from "./link.ts";
 import { ME, PEOPLE } from "../people.ts";
 import type { Challenge, FaceAnswer, Order, Result, Tell } from "../pay/send.ts";
 import type { Key } from "../pay/signing.ts";
-import type { Visitor } from "../pay/treasury.ts";
+import type { Why } from "../pay/once.ts";
+import type { Opened, Visitor } from "../pay/treasury.ts";
 
 export type Line =
-  | { id: number; kind: "text"; from: "me" | "penny"; text: string; /** the read-back this line is about */ asks?: string }
+  | {
+      id: number; kind: "text"; from: "me" | "penny"; text: string;
+      /** the read-back this line is about */
+      asks?: string;
+      /** said in the linked chat, not here */
+      via?: Via;
+      /** the page's own name for this text, so sending it again never says it twice */
+      key?: string;
+    }
   | {
       id: number; kind: "money"; dir: "out" | "in"; name: string; photo: string; cents: Cents; eurCents?: Cents; note?: string;
       status: Sent["status"]; receipt?: string;
     };
 
+export type Via = "telegram";
 export type View = {
   balance: Cents;
   dailyLimit: Cents;
@@ -27,6 +42,8 @@ export type View = {
   maya: Line[];
   /** something is on its way, so look again soon */
   moving: boolean;
+  /** whose Telegram is on this account, by first name */
+  linked: { leo?: string; maya?: string };
 };
 
 /** Everything the chats need from the money side. Tests pass a pretend one. */
@@ -35,233 +52,327 @@ export type Money = {
   market(): Promise<{ rateMicros: number; euroRoom: Cents; fresh: boolean }>;
   roomForOneMore(): boolean;
   takeAccount(): Promise<Visitor>;
+  visitorFrom(o: Opened): Visitor;
   sendOnYes(v: Visitor, o: Order, tell: Tell): Promise<Result>;
+  /** whether this payment was ever signed, and the way to go on with it if so */
+  begun(orderId: string): boolean;
+  carryOn(v: Visitor, o: Order, byFace: boolean, tell: Tell): Promise<Result>;
   challengeFor(v: Visitor, o: Order, passkey: Key): Promise<Challenge>;
   learnFace(v: Visitor, passkey: Key, id: string): Promise<void>;
   passkeyFrom(spki: string): Key;
 };
 
-type Session = {
+/** Payments approved together. Kept until the chat has heard how every one of them ended. */
+type Job = { pay: { id: string; line: number }[]; face: boolean; via?: Via; why?: Why; said?: boolean };
+type Passkey = { credentialId: string; publicKey: string };
+
+/** A chat as it is written down. */
+type Kept = {
   id: string;
   /** names payments on the network, so the cookie never has to */
   ref: string;
   seen: number;
   from?: string;
-  texts: number[];
   account: Account;
-  visitor?: Promise<Visitor>;
+  visitor?: Opened;
   leo: Line[];
   maya: Line[];
   got: Received[];
   nextLine: number;
-  moving: number;
+  jobs: Job[];
+  passkey?: Passkey;
+  /** a passkey on its way to the account. It stays the same one until it is there. */
+  learning?: Passkey;
+  /** the Telegram chats that share this account */
+  linked: Partial<Record<Side, { chat: number; name: string }>>;
+};
+type Session = Kept & {
+  /** worth writing down: somebody has said something */
+  used: boolean;
+  texts: number[];
+  opening?: Promise<Visitor>;
   /** payments from one account go one after another */
   work: Promise<void>;
-  passkey?: { credentialId: string; key: Key };
-  learning?: boolean;
+  adding?: Promise<void>;
   face?: { draftId: string; challenges: Challenge[] };
-  /** called whenever Leo's chat has something new to show */
-  changed?: () => void;
 };
+const written = ({ id, ref, seen, from, account, visitor, leo, maya, got, nextLine, jobs, passkey, learning, linked }: Session): Kept =>
+  ({ id, ref, seen, from, account, visitor, leo, maya, got, nextLine, jobs, passkey, learning, linked });
+
+type Linked = { s: Session; side: Side };
 
 /** A chat outside this site. It has no Maya beside it and nowhere to ask for a face. */
-export type Outside = { hello?: string; changed: () => void };
+export type Outside = { hello?: string };
 
 /** Told by name, because two parts of the server can each have their own copy of this file. */
 export class Busy extends Error { name = "PennyBusy"; }
 export const isBusy = (e: unknown) => e instanceof Error && e.name === "PennyBusy";
 
-/** One home has a whole block of long addresses, so they count as one. */
-export function household(ip: string): string {
-  const v4 = /(\d+\.\d+\.\d+\.\d+)$/.exec(ip)?.[1];
-  if (v4 || !ip.includes(":")) return v4 ?? ip;
-  const [head, tail = ""] = ip.toLowerCase().split("%")[0].split("::");
-  const left = head.split(":").filter(Boolean), right = tail.split(":").filter(Boolean);
-  const all = ip.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
-  return all.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
-}
-
 const START: Cents = 10_000;
-const IDLE = 2 * 3_600_000;
-/** new accounts an hour from one address */
-const ACCOUNTS_EACH = 30;
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+/** a chat nobody comes back to is forgotten after a week, and one nobody used after two hours */
+export const IDLE = 7 * DAY;
+const UNUSED = 2 * HOUR;
+const MOST_CHATS = 2_000, MOST_LINES = 400;
+/** new accounts from one address */
+const EACH_HOUR = 10, EACH_DAY = 30;
+/** a yes from before a restart still counts for this long, if nothing was signed yet */
+const WARM = 5 * 60_000;
 const NO_LINE = "I can't get through right now.";
-const WHY: Record<Extract<Result, { status: "failed" }>["why"], string> = {
+const WHY: Record<Why, string> = {
   "no line": NO_LINE,
   "rate moved": "The rate just moved.",
   "no euros": "I'm out of test euros for a minute.",
   refused: "That didn't go through.",
+  away: "I was away for a bit.",
 };
+const CHAT = "chat", ADDRESS = "address";
 
-export function createDemo(money: Money) {
+export function createDemo(money: Money, keep: Keep) {
   const sessions = new Map<string, Session>();
-  const accountsFrom = new Map<string, number[]>();
+  const accountsFrom = new Map(keep.all<number[]>(ADDRESS));
+  const codes = createCodes(keep);
+  const watchers: ((s: Session) => void)[] = [];
 
-  /** `from` is the visitor's address when a host tells us, and `instead` is the chat this one replaces. */
+  // ---------- written down ----------
+
+  function save(s: Session) {
+    if (s.used && sessions.has(s.id)) keep.put(CHAT, s.id, written(s));
+  }
+  const changed = new Set<Session>();
+  /** Saved once this step is over, and only then is anyone told. */
+  function touch(s: Session) {
+    if (!changed.size) queueMicrotask(() => {
+      const all = [...changed];
+      changed.clear();
+      for (const c of all) {
+        try { save(c); } catch (e) { console.error("penny: could not write a chat down:", e); }
+        for (const tell of watchers) try { tell(c); } catch (e) { console.error("penny:", e); }
+      }
+    });
+    changed.add(s);
+  }
+  function forget(s: Session) {
+    sessions.delete(s.id);
+    keep.drop(CHAT, s.id);
+  }
+
+  /** `from` stands for the visitor's address when a host tells us, and `instead` is the chat this one replaces. */
   function open(from?: string, instead?: Session, outside?: Outside): Session {
     const now = Date.now();
-    if (instead) sessions.delete(instead.id);
-    for (const [id, s] of sessions) if (now - s.seen > IDLE && !s.moving) sessions.delete(id);
-    // full: the longest-idle page that never sent anything makes room
-    if (sessions.size >= 2_000) {
-      const spare = [...sessions.values()].find((s) => !s.visitor);
+    if (instead) forget(instead);
+    for (const s of sessions.values()) if (now - s.seen > (s.used ? IDLE : UNUSED) && !s.jobs.length) forget(s);
+    // full: a page nobody used makes room, then the chat that has been quiet the longest
+    if (sessions.size >= MOST_CHATS) {
+      const [spare] = [...sessions.values()].filter((s) => !s.jobs.length && (!s.used || now - s.seen > HOUR))
+        .sort((a, b) => Number(a.used) - Number(b.used) || a.seen - b.seen);
       if (!spare) throw new Busy();
-      sessions.delete(spare.id);
+      forget(spare);
     }
     const s: Session = {
       id: randomUUID(), ref: randomUUID(), seen: now, from, texts: instead?.texts ?? [], account: newAccount({ balance: START, rateMicros: 0 }),
-      leo: [], maya: [], got: [], nextLine: 1, moving: 0, work: Promise.resolve(), changed: outside?.changed,
+      leo: [], maya: [], got: [], nextLine: 1, jobs: [], work: Promise.resolve(),
+      // starting over keeps the same person's Telegram
+      linked: instead?.linked ?? {}, used: !!instead && Object.keys(instead.linked).length > 0,
     };
+    sessions.set(s.id, s);
     if (outside) {
       s.account.noFace = true;
-      if (outside.hello) penny(s, "leo", outside.hello);
+      if (outside.hello) penny(s, "leo", outside.hello, "telegram");
     } else {
       penny(s, "leo", `Hi ${ME.name}. You have ${usd(START)} to try me with. Who are we paying?`);
       penny(s, "maya", "Hi Maya. I'll text you when money lands.");
     }
-    sessions.set(s.id, s);
     return s;
   }
   const find = (id?: string) => (id ? sessions.get(id) : undefined);
 
-  const penny = (s: Session, to: "leo" | "maya", text: string, asks?: string) => {
-    s[to].push({ id: s.nextLine++, kind: "text", from: "penny", text, ...(asks ? { asks } : {}) });
-    s.changed?.();
-  };
-  const typed = (s: Session, by: "leo" | "maya", text: string) => s[by].push({ id: s.nextLine++, kind: "text", from: "me", text });
+  function add(s: Session, to: Side, line: Line) {
+    s[to].push(line);
+    if (s[to].length > MOST_LINES) s[to] = s[to].slice(-MOST_LINES / 2);
+    touch(s);
+  }
+  const penny = (s: Session, to: Side, text: string, via?: Via, asks?: string) =>
+    add(s, to, { id: s.nextLine++, kind: "text", from: "penny", text, ...(asks ? { asks } : {}), ...(via ? { via } : {}) });
+  const typed = (s: Session, by: Side, text: string, via?: Via, key?: string) =>
+    add(s, by, { id: s.nextLine++, kind: "text", from: "me", text, ...(via ? { via } : {}), ...(key ? { key } : {}) });
 
-  /** Penny's replies, with the last one tied to the payment it asks about. */
-  function reply(s: Session, o: Outcome) {
+  /** Penny's replies, in the chat that asked, with the last one tied to the payment it asks about. */
+  function reply(s: Session, o: Outcome, via?: Via) {
     s.account = o.account;
-    o.say.forEach((text, i) => penny(s, "leo", text, i === o.say.length - 1 ? o.account.draft?.id : undefined));
+    touch(s);
+    o.say.forEach((text, i) => penny(s, "leo", text, via, i === o.say.length - 1 ? o.account.draft?.id : undefined));
   }
 
-  function countText(s: Session) {
+  /** Everything a person does comes through here first. */
+  function hear(s: Session) {
     const now = Date.now();
     s.seen = now;
     s.texts = s.texts.filter((t) => now - t < 60_000);
     if (s.texts.length >= 40) throw new Busy();
     s.texts.push(now);
+    s.used = true;
+    s.account = today(s.account, now);
+    touch(s);
   }
 
   /** One address cannot use up everybody's accounts. */
   function fairShare(from?: string) {
     if (!from) return true;
     const now = Date.now();
-    from = household(from);
-    const recent = (accountsFrom.get(from) ?? []).filter((t) => now - t < 3_600_000);
-    if (accountsFrom.size > 5_000) accountsFrom.clear();
-    accountsFrom.set(from, [...recent, now].slice(-ACCOUNTS_EACH - 1));
-    return recent.length < ACCOUNTS_EACH;
+    if (accountsFrom.size > 5_000)
+      for (const [who, times] of accountsFrom) if (now - times.at(-1)! > DAY) { accountsFrom.delete(who); keep.drop(ADDRESS, who); }
+    const times = (accountsFrom.get(from) ?? []).filter((t) => now - t < DAY);
+    if (times.length >= EACH_DAY || times.filter((t) => now - t < HOUR).length >= EACH_HOUR) return false;
+    accountsFrom.set(from, [...times, now]);
+    keep.put(ADDRESS, from, [...times, now]);
+    return true;
   }
 
   /** The visitor's account is opened when they first say something, not when a page loads. */
   function visitorOf(s: Session): Promise<Visitor> | null {
-    if (!s.visitor) {
+    if (s.visitor) return (s.opening ??= Promise.resolve(money.visitorFrom(s.visitor)));
+    if (!s.opening) {
       if (!money.roomForOneMore() || !fairShare(s.from)) return null;
-      s.visitor = money.takeAccount();
-      s.visitor.catch(() => { s.visitor = undefined; });
+      s.opening = money.takeAccount();
+      s.opening.then(({ account, salt }) => { s.visitor = { account, salt }; touch(s); }, () => { s.opening = undefined; });
     }
-    return s.visitor;
+    return s.opening;
   }
 
   /** `seen` answers whether that payment's read-back was on their screen when they typed this. A yes to anything else is not a yes. */
-  async function text(s: Session, from: "leo" | "maya", words: string, seen: (draftId: string) => boolean) {
-    countText(s);
-    typed(s, from, words);
-    if (from === "maya") return void penny(s, "maya", handleReceiver(s.got, words));
-    if (!visitorOf(s)) return void penny(s, "leo", "A lot of people are trying me right now. Come back in a few minutes.");
+  async function text(s: Session, from: Side, words: string, seen: (draftId: string) => boolean, { via, key }: { via?: Via; key?: string } = {}) {
+    // the same text again, because the page never heard that it arrived
+    if (key && s[from].some((l) => l.kind === "text" && l.key === key)) return;
+    hear(s);
+    typed(s, from, words, via, key);
+    if (from === "maya") return void penny(s, "maya", handleReceiver(s.got, words), via);
+    if (!visitorOf(s)) return void penny(s, "leo", "A lot of people are trying me right now. Come back in a few minutes.", via);
     const m = await money.market();
     // looked at only now, because a payment that failed may have been offered again while we waited
     const { draft } = s.account;
     const o = handleText({ ...s.account, rateMicros: m.rateMicros, euroRoom: m.euroRoom }, PEOPLE, words, Date.now(), !!draft && !seen(draft.id));
     // no rate means no promise about euros
     if (!m.fresh && (o.pay ?? o.account.draft?.legs)?.some((l) => l.person.currency === "EUR"))
-      return void penny(s, "leo", `${NO_LINE} Nothing has left your account.`);
-    reply(s, o);
-    if (o.pay) release(s, o.pay);
+      return void penny(s, "leo", `${NO_LINE} Nothing has left your account.`, via);
+    reply(s, o, via);
+    if (o.pay) release(s, o.pay, via);
   }
 
   /** A picture, a forward, an edit: Penny says so, and a waiting payment keeps waiting. */
-  function other(s: Session, line: string) {
-    countText(s);
-    reply(s, handleOther(s.account, line));
+  function other(s: Session, line: string, side: Side = "leo", via?: Via) {
+    hear(s);
+    if (side === "maya") penny(s, "maya", line, via);
+    else reply(s, handleOther(s.account, line), via);
   }
 
-  function button(s: Session, does: "yes" | "no", id: string) {
-    countText(s);
-    if (s.account.draft?.id === id) typed(s, "leo", does === "yes" ? "Yes" : "Not now");
+  function button(s: Session, does: "yes" | "no", id: string, via?: Via) {
+    hear(s);
+    if (s.account.draft?.id === id) typed(s, "leo", does === "yes" ? "Yes" : "Not now", via);
     const o = handleButton(s.account, { does, id });
-    reply(s, o);
-    if (o.pay) release(s, o.pay);
+    reply(s, o, via);
+    if (o.pay) release(s, o.pay, via);
   }
 
   // ---------- money on its way ----------
 
-  function release(s: Session, pay: Sent[], byFace?: { challenges: Challenge[]; answers: FaceAnswer[] }) {
-    const lines = new Map(pay.map((p) => {
-      const line: Line = {
-        id: s.nextLine++, kind: "money", dir: "out", name: p.person.name, photo: p.person.photo,
-        cents: p.cents, eurCents: p.eurCents, note: p.note, status: "going",
-      };
-      s.leo.push(line);
-      return [p.id, line] as const;
-    }));
-    s.moving++;
-    s.changed?.();
-    s.work = s.work.then(() => carryAll(s, pay, lines, byFace)).catch((e) => console.error("penny:", e)).finally(() => { s.moving--; });
+  type ByFace = { challenges: Challenge[]; answers: FaceAnswer[] };
+  function release(s: Session, pay: Sent[], via?: Via, byFace?: ByFace) {
+    const job: Job = {
+      face: !!byFace, via,
+      pay: pay.map((p) => {
+        const line = s.nextLine++;
+        add(s, "leo", {
+          id: line, kind: "money", dir: "out", name: p.person.name, photo: p.person.photo,
+          cents: p.cents, eurCents: p.eurCents, note: p.note, status: "going",
+        });
+        return { id: p.id, line };
+      }),
+    };
+    s.jobs.push(job);
+    run(s, job, byFace);
   }
 
-  async function carryAll(s: Session, pay: Sent[], lines: Map<string, Line>, byFace?: { challenges: Challenge[]; answers: FaceAnswer[] }) {
-    const mark = (p: Sent, status: Sent["status"], r?: Extract<Result, { status: "landed" }>) => {
-      const line = lines.get(p.id)!;
-      if (line.kind === "money") Object.assign(line, { status, receipt: r?.receipt, eurCents: r?.eurCents ?? line.eurCents });
-      s.account = settle(s.account, [{ id: p.id, status, eurCents: r?.eurCents, receipt: r?.receipt }]);
-      s.changed?.();
+  /** Every step of a job can be done again, so whatever goes wrong with one, it is simply done again. */
+  function run(s: Session, job: Job, byFace?: ByFace, again = false) {
+    s.work = s.work.then(async () => {
+      for (let wait = 1_000; ; wait = Math.min(wait * 2, 60_000)) {
+        try { await carryAll(s, job, byFace, again); break; }
+        catch (e) { console.error("penny:", e); }
+        await new Promise((r) => setTimeout(r, wait));
+      }
+      s.jobs = s.jobs.filter((j) => j !== job);
+      touch(s);
+    });
+  }
+
+  /** The payment itself. One that was signed is carried on, never signed again. */
+  async function pay(s: Session, p: Sent, i: number, tell: Tell, byFace?: ByFace, again = false): Promise<Result> {
+    const order: Order = { id: `${s.ref}.${p.id}`, person: p.person, cents: p.cents, eurCents: p.eurCents };
+    const visitor = await visitorOf(s)?.catch(() => undefined);
+    if (!visitor) return { status: "failed", why: "no line" };
+    // whose money it is, and that it may go, are on disk before anything is signed
+    save(s);
+    if (money.begun(order.id)) return money.carryOn(visitor, order, p.face, tell);
+    if (p.face) return byFace ? byFace.challenges[i].send(byFace.answers[i], tell) : { status: "failed", why: "away" };
+    if (again && Date.now() - p.at > WARM) return { status: "failed", why: "away" };
+    return money.sendOnYes(visitor, order, tell);
+  }
+
+  async function carryAll(s: Session, job: Job, byFace?: ByFace, again = false) {
+    const { via } = job;
+    const now = (id: string) => s.account.sent.find((x) => x.id === id)!;
+    const mark = ({ id, line }: Job["pay"][number], status: Sent["status"], r?: Extract<Result, { status: "landed" }>) => {
+      const shown = s.leo.find((l) => l.id === line);
+      if (shown?.kind === "money") Object.assign(shown, { status, receipt: r?.receipt, eurCents: r?.eurCents ?? shown.eurCents });
+      s.account = settle(s.account, [{ id, status, eurCents: r?.eurCents, receipt: r?.receipt }]);
+      touch(s);
     };
-    const patience = setTimeout(() => penny(s, "leo", "One moment."), 9_000);
-    let why: keyof typeof WHY | undefined;
+    const patience = setTimeout(() => penny(s, "leo", "One moment.", via), 9_000);
+    let late: NodeJS.Timeout | undefined;
+    try {
+      for (const [i, part] of job.pay.entries()) {
+        const p = now(part.id);
+        // they heard about this one before a restart
+        if (p.status === "landed" || p.status === "failed") continue;
+        late = setTimeout(() =>
+          penny(s, "leo", `This is taking a while. The ${usd(p.cents)} to ${p.person.name} hasn't left yet. I'm still trying.`, via), 25_000);
+        const tell: Tell = {
+          leaving: () => clearTimeout(late),
+          slow() {
+            if (now(part.id).status === "unsure") return;
+            mark(part, "unsure");
+            penny(s, "leo", `The network is slow. I don't know yet if ${p.person.name} has it. I'll text you when I do.`, via);
+          },
+        };
+        const result = await pay(s, p, i, tell, byFace, again);
+        clearTimeout(late);
+        if (result.status === "failed") { job.why = result.why; mark(part, "failed"); continue; }
+        mark(part, "landed", result);
+        if (p.person.id === "maya") arrive(s, p, result);
+      }
+    } finally { clearTimeout(patience); clearTimeout(late); }
 
-    for (const [i, p] of pay.entries()) {
-      const order: Order = { id: `${s.ref}.${p.id}`, person: p.person, cents: p.cents, eurCents: p.eurCents };
-      const late = setTimeout(() =>
-        penny(s, "leo", `This is taking a while. The ${usd(p.cents)} to ${p.person.name} hasn't left yet. I'm still trying.`), 25_000);
-      const tell: Tell = {
-        leaving: () => clearTimeout(late),
-        slow() {
-          mark(p, "unsure");
-          penny(s, "leo", `The network is slow. I don't know yet if ${p.person.name} has it. I'll text you when I do.`);
-        },
-      };
-      const visitor = await s.visitor?.catch(() => undefined);
-      const result: Result = !visitor ? { status: "failed", why: "no line" }
-        : byFace ? await byFace.challenges[i].send(byFace.answers[i], tell)
-        : await money.sendOnYes(visitor, order, tell);
-      clearTimeout(late);
-      if (result.status === "failed") { why = result.why; mark(p, "failed"); continue; }
-      mark(p, "landed", result);
-      if (p.person.id === "maya") arrive(s, p, result);
+    const done = job.pay.map(({ id }) => now(id)), failed = done.filter((x) => x.status === "failed");
+    if (!job.said) {
+      job.said = true;
+      if (!failed.length || failed.length < done.length) penny(s, "leo", settled(done), via);
+      else penny(s, "leo", `${WHY[job.why ?? "refused"]} Your ${usd(total(failed))} never left.`, via);
     }
-    clearTimeout(patience);
-
-    const done = s.account.sent.filter((x) => lines.has(x.id));
-    const failed = done.filter((x) => x.status === "failed");
-    if (!failed.length || failed.length < done.length) penny(s, "leo", settled(done));
-    else penny(s, "leo", `${WHY[why!]} Your ${usd(total(failed))} never left.`);
-    if (failed.length) await offerAgain(s, failed);
+    if (failed.length) await offerAgain(s, failed, via);
   }
 
   /** What did not go is read back once more, at today's rate, unless they have moved on. */
-  async function offerAgain(s: Session, failed: Sent[]) {
+  async function offerAgain(s: Session, failed: Sent[], via?: Via) {
     const m = await money.market();
     if (!m.fresh || !m.rateMicros) return;
     const legs: Leg[] = failed.map(({ person, cents, note }) => ({ person, cents, note }));
-    reply(s, readBack({ ...s.account, rateMicros: m.rateMicros, euroRoom: m.euroRoom }, legs));
+    reply(s, readBack({ ...s.account, rateMicros: m.rateMicros, euroRoom: m.euroRoom }, legs), via);
   }
 
   function arrive(s: Session, p: Sent, r: Extract<Result, { status: "landed" }>) {
     s.got.push({ from: ME.name, cents: p.cents, eurCents: r.eurCents, note: p.note, at: Date.now() });
-    s.maya.push({
+    add(s, "maya", {
       id: s.nextLine++, kind: "money", dir: "in", name: ME.name, photo: ME.photo, cents: p.cents, eurCents: r.eurCents, note: p.note,
       status: "landed", receipt: r.receipt,
     });
@@ -271,13 +382,15 @@ export function createDemo(money: Money) {
 
   /** First time: the browser has to make a passkey. After that: what it has to sign. */
   async function faceAsk(s: Session, draftId: string): Promise<{ make: string } | { credentialId: string; challenges: string[] }> {
-    countText(s);
+    hear(s);
     const { draft } = s.account;
     if (!draft || draft.id !== draftId || draft.needs !== "face") throw new Busy();
+    // cut short last time: the same passkey again, never a second one
+    if (s.learning) await learn(s);
     if (!s.passkey) return { make: s.ref };
     const visitor = await visitorOf(s);
     if (!visitor) throw new Busy();
-    const { key, credentialId } = s.passkey;
+    const { credentialId, publicKey } = s.passkey, key = money.passkeyFrom(publicKey);
     const challenges = await Promise.all(draft.legs.map((l, i) =>
       money.challengeFor(visitor, { id: `${s.ref}.${draft.id}.${i}`, person: l.person, cents: l.cents, eurCents: l.eurCents }, key)));
     s.face = { draftId, challenges };
@@ -285,44 +398,93 @@ export function createDemo(money: Money) {
   }
 
   async function faceLearn(s: Session, credentialId: string, publicKey: string) {
-    countText(s);
+    hear(s);
     // one passkey for one account, and never a quiet yes to a second
     if (s.passkey || s.learning) throw new Busy();
-    const key = money.passkeyFrom(publicKey);
-    s.learning = true;
-    try {
-      const visitor = await visitorOf(s);
-      if (!visitor) throw new Busy();
-      await money.learnFace(visitor, key, `${s.ref}.passkey`);
-      s.passkey = { credentialId, key };
-    } finally { s.learning = false; }
+    money.passkeyFrom(publicKey);
+    s.learning = { credentialId, publicKey };
+    touch(s);
+    await learn(s);
   }
+  const learn = (s: Session) => (s.adding ??= (async () => {
+    const visitor = await visitorOf(s);
+    if (!visitor) throw new Busy();
+    save(s);
+    await money.learnFace(visitor, money.passkeyFrom(s.learning!.publicKey), `${s.ref}.passkey`);
+    s.passkey = s.learning;
+    s.learning = undefined;
+    touch(s);
+  })().finally(() => { s.adding = undefined; }));
 
   function faceSend(s: Session, draftId: string, answers: FaceAnswer[]) {
-    countText(s);
+    hear(s);
     const face = s.face;
     s.face = undefined;
     if (!face || face.draftId !== draftId || answers.length !== face.challenges.length) throw new Busy();
     const o = handleButton(s.account, { does: "face", id: draftId });
     reply(s, o);
-    if (o.pay) release(s, o.pay, { challenges: face.challenges, answers });
+    if (o.pay) release(s, o.pay, undefined, { challenges: face.challenges, answers });
   }
 
   /** Lowers what a plain yes may send. The account's own limit stays where it was opened. */
   function limit(s: Session, cents: Cents) {
+    s.used = true;
     s.account = { ...s.account, dailyLimit: Math.min(Math.max(0, Math.round(cents)), 5_000) };
+    touch(s);
   }
 
+  const moving = (s: Session) => s.jobs.length > 0;
   const view = (s: Session): View => ({
     balance: s.account.balance,
     dailyLimit: s.account.dailyLimit,
     waiting: s.account.draft && { id: s.account.draft.id, needs: s.account.draft.needs },
     leo: s.leo.slice(-200),
     maya: s.maya.slice(-200),
-    moving: s.moving > 0,
+    moving: moving(s),
+    linked: { leo: s.linked.leo?.name, maya: s.linked.maya?.name },
   });
 
-  return { open, find, text, other, button, faceAsk, faceLearn, faceSend, limit, view, warmUp: money.warmUp };
+  // ---------- the same account on Telegram ----------
+
+  function linkCode(s: Session, side: Side) {
+    hear(s);
+    // the code points at this chat, so the chat has to survive a restart too
+    save(s);
+    return codes.make(s.id, side);
+  }
+  /** One Telegram chat is on one account, and one side of an account is on one Telegram chat. */
+  function link(code: string, chat: number, name: string): Linked | null {
+    const made = codes.use(code), s = find(made?.chat);
+    if (!made || !s) return null;
+    const old = linkedTo(chat);
+    if (old) unlink(old.s, old.side);
+    s.linked[made.side] = { chat, name };
+    penny(s, "leo", made.side === "leo" ? "You can text me from Telegram now, too." : "Maya is on Telegram now.");
+    return { s, side: made.side };
+  }
+  function unlink(s: Session, side: Side) {
+    delete s.linked[side];
+    touch(s);
+  }
+  function linkedTo(chat: number): Linked | undefined {
+    for (const s of sessions.values())
+      for (const side of ["leo", "maya"] as const) if (s.linked[side]?.chat === chat) return { s, side };
+  }
+
+  // ---------- after a restart ----------
+
+  for (const [id, k] of keep.all<Kept>(CHAT)) {
+    if (Date.now() - k.seen > IDLE && !k.jobs.length) { keep.drop(CHAT, id); continue; }
+    const s: Session = { ...k, used: true, texts: [], work: Promise.resolve() };
+    sessions.set(id, s);
+    for (const job of s.jobs) run(s, job, undefined, true);
+  }
+
+  return {
+    open, find, text, other, button, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, link, unlink, linkedTo, warmUp: money.warmUp,
+    /** Called with a chat after anything in it changed, once that is on disk. */
+    watch: (tell: (s: Session) => void) => void watchers.push(tell),
+  };
 }
 export type Demo = ReturnType<typeof createDemo>;
 export { START, type Session };

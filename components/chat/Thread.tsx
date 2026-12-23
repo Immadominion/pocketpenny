@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { MoneyBubble } from "@/components/app/MoneyBubble";
 import { TextBubble, type Tone } from "@/components/chat/Bubble";
 import type { Line, View } from "@/lib/demo/demo";
+import type { Text } from "@/lib/demo/usePenny";
 
 type Approve = {
   waiting: View["waiting"];
@@ -17,11 +18,14 @@ const sideOf = (l?: Line) => (!l ? null : l.kind === "money" ? (l.dir === "out" 
 
 /** The messages. Yes and Not now hang off the read-back they answer, and nowhere else. */
 export function Thread({
-  lines, ghost, typing, approve, theirs = "soft", top, className = "",
+  lines, ghost, unsent = [], onResend, typing, approve, theirs = "soft", top, className = "",
 }: {
   lines: Line[];
   /** a text that has just been sent and not answered yet */
-  ghost?: string | null;
+  ghost?: { text: string; key?: string } | null;
+  /** texts that did not go */
+  unsent?: Text[];
+  onResend?(t: Text): void;
   typing?: boolean;
   approve?: Approve;
   /** the colour of Penny's bubbles, picked for the wallpaper behind them */
@@ -34,7 +38,8 @@ export function Thread({
   const waiting = typing ? null : approve?.waiting;
   // only the newest read-back of this payment carries the buttons
   const asks = waiting ? lines.findLast((l) => l.kind === "text" && l.asks === waiting.id)?.id : undefined;
-  const state = `${lines.length}.${ghost ?? ""}.${typing}.${asks}.${lines.at(-1)?.kind === "money" && (lines.at(-1) as { status: string }).status}`;
+  const owed = unsent.filter((t) => t.key !== ghost?.key);
+  const state = `${lines.length}.${ghost?.text ?? ""}.${owed.length}.${typing}.${asks}.${lines.at(-1)?.kind === "money" && (lines.at(-1) as { status: string }).status}`;
 
   // the newest message always sits just above the box
   useLayoutEffect(() => {
@@ -53,7 +58,11 @@ export function Thread({
     return () => ro.disconnect();
   }, []);
 
-  const shown: Line[] = ghost ? [...lines, { id: -1, kind: "text", from: "me", text: ghost }] : lines;
+  const shown: (Line & { owed?: Text })[] = [
+    ...lines,
+    ...owed.map((t) => ({ id: -1, kind: "text" as const, from: "me" as const, text: t.text, key: t.key, owed: t })),
+    ...(ghost ? [{ id: -1, kind: "text" as const, from: "me" as const, text: ghost.text, key: ghost.key }] : []),
+  ];
 
   return (
     <div ref={box} className={`no-scrollbar h-full overflow-y-auto overscroll-contain px-4 ${className}`}>
@@ -64,7 +73,7 @@ export function Thread({
           return (
             <li
               // a text keeps its place on screen when the server's copy replaces it
-              key={line.id === -1 ? `at-${i}` : line.kind === "text" && line.from === "me" ? `at-${i}` : line.id}
+              key={line.kind === "text" && line.from === "me" ? (line.key ?? `at-${i}`) : line.id}
               className={`pop ${!prev ? "" : sideOf(prev) === side ? "mt-1.5" : "mt-3"} ${side === "me" ? "self-end" : "self-start"}`}
               data-side={side}
             >
@@ -74,6 +83,16 @@ export function Thread({
                 <TextBubble side={side} tone={side === "me" ? "ink" : theirs} tail={sideOf(next) !== side || next?.kind === "money"}>
                   {line.text}
                 </TextBubble>
+              )}
+              {line.owed && (
+                <button
+                  type="button"
+                  disabled={!!ghost}
+                  onClick={() => onResend?.(line.owed!)}
+                  className="press ml-auto flex h-11 items-center rounded-xl px-2 text-[14px] font-medium text-ink/75 disabled:opacity-50"
+                >
+                  Not sent.&nbsp;<b className="font-bold text-night">Try again</b>
+                </button>
               )}
               {approve && waiting && line.id === asks && <Answer {...approve} waiting={waiting} />}
             </li>

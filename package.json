@@ -6,13 +6,14 @@
   "scripts": {
     "dev": "next dev -p 5210",
     "build": "next build",
-    "start": "next start -p 5210",
+    "start": "next start -p ${PORT:-5210}",
     "typecheck": "tsc --noEmit",
-    "test": "node --test 'lib/**/*.test.ts'",
-    "crowd": "node scripts/crowd.mjs"
+    "test": "node --test --test-timeout=30000 'lib/**/*.test.ts'",
+    "crowd": "node scripts/crowd.mjs",
+    "kill": "node scripts/kill.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -26,7 +27,7 @@
     "three": "^0.175.0"
   },
   "devDependencies": {
-    "@types/node": "^20.19.43",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.175.0",

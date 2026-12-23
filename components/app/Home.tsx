@@ -9,13 +9,15 @@ import { usd } from "@/lib/money";
 import { ME, PEOPLE } from "@/lib/people";
 import { Balance } from "./Balance";
 import { LimitSheet } from "./LimitSheet";
+import { TelegramSheet } from "./TelegramSheet";
 
 /* One screen. The money is on top, and everything that happens to it is a
    message underneath, with one box to say what you want. */
 export default function Home() {
-  const { view, ghost, face, problem, send, tap, useFace, setLimit } = usePenny();
+  const { view, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, link, unlink, setLinking } = usePenny();
   const [draft, setDraft] = useState("");
   const [limitOpen, setLimitOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [limit, setShownLimit] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
@@ -41,10 +43,18 @@ export default function Home() {
     setShownLimit(null);
   };
 
+  const openLink = (open: boolean) => { setLinkOpen(open); setLinking(open); };
+
   return (
     <div ref={root} className="app-root">
       <header className="flex h-14 shrink-0 items-center justify-between px-5">
-        <Face src={ME.photo} size={44} priority />
+        {view?.telegram ? (
+          <button type="button" onClick={() => openLink(true)} aria-label="Penny on Telegram" className="press rounded-full">
+            <Face src={ME.photo} size={44} app="telegram" ring="ring-[#F1F1F2]" priority />
+          </button>
+        ) : (
+          <Face src={ME.photo} size={44} priority />
+        )}
         <h1 className="sr-only">Penny</h1>
         <button
           type="button"
@@ -81,7 +91,9 @@ export default function Home() {
         <Thread
           className="pb-[100px] pt-16"
           lines={view?.leo ?? []}
-          ghost={ghost?.from === "leo" ? ghost.text : null}
+          ghost={ghost?.from === "leo" ? ghost : null}
+          unsent={unsent.filter((t) => t.from === "leo")}
+          onResend={resend}
           typing={ghost?.from === "leo"}
           approve={{ waiting: view?.waiting ?? null, face, onTap: tap, onFace: useFace }}
         />
@@ -105,6 +117,9 @@ export default function Home() {
         onChange={(v) => setShownLimit(v * 100)}
         onClose={closeLimit}
       />
+      {view?.telegram && (
+        <TelegramSheet open={linkOpen} bot={view.telegram} linked={view.linked} link={link} unlink={unlink} onClose={() => openLink(false)} />
+      )}
     </div>
   );
 }

@@ -8,16 +8,18 @@ import { Composer } from "@/components/chat/Composer";
 import { Face, type ChatApp } from "@/components/chat/Face";
 import { Thread } from "@/components/chat/Thread";
 import type { Line } from "@/lib/demo/demo";
+import type { Text } from "@/lib/demo/usePenny";
 
 /** One phone, open on a chat with Penny. Leo's is one chat app and Maya's is another. */
 export function ChatPhone({
-  name, photo, app, lines, ghost, busy, approve, ideas, placeholder, problem, banner, onSend, className = "",
+  name, photo, app, lines, ghost, unsent, busy, approve, ideas, placeholder, problem, banner, onSend, onResend, className = "",
 }: {
   name: string;
   photo: string;
   app: ChatApp;
   lines: Line[];
-  ghost: string | null;
+  ghost: { text: string; key?: string } | null;
+  unsent: Text[];
   busy: boolean;
   approve?: Parameters<typeof Thread>[0]["approve"];
   ideas: string[];
@@ -25,6 +27,7 @@ export function ChatPhone({
   problem?: string | null;
   banner?: ReactNode;
   onSend(text: string): void;
+  onResend(t: Text): void;
   className?: string;
 }) {
   return (
@@ -52,6 +55,8 @@ export function ChatPhone({
             className="pb-[172px] pt-5"
             lines={lines}
             ghost={ghost}
+            unsent={unsent}
+            onResend={onResend}
             typing={ghost != null}
             approve={approve}
             theirs={app === "telegram" ? "white" : "soft"}

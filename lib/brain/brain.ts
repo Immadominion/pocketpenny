@@ -52,6 +52,12 @@ export function handleButton(account: Account, button: { does: "yes" | "no" | "f
   return draft.needs === "face" ? release(account, draft, now, true) : onYes(account, now);
 }
 
+/** The daily limit rolls: what went out on a plain yes counts for a day. A little longer than the network counts it, so Penny never promises what it refuses. */
+const A_DAY = 24 * 3_600_000 + 15 * 60_000;
+export const today = (account: Account, now = Date.now()): Account => ({
+  ...account, sentToday: total(account.sent.filter((s) => !s.face && s.status !== "failed" && now - s.at < A_DAY)),
+});
+
 /** What came of a payment once the network answered. */
 export function settle(account: Account, results: { id: string; status: Sent["status"]; eurCents?: Cents; receipt?: string }[]): Account {
   let { balance, sentToday } = account;

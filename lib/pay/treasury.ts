@@ -6,12 +6,14 @@
 
 import { randomBytes } from "node:crypto";
 import { Asset, Keypair, Operation } from "@stellar/stellar-sdk";
+import { keep } from "../keep.ts";
 import type { Cents } from "../money.ts";
 import { PEOPLE } from "../people.ts";
 import { keypair, ownerSigner, pennySigner } from "./keys.ts";
 import {
   DOLLAR, EURO, balanceOf, exists, friendbot, giveBack, housekeep, net, openAccount, quote, sendDollars, toCents, units,
 } from "./stellar.ts";
+import { openBook, type Book } from "./once.ts";
 import type { Signer } from "./signing.ts";
 
 export const START_CENTS: Cents = 10_000;
@@ -20,7 +22,10 @@ const CHANNELS = 5;
 const READY_AHEAD = 3;
 const NEW_PER_HOUR = 200;
 
-export type Visitor = { account: string; owner: Signer };
+/** An account and the salt it was made with. The owner's key grows from the salt and our secret, so these two are all we write down. */
+export type Opened = { account: string; salt: string };
+export type Visitor = Opened & { owner: Signer };
+export const visitorFrom = ({ account, salt }: Opened): Visitor => ({ account, salt, owner: ownerSigner(net.passkeyVerifier, salt) });
 
 const bank = keypair("bank");
 const channels = Array.from({ length: CHANNELS }, (_, i) => keypair(`channel ${i}`));
@@ -54,10 +59,23 @@ function queue() {
 
 // ---------- channels: an account can have one transaction in the air at a time, so payments share five ----------
 
-const free = [...channels];
 const waitingForChannel: ((k: Keypair) => void)[] = [];
-export async function withChannel<T>(fn: (channel: Keypair) => Promise<T>): Promise<T> {
-  const channel = free.shift() ?? (await new Promise<Keypair>((r) => waitingForChannel.push(r)));
+let written: { book: Book; free: Keypair[] } | undefined;
+/** The payments signed so far. Read once, before any channel is handed out: some may still be in use from before a restart. */
+function lanes() {
+  if (!written) {
+    const book = openBook(keep()), busy = new Set(book.channels());
+    written = { book, free: channels.filter((k) => !busy.has(k.publicKey())) };
+  }
+  return written;
+}
+export const book = () => lanes().book;
+export const channelOf = (address: string) => channels.find((k) => k.publicKey() === address)!;
+
+/** `held` is the channel a payment was using when the server stopped. It was kept back for it. */
+export async function withChannel<T>(fn: (channel: Keypair) => Promise<T>, held?: string): Promise<T> {
+  const { free } = lanes();
+  const channel = (held ? channelOf(held) : free.shift()) ?? (await new Promise<Keypair>((r) => waitingForChannel.push(r)));
   try { return await fn(channel); }
   finally {
     const next = waitingForChannel.shift();
@@ -103,10 +121,10 @@ const start = () => (ready ??= setUp().catch((e) => { ready = undefined; throw e
 
 const openOne = () => retry("opening an account", 180, async (): Promise<Visitor> => {
   await start();
-  const salt = randomBytes(32);
-  const owner = ownerSigner(net.passkeyVerifier, salt.toString("hex"));
+  const bytes = randomBytes(32), salt = bytes.toString("hex");
+  const owner = ownerSigner(net.passkeyVerifier, salt);
   const account = await withChannel(async (channel) => {
-    const { op, address } = openAccount(channel.publicKey(), salt, owner, penny, units(DAILY_LIMIT));
+    const { op, address } = openAccount(channel.publicKey(), bytes, owner, penny, units(DAILY_LIMIT));
     await housekeep(channel, [op]);
     return address;
   });
@@ -114,15 +132,25 @@ const openOne = () => retry("opening an account", 180, async (): Promise<Visitor
     await topUpDollars();
     await housekeep(bank, [sendDollars(bank.publicKey(), account, units(START_CENTS), false).op]);
   });
-  return { account, owner };
+  return { account, salt, owner };
 });
 
+/** Accounts nobody has yet. The finished ones are written down, so a restart does not open them again. */
+const SHELF = "ready account", COUNTS = "count", OPENED = "opened this hour";
 const shelf: Promise<Visitor>[] = [];
-let opened: number[] = [];
+let looked = false;
 function stockShelf() {
+  if (!looked) {
+    looked = true;
+    for (const [account, { salt }] of keep().all<{ salt: string }>(SHELF)) shelf.push(Promise.resolve(visitorFrom({ account, salt })));
+    // euros that landed just before a stop are still with the friends
+    void collect(true);
+  }
   while (shelf.length < READY_AHEAD) {
     const next = openOne();
-    next.catch(() => { const i = shelf.indexOf(next); if (i >= 0) shelf.splice(i, 1); });
+    next.then(
+      (v) => { if (shelf.includes(next)) keep().put(SHELF, v.account, { salt: v.salt }); },
+      () => { const i = shelf.indexOf(next); if (i >= 0) shelf.splice(i, 1); });
     shelf.push(next);
   }
 }
@@ -133,16 +161,22 @@ export function warmUp() {
   void market();
 }
 
+let opened: number[] | undefined;
 /** True while there is room for one more person this hour. */
 export function roomForOneMore(now = Date.now()) {
-  opened = opened.filter((t) => now - t < 3_600_000);
+  opened = (opened ?? keep().get<number[]>(COUNTS, OPENED) ?? []).filter((t) => now - t < 3_600_000);
   return opened.length < NEW_PER_HOUR;
 }
-export function takeAccount(): Promise<Visitor> {
-  opened.push(Date.now());
-  const taken = shelf.shift() ?? openOne();
+export async function takeAccount(): Promise<Visitor> {
+  if (roomForOneMore()) keep().put(COUNTS, OPENED, [...opened!, Date.now()]);
+  opened = undefined;
   stockShelf();
-  return taken;
+  const taken = shelf.shift()!;
+  stockShelf();
+  const visitor = await taken;
+  // off the shelf before anyone uses it, so no two people ever get the same one
+  keep().drop(SHELF, visitor.account);
+  return visitor;
 }
 
 // ---------- euros: one small stock, shared in turn ----------
@@ -213,11 +247,11 @@ export function returnEuros(personId: string): Promise<void> {
   returning.set(personId, run);
   return run;
 }
-async function collect() {
+async function collect(anyway = false) {
   await start().catch(() => {});
   await readDesk().catch(() => {});
   serve();
-  if (line.length) await Promise.all(PEOPLE.filter((p) => p.currency === "EUR").map((p) => returnEuros(p.id)));
+  if (line.length || anyway) await Promise.all(PEOPLE.filter((p) => p.currency === "EUR").map((p) => returnEuros(p.id)));
 }
 /** Euros that left the desk since it was last read. */
 export const leftDesk = (euros: bigint) => { onDesk -= euros; out += euros; };

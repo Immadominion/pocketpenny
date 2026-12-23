@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isBusy } from "@/lib/demo/demo";
+import { whoIsAsking } from "@/lib/demo/address";
+import { IDLE, isBusy } from "@/lib/demo/demo";
+import type { Side } from "@/lib/demo/link";
 import { demo } from "@/lib/demo/live";
+import { telegramName } from "@/lib/telegram/live";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,17 +11,6 @@ export const dynamic = "force-dynamic";
 const COOKIE = "penny";
 const MAX_BODY = 12_000;
 const no = (status: number, error: string) => NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
-
-/** Who is asking, when a host in front of us says so. Its word is the last one in the list. */
-let warned = false;
-function from(req: NextRequest) {
-  const said = req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
-  if (process.env.PENNY_BEHIND_PROXY === "1") return said;
-  if (said && !warned && process.env.NEXT_PUBLIC_SITE_URL) {
-    warned = true;
-    console.warn("penny: set PENNY_BEHIND_PROXY=1 if a host sits in front of this server, or one address can use up the hour's accounts");
-  }
-}
 
 /** Stops reading as soon as it is too long, whatever the sender said about its size. */
 async function smallBody(req: NextRequest): Promise<string | null> {
@@ -35,9 +27,9 @@ async function smallBody(req: NextRequest): Promise<string | null> {
 }
 
 function answer(req: NextRequest, session: ReturnType<ReturnType<typeof demo>["open"]>, extra: object = {}) {
-  const res = NextResponse.json({ ...demo().view(session), ...extra }, { headers: { "Cache-Control": "no-store" } });
+  const res = NextResponse.json({ ...demo().view(session), telegram: telegramName(), ...extra }, { headers: { "Cache-Control": "no-store" } });
   res.cookies.set(COOKIE, session.id, {
-    httpOnly: true, sameSite: "lax", path: "/", maxAge: 7_200,
+    httpOnly: true, sameSite: "lax", path: "/", maxAge: IDLE / 1_000,
     // anything but a plain http visit, which only happens on your own machine or network
     secure: (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol).startsWith("https"),
   });
@@ -47,16 +39,22 @@ function answer(req: NextRequest, session: ReturnType<ReturnType<typeof demo>["o
 export async function GET(req: NextRequest) {
   const d = demo();
   d.warmUp();
-  try { return answer(req, d.find(req.cookies.get(COOKIE)?.value) ?? d.open(from(req))); }
+  try { return answer(req, d.find(req.cookies.get(COOKIE)?.value) ?? d.open(whoIsAsking(req.headers))); }
   catch (e) { return isBusy(e) ? no(429, "busy") : no(500, "failed"); }
 }
 
 const str = (v: unknown, max: number) => (typeof v === "string" && v.length > 0 && v.length <= max ? v : undefined);
 
-export async function POST(req: NextRequest) {
-  // only our own page may speak for a visitor
+/** Only our own page may speak for a visitor. A page somewhere else cannot set either of these host headers. */
+function fromHere(req: NextRequest): boolean {
   const origin = req.headers.get("origin");
-  if (!origin || new URL(origin).host !== req.headers.get("host")) return no(403, "not from here");
+  if (!origin || !URL.canParse(origin)) return false;
+  const { host } = new URL(origin);
+  return host !== "" && (host === req.headers.get("host") || host === req.headers.get("x-forwarded-host"));
+}
+
+export async function POST(req: NextRequest) {
+  if (!fromHere(req)) return no(403, "not from here");
   const raw = await smallBody(req);
   if (raw == null) return no(413, "too long");
   let body: Record<string, unknown>;
@@ -66,14 +64,15 @@ export async function POST(req: NextRequest) {
   const d = demo();
   const mine = d.find(req.cookies.get(COOKIE)?.value);
   try {
-    if (body.do === "start over") return mine?.moving ? no(409, "still moving") : answer(req, d.open(from(req), mine));
+    if (body.do === "start over") return mine && d.moving(mine) ? no(409, "still moving") : answer(req, d.open(whoIsAsking(req.headers), mine));
     if (!mine) return no(410, "gone");
     const id = str(body.id, 40);
+    const side = (who: unknown): Side => (who === "maya" ? "maya" : "leo");
 
     if (body.do === "text") {
       const words = str(body.text, 300);
       if (!words?.trim()) return no(400, "empty");
-      await d.text(mine, body.from === "maya" ? "maya" : "leo", words.trim(), (draftId) => draftId === body.seen);
+      await d.text(mine, side(body.from), words.trim(), (draftId) => draftId === body.seen, { key: str(body.key, 40) });
       return answer(req, mine);
     }
     if ((body.do === "yes" || body.do === "no") && id) {
@@ -82,6 +81,11 @@ export async function POST(req: NextRequest) {
     }
     if (body.do === "limit" && Number.isSafeInteger(body.cents)) {
       d.limit(mine, body.cents as number);
+      return answer(req, mine);
+    }
+    if (body.do === "link") return telegramName() ? answer(req, mine, { code: d.linkCode(mine, side(body.side)) }) : no(404, "not on Telegram");
+    if (body.do === "unlink") {
+      d.unlink(mine, side(body.side));
       return answer(req, mine);
     }
     if (body.do === "face ask" && id) return answer(req, mine, { face: await d.faceAsk(mine, id) });
