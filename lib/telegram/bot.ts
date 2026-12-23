@@ -6,9 +6,13 @@
    What can approve a payment here:
    - Yes, tapped under the read-back it belongs to, found by that message's number;
    - a yes the person typed themselves, after the read-back was in their chat.
-   A forward, an edit, a picture, a group or an old text never can. */
+   A forward, an edit, a picture, a group or an old text never can.
+
+   A code can come from a link somebody else sent, so it moves the chat only once
+   they have been told what it does and have said the account is theirs. */
 
 import { FORWARDED } from "../brain/brain.ts";
+import { read } from "../brain/read.ts";
 import { EXAMPLE, list } from "../brain/say.ts";
 import { isBusy, START, type Demo, type Line } from "../demo/demo.ts";
 import { codeIn, type Side } from "../demo/link.ts";
@@ -42,6 +46,8 @@ type Kept = {
   reads: Record<number, string>;
   /** the first read-back of the waiting payment, and the one that has the buttons now */
   asked?: { draft: string; first: number; buttons: number };
+  /** a code they sent, and the message that asks whether the account is theirs */
+  joining?: { code: string; message: number };
   /** when they last sent a wrong code */
   wrong: number[];
 };
@@ -81,7 +87,7 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     if (!c) chats.set(id, c = live(keep.get<Kept>(kind, `${id}`) ?? { id, money: {}, reads: {}, wrong: [] }));
     return c;
   }
-  const save = ({ id, own, at, money, reads, asked, wrong }: Chat) => keep.put(kind, `${id}`, { id, own, at, money, reads, asked, wrong } satisfies Kept);
+  const save = ({ id, own, at, money, reads, asked, joining, wrong }: Chat) => keep.put(kind, `${id}`, { id, own, at, money, reads, asked, joining, wrong } satisfies Kept);
 
   /** The account this chat is on: the one it was linked to, or its own. */
   function where(c: Chat) {
@@ -174,7 +180,7 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
   }
 
   /** Yes only ever sits under the newest read-back. Even if this fails, an old one does nothing. */
-  const takeButtons = async (chat: number, asked: Chat["asked"]) => {
+  const takeButtons = async (chat: number, asked?: { buttons: number }) => {
     if (asked) await api("editMessageReplyMarkup", { chat_id: chat, message_id: asked.buttons }).catch(() => {});
   };
 
@@ -215,6 +221,10 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     // Telegram refuses to answer a tap that has been lying around, so then it does not count
     const fresh = await api("answerCallbackQuery", { callback_query_id: tap.id }).then(() => true, () => false);
     if (!fresh) return once(c, AWAY);
+    if (tap.data === "mine" || tap.data === "not mine") {
+      if (c.joining?.message === tap.message!.message_id) await joined(c, tap.data === "mine", firstName(tap.from));
+      return;
+    }
     const at = await follow(c);
     if (at?.side === "maya") return;
     const s = at?.s ?? begin(c);
@@ -226,7 +236,12 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     if (!edited && Date.now() / 1_000 - m.date > LATE) return once(c, AWAY);
     const own = !edited && !m.forward_origin && !m.via_bot, name = firstName(m.from!);
     const code = own && codeIn(text.replace(/^\/start\s+/i, ""));
-    if (code) return join(c, code, name);
+    if (code) return join(c, code);
+    // "yes" answers whatever Penny asked last, and here that was not about a payment
+    if (own && c.joining && m.message_id > c.joining.message && c.joining.message > (c.asked?.buttons ?? 0)) {
+      const { answer } = read(text, PEOPLE);
+      if (answer) return joined(c, answer === "yes", name);
+    }
 
     let at = await follow(c);
     const again = own && /^\/new\b/i.test(text);
@@ -251,18 +266,34 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     await demo.text(s, side, text, (draft) => c.asked?.draft === draft && m.message_id > c.asked.first, { via: "telegram" });
   }
 
-  /** A code from the app puts this chat on that account. */
-  async function join(c: Chat, code: string, name: string) {
-    const at = await follow(c), now = Date.now();
+  const NO_CODE = "That code doesn't work. It lasts ten minutes and works once. Get a new one in the app.";
+
+  /** A code from the app. It is only asked about here: `joined` puts the chat on that account. */
+  async function join(c: Chat, code: string) {
+    await follow(c);
+    const now = Date.now();
     c.wrong = c.wrong.filter((t) => now - t < HOUR);
     if (c.wrong.length >= WRONG_CODES) return void await send(c.id, "That's too many tries. Give it an hour.");
-    // they still have to hear how it ended
-    if (at && !at.linked && demo.moving(at.s)) return void await send(c.id, "Wait for this one to land first.");
-    const before = c.asked, on = demo.link(code, c.id, name || "Telegram");
-    if (!on) {
+    if (!demo.codeWorks(code)) {
       c.wrong.push(now);
-      return void await send(c.id, "That code doesn't work. It lasts ten minutes and works once. Get a new one in the app.");
+      return void await send(c.id, NO_CODE);
     }
+    const before = c.joining;
+    const { message_id } = await send(c.id, "This puts an app account in this chat. Whoever has that app sees what you text here. Is it yours?",
+      [[{ text: "Not now", callback_data: "not mine" }, { text: "It's mine", callback_data: "mine", style: "success" }]]);
+    c.joining = { code, message: message_id };
+    if (before) await takeButtons(c.id, { buttons: before.message });
+  }
+
+  async function joined(c: Chat, mine: boolean, name: string) {
+    const { code, message } = c.joining!, at = await follow(c);
+    // they still have to hear how it ended
+    if (mine && at && !at.linked && demo.moving(at.s)) return void await send(c.id, "Wait for this one to land first.");
+    c.joining = undefined;
+    await takeButtons(c.id, { buttons: message });
+    if (!mine) return void await send(c.id, "Okay, nothing changed.");
+    const before = c.asked, on = demo.link(code, c.id, name || "Telegram");
+    if (!on) return void await send(c.id, NO_CODE);
     face(c, on);
     save(c);
     await takeButtons(c.id, before);
@@ -293,8 +324,8 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
   for (const [id, k] of keep.all<Kept>(kind)) {
     const c = live(k);
     if (!where(c)) {
-      // somebody guessing at codes has no account either, and is not forgotten for that
-      if (!c.wrong.some((t) => Date.now() - t < HOUR)) keep.drop(kind, id);
+      // no account, but still being asked about a code, or guessing at them
+      if (!c.wrong.some((t) => Date.now() - t < HOUR) && !(c.joining && demo.codeWorks(c.joining.code))) keep.drop(kind, id);
       continue;
     }
     chats.set(c.id, c);

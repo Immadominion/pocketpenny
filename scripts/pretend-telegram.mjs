@@ -9,7 +9,7 @@
    "app ..." is Leo texting in Penny's own app. "link leo" or "link maya" puts this chat on that same
    account, with a code from the app:
 
-     node scripts/pretend-telegram.mjs "link maya" "app send maya 20 for dinner" "app yes" "who paid me" */
+     node scripts/pretend-telegram.mjs "link maya" "tap It's mine" "app send maya 20 for dinner" "app yes" "who paid me" */
 
 import { createServer } from "node:http";
 
@@ -92,8 +92,11 @@ for (const step of script) {
     const { code } = await app({ do: "link", side: link[1] });
     push({ message: { message_id: id++, date: Math.floor(Date.now() / 1_000), chat, from: me, text: `/start ${code.code.replace("-", "")}` } });
   } else if (tap) {
-    const under = tap[1] ? firstYes : [...shown.values()].findLast((m) => m.buttons.some((b) => b.text === tap[2]))?.message_id;
-    push({ callback_query: { id: String(update), from: me, data: tap[2] === "Yes" ? "yes" : "no", message: { message_id: under, chat } } });
+    const under = [...shown.values()].findLast((m) => m.buttons.some((b) => b.text === tap[2]));
+    push({ callback_query: {
+      id: String(update), from: me, data: tap[1] ? "yes" : under?.buttons.find((b) => b.text === tap[2]).callback_data,
+      message: { message_id: tap[1] ? firstYes : under?.message_id, chat },
+    } });
   } else {
     push({ message: { message_id: id++, date: Math.floor(Date.now() / 1_000), chat, from: me, text: forward?.[1] ?? step, ...(forward ? { forward_origin: { type: "user" } } : {}) } });
   }

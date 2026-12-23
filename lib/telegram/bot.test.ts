@@ -43,6 +43,8 @@ function pretend(over: Partial<Money> = {}, api_: Partial<Record<string, () => u
     async text(text: string | undefined, more?: Partial<Message>) { this.drop(text, more); await bot.quiet(); },
     async edit(text: string) { bot.receive({ update_id: update++, edited_message: message(text) }); await bot.quiet(); },
     async tap(data: string, id: number, from = me, where = chat) { bot.receive({ update_id: update++, callback_query: { id: "q", from, data, message: { message_id: id, chat: where } } }); await bot.quiet(); },
+    /** Texts a code, and says the account is theirs. */
+    async join(code: string) { await this.text(code); await this.tap("mine", said.at(-1)!.id); },
     last: () => said.at(-1)!,
     withYes: () => said.filter((m) => m.buttons.some((b) => b.text === "Yes")),
   };
@@ -294,7 +296,7 @@ test("linked: one balance, one history, and money shows up in both", async () =>
   await inApp(t, s, "yes");
   await t.bot.quiet();
   await t.text("/start");
-  await t.text(`/start ${t.demo.linkCode(s, "leo").code.replace("-", "")}`);
+  await t.join(`/start ${t.demo.linkCode(s, "leo").code.replace("-", "")}`);
   assert.equal(t.last().text, "Linked. You have $95, the same money as in the app.");
   await t.text("who did i pay");
   assert.equal(t.last().text, "$5 to Dad.");
@@ -320,7 +322,7 @@ test("linked: one balance, one history, and money shows up in both", async () =>
 
 test("linked as Maya: money from the app lands here, and nothing said here can send any", async () => {
   const t = pretend(), s = t.demo.open("home");
-  await t.text(t.demo.linkCode(s, "maya").code.toLowerCase());
+  await t.join(t.demo.linkCode(s, "maya").code.toLowerCase());
   assert.equal(t.last().text, "Linked. You're Maya now. I'll text you when money lands.");
   await inApp(t, s, "send maya 20 for dinner");
   await t.text("yes");
@@ -357,6 +359,9 @@ test("guessing codes stops after five, a forwarded code is not theirs to use, an
   await busy.text("send dad 5");
   busy.drop("yes");
   busy.drop(busy.demo.linkCode(b, "leo").code);
+  const question = () => busy.said.find((m) => m.buttons.some((x) => x.text === "It's mine"));
+  while (!question()) await new Promise((r) => setTimeout(r, 1));
+  busy.bot.receive({ update_id: 99, callback_query: { id: "q", from: busy.me, data: "mine", message: { message_id: question()!.id, chat: busy.chat } } });
   while (!texted(busy).includes("Wait for this one to land first.")) await new Promise((r) => setTimeout(r, 1));
   assert.equal(busy.demo.linkedTo(7), undefined);
 });
@@ -364,7 +369,7 @@ test("guessing codes stops after five, a forwarded code is not theirs to use, an
 test("starting over in the app brings the chat along, and unlinking gives it its own account back", async () => {
   const t = pretend(), s = t.demo.open("home");
   await t.text("send dad 5");
-  await t.text(t.demo.linkCode(s, "leo").code);
+  await t.join(t.demo.linkCode(s, "leo").code);
   assert.equal(t.withYes().length, 0, "the read-back from its own account is out of reach");
   await t.text("send sam 5");
   const old = t.last().id;
@@ -387,10 +392,60 @@ test("starting over in the app brings the chat along, and unlinking gives it its
 test("over the limit, a linked chat points to the app for a face", async () => {
   for (const app of [undefined, "https://penny.test/app"]) {
     const t = pretend({}, {}, undefined, undefined, app), s = t.demo.open("home");
-    await t.text(t.demo.linkCode(s, "leo").code);
+    await t.join(t.demo.linkCode(s, "leo").code);
     await t.text("send dad 60");
     assert.equal(t.last().text, `$60 to Dad. That's over your $50 a day. Use Face ID, or make it $50 or less.${app ? "" : " Face ID is in the app."}`);
     assert.deepEqual(t.last().buttons, app ? [{ text: "Use Face ID", url: app }] : []);
     assert.equal(t.demo.view(s).waiting!.needs, "face");
   }
+});
+
+test("a stranger's code moves nothing until they say the account is theirs", async () => {
+  const t = pretend(), stranger = t.demo.open("home"), { code } = t.demo.linkCode(stranger, "leo");
+  await t.text("send dad 5");
+  const payment = t.last().id;
+  // somebody sent them a link that opens Penny with a code in it
+  await t.text(`/start ${code.replace("-", "")}`);
+  const asked = t.last();
+  assert.equal(asked.text, "This puts an app account in this chat. Whoever has that app sees what you text here. Is it yours?");
+  assert.deepEqual([asked.buttons.map((b) => b.text), t.demo.linkedTo(7)], [["Not now", "It's mine"], undefined]);
+  // the no is about the code, not about the five dollars
+  await t.text("no");
+  assert.deepEqual([t.last().text, asked.buttons, t.demo.linkedTo(7)], ["Okay, nothing changed.", [], undefined]);
+  await t.tap("mine", asked.id);
+  assert.equal(t.demo.linkedTo(7), undefined);
+  await t.tap("yes", payment);
+  assert.deepEqual(t.paid, ["dad 500"]);
+});
+
+test("a typed yes answers the newest question: a code never sends money, a payment never links", async () => {
+  const t = pretend(), s = t.demo.open("home");
+  await t.text("send dad 5");
+  await t.text(t.demo.linkCode(s, "leo").code);
+  await t.text("yes");
+  assert.deepEqual([t.paid, t.last().text, t.demo.linkedTo(7)?.side], [[], "Linked. You have $100, the same money as in the app.", "leo"]);
+
+  const u = pretend(), other = u.demo.open("home");
+  await u.text(u.demo.linkCode(other, "leo").code);
+  await u.text("send dad 5");
+  await u.text("yes");
+  assert.deepEqual([u.paid, u.demo.linkedTo(7)], [["dad 500"], undefined]);
+});
+
+test("a code that ran out while they thought about it links nothing, and the question survives a restart", async (t) => {
+  const p = pretend(), s = p.demo.open("home");
+  await p.text(p.demo.linkCode(s, "leo").code);
+  const asked = p.last().id, now = Date.now();
+  const back = pretend({}, {}, p.keep, p.phone);
+  t.mock.method(Date, "now", () => now + 11 * 60_000);
+  await back.tap("mine", asked);
+  assert.match(back.last().text, /^That code doesn't work\./);
+  assert.equal(back.demo.linkedTo(7), undefined);
+  t.mock.restoreAll();
+
+  const q = pretend(), mine = q.demo.open("home");
+  await q.text(q.demo.linkCode(mine, "maya").code);
+  const again = pretend({}, {}, q.keep, q.phone);
+  await again.tap("mine", again.last().id);
+  assert.equal(again.demo.linkedTo(7)?.side, "maya");
 });

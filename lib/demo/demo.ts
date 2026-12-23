@@ -114,6 +114,8 @@ const HOUR = 3_600_000, DAY = 24 * HOUR;
 export const IDLE = 7 * DAY;
 const UNUSED = 2 * HOUR;
 const MOST_CHATS = 2_000, MOST_LINES = 400;
+/** chats one address may have that never opened an account */
+const EMPTY_EACH = 20;
 /** new accounts from one address */
 const EACH_HOUR = 10, EACH_DAY = 30;
 /** a yes from before a restart still counts for this long, if nothing was signed yet */
@@ -157,15 +159,22 @@ export function createDemo(money: Money, keep: Keep) {
     keep.drop(CHAT, s.id);
   }
 
+  const isLinked = (s: Session) => Object.keys(s.linked).length > 0;
+  /** Nobody loses anything when this one goes. */
+  const isEmpty = (s: Session) => !s.visitor && !s.opening && !s.jobs.length && !isLinked(s);
+
   /** `from` stands for the visitor's address when a host tells us, and `instead` is the chat this one replaces. */
   function open(from?: string, instead?: Session, outside?: Outside): Session {
     const now = Date.now();
     if (instead) forget(instead);
     for (const s of sessions.values()) if (now - s.seen > (s.used ? IDLE : UNUSED) && !s.jobs.length) forget(s);
-    // full: a page nobody used makes room, then the chat that has been quiet the longest
+    const all = [...sessions.values()].sort((a, b) => a.seen - b.seen);
+    // one address only ever pushes out its own
+    const theirs = from ? all.filter((s) => s.from === from && isEmpty(s)) : [];
+    if (theirs.length >= EMPTY_EACH) forget(theirs[0]);
+    // full: a chat without an account makes room, then the one that has been quiet the longest, for a day at least
     if (sessions.size >= MOST_CHATS) {
-      const [spare] = [...sessions.values()].filter((s) => !s.jobs.length && (!s.used || now - s.seen > HOUR))
-        .sort((a, b) => Number(a.used) - Number(b.used) || a.seen - b.seen);
+      const spare = all.find((s) => sessions.has(s.id) && isEmpty(s)) ?? all.find((s) => !s.jobs.length && !isLinked(s) && now - s.seen > DAY);
       if (!spare) throw new Busy();
       forget(spare);
     }
@@ -173,7 +182,7 @@ export function createDemo(money: Money, keep: Keep) {
       id: randomUUID(), ref: randomUUID(), seen: now, from, texts: instead?.texts ?? [], account: newAccount({ balance: START, rateMicros: 0 }),
       leo: [], maya: [], got: [], nextLine: 1, jobs: [], work: Promise.resolve(),
       // starting over keeps the same person's Telegram
-      linked: instead?.linked ?? {}, used: !!instead && Object.keys(instead.linked).length > 0,
+      linked: instead?.linked ?? {}, used: !!instead && isLinked(instead),
     };
     sessions.set(s.id, s);
     if (outside) {
@@ -452,6 +461,8 @@ export function createDemo(money: Money, keep: Keep) {
     save(s);
     return codes.make(s.id, side);
   }
+  /** Whether a code would work, for asking first. */
+  const codeWorks = (code: string) => !!find(codes.look(code)?.chat);
   /** One Telegram chat is on one account, and one side of an account is on one Telegram chat. */
   function link(code: string, chat: number, name: string): Linked | null {
     const made = codes.use(code), s = find(made?.chat);
@@ -481,7 +492,7 @@ export function createDemo(money: Money, keep: Keep) {
   }
 
   return {
-    open, find, text, other, button, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, link, unlink, linkedTo, warmUp: money.warmUp,
+    open, find, text, other, button, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, codeWorks, link, unlink, linkedTo, warmUp: money.warmUp,
     /** Called with a chat after anything in it changed, once that is on disk. */
     watch: (tell: (s: Session) => void) => void watchers.push(tell),
   };

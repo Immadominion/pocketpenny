@@ -4,7 +4,12 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     if (process.env.NEXT_PHASE === "phase-production-build") return;
     // payments the last server was in the middle of go on now, not when somebody visits
-    (await import("./lib/demo/live")).demo();
+    try { (await import("./lib/demo/live")).demo(); }
+    catch (e) {
+      // without its file Penny would only answer with errors. Stopping lets the host try again.
+      console.error("penny:", e instanceof Error ? e.message : e);
+      process.exit(1);
+    }
     (await import("./lib/telegram/live")).startTelegram();
   }
 }

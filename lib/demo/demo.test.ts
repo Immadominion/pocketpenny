@@ -401,3 +401,21 @@ test("a linked chat is the same account, and starting over keeps it", async () =
   demo.unlink(other, "maya");
   assert.equal(demo.linkedTo(7), undefined);
 });
+
+test("one address with thousands of chats only ever pushes out its own", async () => {
+  const { demo } = pretend({ roomForOneMore: () => false });
+  const theirs = demo.open("somebody else");
+  await texts(demo, theirs, "leo", "hi");
+  const mine = Array.from({ length: 2_500 }, () => { const s = demo.open("greedy"); demo.limit(s, 1_000); return s; });
+  assert.ok(demo.find(theirs.id));
+  assert.equal(mine.filter((s) => demo.find(s.id)).length, 20);
+});
+
+test("full: a chat with an account or a Telegram on it is not thrown out for a new page", async () => {
+  const { demo } = pretend();
+  const paid = demo.open("a"), linked = demo.open("b"), empty = demo.open("c");
+  await texts(demo, paid, "leo", "send dad 5");
+  demo.link(demo.linkCode(linked, "leo").code, 7, "Ada");
+  for (let i = 0; i < 2_100; i++) demo.open(`visitor ${i}`);
+  assert.deepEqual([paid, linked, empty].map((s) => !!demo.find(s.id)), [true, true, false]);
+});
