@@ -30,6 +30,8 @@ const SECURITY_HEADERS = [
 const nextConfig = {
   reactStrictMode: true,
   devIndicators: false,
+  // runs on the server only, as it is
+  serverExternalPackages: ["@stellar/stellar-sdk"],
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },

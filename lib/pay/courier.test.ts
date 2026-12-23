@@ -7,7 +7,7 @@ const LANDED: Found = { status: "landed", euros: 5n };
 const NOWHERE: Found = { status: "unknown" };
 
 /** A pretend network on a pretend clock. One ledger closes every five seconds, starting at 90. */
-function world(plan: { lands?: number; fails?: number; down?: [number, number]; rejects?: boolean; oneServerDown?: boolean; losesAnswer?: boolean }) {
+function world(plan: { lands?: number; fails?: number; down?: [number, number]; rejects?: boolean; oneServerDown?: boolean; losesAnswer?: boolean; usedAt?: number }) {
   let t = 0;
   const seen: string[] = [];
   const isDown = () => plan.down && t >= plan.down[0] && t < plan.down[1];
@@ -17,6 +17,7 @@ function world(plan: { lands?: number; fails?: number; down?: [number, number]; 
     async submit(x) { seen.push(x.envelope); if (plan.losesAnswer && seen.length === 1) throw new Error("no answer"); guard(); return plan.rejects ? "rejected" : "taken"; },
     async look() { guard(); return state(); },
     async lookEverywhere() { guard(); if (plan.oneServerDown && state().status === "unknown") throw new Error("one is down"); return state(); },
+    async used() { guard(); return plan.usedAt != null && t >= plan.usedAt && t < 55_000; },
     async ledger() { guard(); return 90 + Math.floor(t / 5_000); },
   };
   const pace: Pace = { every: 400, slowAfter: 15_000, resendEvery: 6_000, now: () => t, async sleep(ms) { t += ms; if (t > 900_000) throw new Error("still looking after 15 minutes"); } };
@@ -67,10 +68,19 @@ test("one silent server is not enough to say it never left", async () => {
   await assert.rejects(carry(w.net, ticket, undefined, w.pace), /still looking/);
 });
 
-test("refused at the door, or failed on the way: it did not go", async () => {
-  assert.equal((await carry(world({ rejects: true }).net, ticket, undefined, world({}).pace)).status, "failed");
-  const w = world({ fails: 5_000 });
-  assert.equal((await carry(w.net, ticket, undefined, w.pace)).status, "failed");
+test("refused at the door, or failed on the way: not a no until the approval runs out", async () => {
+  for (const plan of [{ rejects: true }, { fails: 5_000 }]) {
+    const w = world(plan);
+    let slow = 0;
+    assert.equal((await carry(w.net, ticket, () => slow++, w.pace)).status, "failed");
+    assert.ok(w.time() >= 55_000);
+    assert.equal(slow, 1);
+  }
+});
+
+test("ours failed but someone else sent the same approval: it landed, and Penny says so", async () => {
+  const w = world({ fails: 5_000, usedAt: 20_000 });
+  assert.deepEqual(await carry(w.net, ticket, undefined, w.pace), { status: "landed" });
 });
 
 test("refused on a second try means nothing, because the first may have arrived", async () => {

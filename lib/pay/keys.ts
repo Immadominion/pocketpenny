@@ -2,7 +2,7 @@
    kept in a file git ignores, or given as PENNY_SEED where the site is hosted. */
 
 import { createECDH, createHmac, createPrivateKey, randomBytes, sign as nodeSign } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
 import { assertion, rawSignature, sha256, type Signer } from "./signing.ts";
@@ -11,15 +11,17 @@ const FILE = join(process.cwd(), ".penny-seed");
 
 function readSeed(): Buffer {
   const given = process.env.PENNY_SEED?.trim();
-  if (given) {
-    if (!/^[0-9a-f]{64}$/i.test(given)) throw new Error("PENNY_SEED must be 64 hex characters");
-    return Buffer.from(given, "hex");
-  }
-  if (!existsSync(FILE)) {
-    try { writeFileSync(FILE, randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" }); }
+  if (!given && !existsSync(FILE)) {
+    // written whole, then moved into place, so nobody ever reads half a secret
+    const draft = `${FILE}.${randomBytes(6).toString("hex")}`;
+    writeFileSync(draft, randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" });
+    try { linkSync(draft, FILE); }
     catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e; }
+    finally { unlinkSync(draft); }
   }
-  return Buffer.from(readFileSync(FILE, "utf8").trim(), "hex");
+  const hex = given || readFileSync(FILE, "utf8").trim();
+  if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error(`${given ? "PENNY_SEED" : FILE} must be 64 hex characters`);
+  return Buffer.from(hex, "hex");
 }
 let seed: Buffer | undefined;
 const derive = (label: string) => createHmac("sha256", (seed ??= readSeed())).update(label).digest();

@@ -7,14 +7,21 @@ export function PhoneFrame({ children }: { children: ReactNode }) {
     <div className="phone-stage">
       <div className="phone-shell">
         <div className="phone-screen">
-          <div aria-hidden className="phone-status">
-            <span className="text-[17px] font-bold tracking-[-0.02em]">9:41</span>
-            <span className="phone-island" />
-            <StatusGlyphs />
-          </div>
+          <StatusBar />
           {children}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The strip at the top of a drawn phone. A real phone has its own. */
+export function StatusBar() {
+  return (
+    <div aria-hidden className="phone-status">
+      <span className="text-[17px] font-bold tracking-[-0.02em]">9:41</span>
+      <span className="phone-island" />
+      <StatusGlyphs />
     </div>
   );
 }

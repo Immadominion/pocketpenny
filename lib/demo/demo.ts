@@ -57,6 +57,7 @@ type Session = {
   /** payments from one account go one after another */
   work: Promise<void>;
   passkey?: { credentialId: string; key: Key };
+  learning?: boolean;
   face?: { draftId: string; challenges: Challenge[] };
 };
 
@@ -137,7 +138,7 @@ export function createDemo(money: Money) {
     if (o.pay) release(s, o.pay);
   }
 
-  async function button(s: Session, does: "yes" | "no", id: string) {
+  function button(s: Session, does: "yes" | "no", id: string) {
     countText(s);
     if (s.account.draft?.id === id) typed(s, "leo", does === "yes" ? "Yes" : "Not now");
     const o = handleButton(s.account, { does, id });
@@ -227,12 +228,16 @@ export function createDemo(money: Money) {
 
   async function faceLearn(s: Session, credentialId: string, publicKey: string) {
     countText(s);
-    if (s.passkey) return;
+    // one passkey for one account, and never a quiet yes to a second
+    if (s.passkey || s.learning) throw new Busy();
     const key = money.passkeyFrom(publicKey);
-    const visitor = await visitorOf(s);
-    if (!visitor) throw new Busy();
-    await money.learnFace(visitor, key, `${s.ref}.passkey`);
-    s.passkey = { credentialId, key };
+    s.learning = true;
+    try {
+      const visitor = await visitorOf(s);
+      if (!visitor) throw new Busy();
+      await money.learnFace(visitor, key, `${s.ref}.passkey`);
+      s.passkey = { credentialId, key };
+    } finally { s.learning = false; }
   }
 
   function faceSend(s: Session, draftId: string, answers: FaceAnswer[]) {

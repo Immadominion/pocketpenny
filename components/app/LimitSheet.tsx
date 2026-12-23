@@ -39,7 +39,7 @@ export function LimitSheet({
           Up to this much a day. Above it, Penny asks for Face ID.
         </p>
         <div className="mt-8">
-          <LimitDial value={value} onChange={onChange} />
+          <LimitDial value={value} onChange={onChange} max={50} step={5} />
         </div>
         <button
           type="button"

@@ -19,7 +19,7 @@ export type Order = {
 };
 
 export type Result =
-  | { status: "landed"; receipt: string; eurCents?: Cents }
+  | { status: "landed"; receipt?: string; eurCents?: Cents }
   /** in every case below, the money is still where it was */
   | { status: "failed"; why: "no line" | "rate moved" | "no euros" | "refused" };
 
@@ -54,7 +54,7 @@ async function deliver(v: Visitor, o: Order, byFace: boolean, approve: Approve, 
       if (end.status === "failed") return { status: "failed", why: "refused" };
       const euros = inEuros ? (end.euros ?? units(o.eurCents!)) : 0n;
       if (inEuros) leftDesk(euros);
-      return { status: "landed", receipt: `https://stellar.expert/explorer/testnet/tx/${end.hash}`, ...(inEuros ? { eurCents: toCents(euros) } : {}) };
+      return { status: "landed", ...(end.hash ? { receipt: `https://stellar.expert/explorer/testnet/tx/${end.hash}` } : {}), ...(inEuros ? { eurCents: toCents(euros) } : {}) };
     });
   } finally {
     release();
