@@ -409,34 +409,57 @@ test("a stranger's code moves nothing until they say the account is theirs", asy
   const asked = t.last();
   assert.equal(asked.text, "This puts an app account in this chat. Whoever has that app sees what you text here. Is it yours?");
   assert.deepEqual([asked.buttons.map((b) => b.text), t.demo.linkedTo(7)], [["Not now", "It's mine"], undefined]);
-  // the no is about the code, not about the five dollars
-  await t.text("no");
-  assert.deepEqual([t.last().text, asked.buttons, t.demo.linkedTo(7)], ["Okay, nothing changed.", [], undefined]);
+  // typed words answer neither the code nor the five dollars
+  for (const word of ["yes", "ok", "no"]) {
+    await t.text(word);
+    assert.deepEqual([t.last().text, t.demo.linkedTo(7), t.paid], ["Tap a button for that one.", undefined, []]);
+  }
+  await t.tap("not mine", asked.id);
+  assert.deepEqual([t.last().text, asked.buttons], ["Okay, nothing changed.", []]);
   await t.tap("mine", asked.id);
   assert.equal(t.demo.linkedTo(7), undefined);
   await t.tap("yes", payment);
   assert.deepEqual(t.paid, ["dad 500"]);
 });
 
-test("a typed yes answers the newest question: a code never sends money, a payment never links", async () => {
+test("a typed yes is only ever to the last thing Penny asked, and never links", async () => {
+  // the question about the code was answered, so this yes is to nothing. The payment is read back again.
   const t = pretend(), s = t.demo.open("home");
   await t.text("send dad 5");
   await t.text(t.demo.linkCode(s, "leo").code);
+  await t.tap("not mine", t.last().id);
   await t.text("yes");
-  assert.deepEqual([t.paid, t.last().text, t.demo.linkedTo(7)?.side], [[], "Linked. You have $100, the same money as in the app.", "leo"]);
+  assert.deepEqual([t.paid, t.last().text], [[], "Still waiting: $5 to Dad. Send it?"]);
+  await t.text("yes");
+  assert.deepEqual([t.paid, t.demo.linkedTo(7)], [["dad 500"], undefined]);
 
+  // two at once: the second was typed before the new read-back was there to see
   const u = pretend(), other = u.demo.open("home");
-  await u.text(u.demo.linkCode(other, "leo").code);
   await u.text("send dad 5");
-  await u.text("yes");
-  assert.deepEqual([u.paid, u.demo.linkedTo(7)], [["dad 500"], undefined]);
-  // the payment is over, and an "ok" now is only an ok. The button still means what it says.
-  await u.text("ok");
-  assert.equal(u.demo.linkedTo(7), undefined);
-  await u.tap("mine", u.said.find((m) => m.buttons.some((b) => b.text === "It's mine"))!.id);
-  assert.equal(u.demo.linkedTo(7)?.side, "leo");
+  await u.text(u.demo.linkCode(other, "leo").code);
+  await u.tap("not mine", u.last().id);
+  u.drop("yes"); u.drop("yes");
+  await u.text("how much do i have");
+  assert.deepEqual(u.paid, []);
 
-  // the same when the payment came first and was answered with its button
+  // a payment asked for and approved in one breath, under an open question about a code
+  const v = pretend(), third = v.demo.open("home");
+  await v.text(v.demo.linkCode(third, "leo").code);
+  v.drop("send dad 5"); v.drop("yes");
+  await v.text("how much do i have");
+  assert.deepEqual([v.paid, v.demo.linkedTo(7)], [[], undefined]);
+  await v.text("yes");
+  assert.deepEqual([v.paid, v.demo.linkedTo(7)], [["dad 500"], undefined]);
+
+  // typed before the read-back was on the screen, but reaching Penny after it
+  const x = pretend();
+  await x.text("send dad 5");
+  await x.text("yes", { message_id: x.last().id - 0.5 });
+  assert.deepEqual([x.paid, x.last().text], [[], "Still waiting: $5 to Dad. Send it?"]);
+  await x.text("yes");
+  assert.deepEqual(x.paid, ["dad 500"]);
+
+  // a payment approved with its button, then a stray ok
   const w = pretend(), fourth = w.demo.open("home");
   await w.text("send dad 5");
   const payment = w.last().id;
@@ -444,22 +467,6 @@ test("a typed yes answers the newest question: a code never sends money, a payme
   await w.tap("yes", payment);
   await w.text("ok");
   assert.deepEqual([w.paid, w.demo.linkedTo(7)], [["dad 500"], undefined]);
-
-  // and a yes that could mean either sends nothing before the payment is read back again
-  const x = pretend(), fifth = x.demo.open("home");
-  await x.text("send dad 5");
-  await x.text(x.demo.linkCode(fifth, "leo").code);
-  await x.text("K7QM-4XPD");
-  await x.text("yes");
-  assert.deepEqual([x.paid, x.demo.linkedTo(7), x.last().text], [[], undefined, "Still waiting: $5 to Dad. Send it?"]);
-  await x.text("yes");
-  assert.deepEqual(x.paid, ["dad 500"]);
-
-  const v = pretend(), third = v.demo.open("home"), { code } = v.demo.linkCode(third, "leo");
-  await v.text(code);
-  await v.text("yes", { forward_origin: {} });
-  await v.text("yes");
-  assert.equal(v.demo.linkedTo(7), undefined);
 });
 
 test("a code that ran out while they thought about it links nothing, and the question survives a restart", async (t) => {

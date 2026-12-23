@@ -9,7 +9,7 @@
    A forward, an edit, a picture, a group or an old text never can.
 
    A code can come from a link somebody else sent, so it moves the chat only once
-   they have been told what it does and have said the account is theirs. */
+   they have been told what it does and have pressed "It's mine". Typing never does. */
 
 import { FORWARDED } from "../brain/brain.ts";
 import { read } from "../brain/read.ts";
@@ -44,13 +44,11 @@ type Kept = {
   money: Record<number, { message: number; text: string }>;
   /** which payment each read-back was about, by message */
   reads: Record<number, string>;
-  /** the first read-back of the waiting payment, and the one that has the buttons now */
-  asked?: { draft: string; first: number; buttons: number };
-  /** a code they sent, and the message that asks whether the account is theirs.
-      Its button always answers it. Typed words do only while it is the last thing Penny said. */
-  joining?: { code: string; message: number };
-  /** the last message Penny sent */
-  last?: number;
+  /** the waiting payment, and the read-back that has its buttons now */
+  asked?: { draft: string; buttons: number };
+  /** the last code they sent, and the message that asks whether the account is theirs.
+      It is kept once answered: a yes typed after it was not said to an older payment. */
+  joining?: { code: string; message: number; open: boolean };
   /** when they last sent a wrong code */
   wrong: number[];
 };
@@ -76,13 +74,10 @@ const BUSY = "A lot of people are trying me right now. Come back in a few minute
 /** `app` is where the app lives, once it has an address a phone can open. `kind` keeps two bots' chats apart. */
 export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "telegram chat" }: { app?: string; kind?: string } = {}) {
   const chats = new Map<number, Chat>();
-  const send = async (chat: number, text: string, buttons?: object[][]) => {
-    const sent = await api<{ message_id: number }>("sendMessage", {
+  const send = (chat: number, text: string, buttons?: object[][]) =>
+    api<{ message_id: number }>("sendMessage", {
       chat_id: chat, text, link_preview_options: { is_disabled: true }, ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
     });
-    chatOf(chat).last = sent.message_id;
-    return sent;
-  };
 
   const hello = (name: string) =>
     `Hi${name ? ` ${name}` : ""}. You have ${usd(START)} of test money. You can pay ${list(PEOPLE.map((p) => p.name))}. Like: send maya 20 for dinner.`;
@@ -93,8 +88,8 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     if (!c) chats.set(id, c = live(keep.get<Kept>(kind, `${id}`) ?? { id, money: {}, reads: {}, wrong: [] }));
     return c;
   }
-  const save = ({ id, own, at, money, reads, asked, joining, last, wrong }: Chat) =>
-    keep.put(kind, `${id}`, { id, own, at, money, reads, asked, joining, last, wrong } satisfies Kept);
+  const save = ({ id, own, at, money, reads, asked, joining, wrong }: Chat) =>
+    keep.put(kind, `${id}`, { id, own, at, money, reads, asked, joining, wrong } satisfies Kept);
 
   /** The account this chat is on: the one it was linked to, or its own. */
   function where(c: Chat) {
@@ -183,7 +178,7 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     c.reads[message_id] = about;
     for (const old of Object.keys(c.reads).slice(0, -20)) delete c.reads[Number(old)];
     await takeButtons(c.id, c.asked);
-    c.asked = { draft: about, first: c.asked?.draft === about ? c.asked.first : message_id, buttons: message_id };
+    c.asked = { draft: about, buttons: message_id };
   }
 
   /** Yes only ever sits under the newest read-back. Even if this fails, an old one does nothing. */
@@ -229,7 +224,7 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     const fresh = await api("answerCallbackQuery", { callback_query_id: tap.id }).then(() => true, () => false);
     if (!fresh) return once(c, AWAY);
     if (tap.data === "mine" || tap.data === "not mine") {
-      if (c.joining?.message === tap.message!.message_id) await joined(c, tap.data === "mine", firstName(tap.from));
+      if (c.joining?.open && c.joining.message === tap.message!.message_id) await joined(c, tap.data === "mine", firstName(tap.from));
       return;
     }
     const at = await follow(c);
@@ -244,10 +239,11 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     const own = !edited && !m.forward_origin && !m.via_bot, name = firstName(m.from!);
     const code = own && codeIn(text.replace(/^\/start\s+/i, ""));
     if (code) return join(c, code);
-    if (own && c.joining && c.joining.message === c.last && m.message_id > c.last) {
-      const { answer } = read(text, PEOPLE);
-      if (answer) return joined(c, answer === "yes", name);
-    }
+    // what was on their screen when they typed this: the newest read-back, and whether a code was asked about after it
+    const readBack = Math.max(0, ...Object.keys(c.reads).map(Number).filter((id) => id < m.message_id));
+    const aboutCode = !!c.joining && c.joining.message > readBack;
+    if (own && aboutCode && c.joining!.open && demo.codeWorks(c.joining!.code) && read(text, PEOPLE).answer)
+      return void await send(c.id, "Tap a button for that one.");
 
     let at = await follow(c);
     const again = own && /^\/new\b/i.test(text);
@@ -269,9 +265,8 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     if (/^\/unlink\b/i.test(text)) return say("This chat isn't linked to the app.");
     if (/^\/(start|help)\b/i.test(text)) return say(side === "leo" ? EXAMPLE : "I'll text you when money lands.");
     void api("sendChatAction", { chat_id: c.id, action: "typing" }).catch(() => {});
-    // after a question about a code, a yes could mean that. The payment is read back again first.
-    const mixed = !!c.asked && !!c.joining && c.joining.message > c.asked.buttons;
-    await demo.text(s, side, text, (draft) => c.asked?.draft === draft && m.message_id > c.asked.first && !mixed, { via: "telegram" });
+    // a yes is to the last thing Penny asked. If that was not this payment, it is read back again.
+    await demo.text(s, side, text, (draft) => c.reads[readBack] === draft && !aboutCode, { via: "telegram" });
   }
 
   const NO_CODE = "That code doesn't work. It lasts ten minutes and works once. Get a new one in the app.";
@@ -289,15 +284,15 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     const before = c.joining;
     const { message_id } = await send(c.id, "This puts an app account in this chat. Whoever has that app sees what you text here. Is it yours?",
       [[{ text: "Not now", callback_data: "not mine" }, { text: "It's mine", callback_data: "mine", style: "success" }]]);
-    c.joining = { code, message: message_id };
-    if (before) await takeButtons(c.id, { buttons: before.message });
+    c.joining = { code, message: message_id, open: true };
+    if (before?.open) await takeButtons(c.id, { buttons: before.message });
   }
 
   async function joined(c: Chat, mine: boolean, name: string) {
     const { code, message } = c.joining!, at = await follow(c);
     // they still have to hear how it ended
     if (mine && at && !at.linked && demo.moving(at.s)) return void await send(c.id, "Wait for this one to land first.");
-    c.joining = undefined;
+    c.joining!.open = false;
     await takeButtons(c.id, { buttons: message });
     if (!mine) return void await send(c.id, "Okay, nothing changed.");
     const before = c.asked, on = demo.link(code, c.id, name || "Telegram");
@@ -333,7 +328,7 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     const c = live(k);
     if (!where(c)) {
       // no account, but still being asked about a code, or guessing at them
-      if (!c.wrong.some((t) => Date.now() - t < HOUR) && !(c.joining && demo.codeWorks(c.joining.code))) keep.drop(kind, id);
+      if (!c.wrong.some((t) => Date.now() - t < HOUR) && !(c.joining?.open && demo.codeWorks(c.joining.code))) keep.drop(kind, id);
       continue;
     }
     chats.set(c.id, c);
