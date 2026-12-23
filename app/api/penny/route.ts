@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
     if (body.do === "text") {
       const words = str(body.text, 300);
       if (!words?.trim()) return no(400, "empty");
-      await d.text(mine, body.from === "maya" ? "maya" : "leo", words.trim());
+      await d.text(mine, body.from === "maya" ? "maya" : "leo", words.trim(), (draftId) => draftId === body.seen);
       return answer(req, mine);
     }
     if ((body.do === "yes" || body.do === "no") && id) {

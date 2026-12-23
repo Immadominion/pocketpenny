@@ -183,6 +183,26 @@ test("a Yes from before starting over cannot approve the payment waiting now", a
   assert.equal(t.withYes().length, 1);
 });
 
+test("yes and start over sent together: the payment is finished first", async () => {
+  const t = pretend();
+  await t.text("send dad 5");
+  t.drop("yes");
+  t.drop("/new");
+  await t.bot.quiet();
+  assert.deepEqual(t.paid, ["dad 500"]);
+  const all = t.said.map((m) => m.text);
+  assert.ok(all.includes("Wait for this one to land first.") && all.includes("Sent. Dad has it."));
+});
+
+test("one person cannot keep starting over", async () => {
+  let accounts = 0;
+  const t = pretend({ takeAccount: async () => { accounts++; return { account: "C", owner: {} as never }; } });
+  for (let i = 0; i < 60; i++) { t.drop("/new"); t.drop("send dad 5"); }
+  await t.bot.quiet();
+  assert.ok(accounts <= 15, `${accounts}`);
+  assert.equal(t.said.filter((m) => m.text === "Slow down a little. Try me again in a minute.").length, 1);
+});
+
 test("after a restart an old button says so", async () => {
   const t = pretend();
   await t.tap("yes", 99);

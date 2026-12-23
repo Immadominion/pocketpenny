@@ -165,13 +165,16 @@ export function createDemo(money: Money) {
     return s.visitor;
   }
 
-  async function text(s: Session, from: "leo" | "maya", words: string, early = false) {
+  /** `seen` answers whether that payment's read-back was on their screen when they typed this. A yes to anything else is not a yes. */
+  async function text(s: Session, from: "leo" | "maya", words: string, seen: (draftId: string) => boolean) {
     countText(s);
     typed(s, from, words);
     if (from === "maya") return void penny(s, "maya", handleReceiver(s.got, words));
     if (!visitorOf(s)) return void penny(s, "leo", "A lot of people are trying me right now. Come back in a few minutes.");
     const m = await money.market();
-    const o = handleText({ ...s.account, rateMicros: m.rateMicros, euroRoom: m.euroRoom }, PEOPLE, words, Date.now(), early);
+    // looked at only now, because a payment that failed may have been offered again while we waited
+    const { draft } = s.account;
+    const o = handleText({ ...s.account, rateMicros: m.rateMicros, euroRoom: m.euroRoom }, PEOPLE, words, Date.now(), !!draft && !seen(draft.id));
     // no rate means no promise about euros
     if (!m.fresh && (o.pay ?? o.account.draft?.legs)?.some((l) => l.person.currency === "EUR"))
       return void penny(s, "leo", `${NO_LINE} Nothing has left your account.`);

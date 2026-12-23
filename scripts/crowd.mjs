@@ -30,7 +30,7 @@ async function visit(n) {
   let view = await go();
   const began = Date.now();
   // two at the same moment ask for the same $20, which is the hard case: there are euros for one
-  for (const text of CHATS[people === 2 ? 0 : n % CHATS.length]) view = await go({ do: "text", from: "leo", text });
+  for (const text of CHATS[people === 2 ? 0 : n % CHATS.length]) view = await go({ do: "text", from: "leo", text, seen: view?.waiting?.id });
   while (view.moving) { await pause(500); view = await go(); }
 
   const paid = view.leo.filter((l) => l.kind === "money");

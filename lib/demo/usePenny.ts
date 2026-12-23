@@ -72,7 +72,9 @@ export function usePenny() {
     }
   }, []);
 
-  const send = useCallback((from: Who, text: string) => act({ do: "text", from, text }, { from, text }), [act]);
+  // the payment on the screen goes along, so a yes can only be for that one
+  const seen = view?.waiting?.id;
+  const send = useCallback((from: Who, text: string) => act({ do: "text", from, text, seen }, { from, text }), [act, seen]);
   const tap = useCallback((does: "yes" | "no", id: string) => act({ do: does, id }, { from: "leo", text: does === "yes" ? "Yes" : "Not now" }), [act]);
   const setLimit = useCallback((cents: number) => act({ do: "limit", cents }), [act]);
   const startOver = useCallback(() => act({ do: "start over" }), [act]);
