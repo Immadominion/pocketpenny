@@ -162,6 +162,8 @@ export function createBot(demo: Demo, api: Api) {
     const own = !edited && !m.forward_origin && !m.via_bot, again = own && /^\/new\b/i.test(text);
     let s = current(c);
     if (!s || (again && !s.moving)) {
+      // how the last payment ended is told before its chat is left behind
+      if (s) await show(c);
       const before = c.asked, greet = own && /^\/(start|new)\b/i.test(text);
       s = begin(c, greet ? hello(firstName(m.from!)) : undefined);
       await takeButtons(c.id, before);

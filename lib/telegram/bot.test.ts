@@ -190,8 +190,9 @@ test("yes and start over sent together: the payment is finished first", async ()
   t.drop("/new");
   await t.bot.quiet();
   assert.deepEqual(t.paid, ["dad 500"]);
-  const all = t.said.map((m) => m.text);
-  assert.ok(all.includes("Wait for this one to land first.") && all.includes("Sent. Dad has it."));
+  const all = t.said.map((m) => m.text), sent = all.indexOf("Sent. Dad has it.");
+  assert.ok(sent > 0 && all.includes("You sent Dad $5."), all.join(" | "));
+  assert.match(all.slice(sent).join("\n"), /Hi Ada\./);
 });
 
 test("one person cannot keep starting over", async () => {
