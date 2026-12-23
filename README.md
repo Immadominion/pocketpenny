@@ -50,7 +50,7 @@ Plain code reads the texts and decides, in `lib/brain`. No model is involved.
 ## What is not done, or is pretend for now
 
 - **It is test money.** Each visitor gets an account with $100 in test dollars. The euros come from a small stock we put there, and go back to it after each payment so the next person can use them.
-- **Leo and Maya are made up, and so are their chat apps.** The Telegram bot is written and has only met a stand-in for Telegram (`scripts/pretend-telegram.mjs`), because it needs a token. Penny is not on iMessage. "Text Penny" opens the two chats until there is a bot.
+- **Leo and Maya are made up, and so are their chat apps.** The Telegram bot, and linking it to the app, have only met a stand-in for Telegram (`scripts/pretend-telegram.mjs`), because it needs a token. Penny is not on iMessage. "Text Penny" opens the two chats until there is a bot.
 - **Our server opens each demo account and keeps an owner key to it**, even after a visitor adds their own passkey. In a real product the passkey would be the only owner from the start.
 - Face ID has been tried with a stand-in key in the browser, not yet with a real face on a real phone.
 - A demo account that nobody uses for a week is forgotten.
@@ -61,7 +61,9 @@ How it was decided, what was tried, and the transactions: `DECISIONS.md`. The co
 
 ## What existed before the hackathon
 
-- **The landing is adapted from Plinth**, an earlier site by the same maker: the bridge scene, road, vans, scroll, cursor and button styles. The words, the sections below the first screen, and everything in the app are new.
+- **The landing is adapted from Plinth**, a site by the same maker from July 2026: the bridge scene, road, vans, scroll, cursor, buttons, fonts, and the frames of the sections below. The words and pictures are new.
+- That is about a fifth of the code here, all of it in the landing and the shared styles. The chats, the app, Telegram, the payments, the desk contract and the account contract were written during the hackathon.
+- The account is built on OpenZeppelin's `stellar-accounts`. The spending limit and the two key checkers are theirs, unchanged.
 - The van model was generated with Tripo for Plinth. Here its badge and number plate are replaced.
 
 ## Credits

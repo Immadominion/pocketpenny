@@ -1,6 +1,6 @@
 # Decisions
 
-Everything here ran on Stellar's test network on 23 Dec 2026. Every hash below was read back from the network, not copied from a script's output.
+Everything here ran on Stellar's test network on 23 and 24 Dec 2026. Every hash below was read back from the network, not copied from a script's output.
 
 ## 1. The account: a smart account, not an ordinary one
 
@@ -50,7 +50,7 @@ A separate sponsor account pays every network fee. Leo and Maya never hold XLM.
 - **An account per visitor**, with $100 and its own $50 a day. Test dollars are free: the server gets test coins and buys them. Three accounts are kept ready, so nobody waits for theirs. It opens when a visitor first says something, not when a page loads.
 - **Euros go straight back.** The moment Maya's euros land they are returned to the desk. A payment that needs euros others are using waits its turn, and Penny says it has not left yet.
 - **Five sender accounts**, because one can only have one transaction in the air at a time.
-- **Caps:** 200 new accounts an hour in all, 30 from one address, 40 texts a minute each.
+- **Caps:** 200 new accounts an hour in all. From one address, 10 an hour, 30 a day, and 20 chats that never opened an account. 40 texts a minute each. An address is kept only as a scrambled name. A home's whole block of long addresses counts as one.
 
 **Tested on 23 Dec, with test money on the network:**
 
@@ -63,9 +63,9 @@ A separate sponsor account pays every network fee. Leo and Maya never hold XLM.
 
 The seven that did not go were told that their money never left, and it had not. All 25 payments from each of the last two runs were read back from the public ledger with the right amounts, and none was sent twice. Payments to Maya take longest in a crowd, because they wait for the euros in turn.
 
-**What this costs.** It needs one server that stays on. The chats and the queue live in its memory. Two servers with the same secret would trip over each other.
+**What this costs.** It needs one server that stays on, with a disk. Two servers would trip over each other, so the second one is refused (section 9).
 
-**Not chosen:** smaller amounts only (the story is $20 for dinner), one shared Leo with a reset (the limit is on the network and cannot be reset without the passkey), buying euros (about €14 are for sale on the whole test network).
+**Not chosen:** smaller amounts only (the story is $20 for dinner), one shared Leo with a reset (the limit is on the network and cannot be reset without the passkey), buying euros (about €14 were for sale on the whole test network on 23 Dec, and under a cent the day after).
 
 ## 6. Never twice
 
@@ -74,6 +74,18 @@ The seven that did not go were told that their money never left, and it had not.
 - **While it is moving**, asking for the same payment again gets "I won't send it twice."
 - **When Penny says the money never left**, three things are true: the approval has run out, two separate servers have no record of it landing, and the account still holds the money.
 - **The rate is checked before anything is signed**, so "the rate just moved" comes at once and nobody has an approval to misuse. If the network turns a payment down after that, Penny waits out the minute before saying so.
+
+**Across a restart.** The same three steps are written to disk before each can matter:
+
+1. the signed approval, before any server sees it;
+2. the finished transaction, before it is sent;
+3. how it ended, before the chat says so.
+
+A new server that finds a payment without an ending looks for it on the network first, then goes on with the same signed copy. It never signs again. If nothing was signed when the old server stopped, a yes less than five minutes old still goes. An older one gets "I was away for a bit", and Penny asks again.
+
+**Tested** by `npm run kill`, which kills its own server with no warning, starts it again, and compares Penny's words with the ledger. On 24 Dec, 18 kills from 0.05 to 6 seconds after the yes: 7 before anything was signed, 9 while it was being sent, 2 just after it ended. All 18 landed, once, and every account held exactly the right amount. The gap between signing and sending is too short to hit from outside. The tests stop a pretend server there and at every other step, and each safeguard has a test that fails without it.
+
+**A text that did not go** stays on the screen with "Try again". It carries a number, so a text that did arrive is not said twice, and the payment that was on the screen, so a late yes cannot approve a newer one.
 
 ## 7. Understanding texts
 
@@ -84,11 +96,30 @@ Plain code, no model. It was built from messy messages, and those are the tests.
 The bot is written and tested against a stand-in, `scripts/pretend-telegram.mjs`. It has not met Telegram itself, because that needs a token.
 
 - **It runs inside the same server** and asks Telegram for new texts, so it needs no public address and works from a laptop. Only one server may use a token at a time.
-- **Every private chat is its own Leo**, with its own $100. The people to pay are the same made-up ones.
+- **Every private chat starts as its own Leo**, with its own $100. The people to pay are the same made-up ones.
 - **What can approve:** Yes, tapped under the read-back it belongs to, or a yes typed after that read-back was in the chat. A forward, an edit, a picture, an inline bot, a group, a text more than five minutes old, or a tap Telegram calls too old cannot.
-- **No Face ID there yet.** Over the limit, Penny says how much is left today and asks for a smaller amount. A face needs a page of ours on an https address, so that comes after the site is live.
+- **No Face ID there yet.** Over the limit, Penny says how much is left today and asks for a smaller amount. A face needs a page of ours on an https address. A linked chat gets a button to the app once the site has one.
 
-Through the stand-in, on the test network: [$10 to Maya](https://stellar.expert/explorer/testnet/tx/c547e7af5499dd8b385740b398b3ccddb826e3615df69f1c3c423c5adf016805) and [$5 to Dad](https://stellar.expert/explorer/testnet/tx/56ec62ca9a08c4733b0d7184ab8f6d9454bb1eee6a403c93ac6cba7e9ecf0dce).
+**One account, more than one chat.** The app shows a code. Texted to Penny on Telegram, it puts that chat on the app's account, as Leo or as Maya.
+
+- **The code** works once, for ten minutes, and a new one replaces it. There are about 400 billion. A Telegram account gets five wrong tries an hour.
+- **Penny asks first.** Anybody can send somebody else a link with a code in it, and that would put them on a stranger's account. So Penny says what the code does and waits for "It's mine", or for a yes that is the very next thing they say.
+- **Money shows in both places. Words stay where they were said.** A yes in one place cannot approve what was only read back in the other.
+- **A chat linked as Maya can only receive.**
+
+Through the stand-in, on the test network: [$10 to Maya](https://stellar.expert/explorer/testnet/tx/c547e7af5499dd8b385740b398b3ccddb826e3615df69f1c3c423c5adf016805) and [$5 to Dad](https://stellar.expert/explorer/testnet/tx/56ec62ca9a08c4733b0d7184ab8f6d9454bb1eee6a403c93ac6cba7e9ecf0dce). Linked: [Leo in the app, Maya on Telegram, $20](https://stellar.expert/explorer/testnet/tx/35424668cf79f10611e4197499ad8a6d09cce90f17ae976280ed73a3b07f766c) and [$5 to Dad from Telegram, on the app's account](https://stellar.expert/explorer/testnet/tx/44cf9908d032638d55662a70678ba8651cfa364de5d7d358de703bae26cc010e).
+
+## 9. One file, one server
+
+**Decision.** Chats, accounts, caps, codes and payments on their way are in one SQLite file, `penny.db`, using what Node already has. The secret sits beside it. Both are readable only by the server's own user.
+
+- **The file stays locked** while a server runs. A second one waits ten seconds, says so, and stops.
+- **On Railway** a service with a volume is stopped before the next version starts, so a deploy means a few seconds away. Payments go on after it.
+- **The health check** says the file is open and the chats are back. It does not check the test network, because a restart would not fix that.
+
+**Not chosen:** a separate database. It would be one more thing to pay for and to keep up, and only one server may send anyway.
+
+**Tested here, not on Railway:** a fresh clone, a production build, their port, volume and address headers, a second copy, and a polite stop.
 
 ## On the network
 
@@ -120,7 +151,7 @@ The dollars and euros are Circle's own test USDC and EURC.
 ## Not settled
 
 - **The desk can sell at a price up to 15 minutes old.** The feed updates every 5 minutes. If the euro jumps more than the desk's 0.2% margin in between, someone can buy at the old price and the desk loses the difference. The most at stake now is about 23 test euros. Before any real money, the desk needs a shorter age limit, a margin sized to how fast the rate moves, and a cap on how much it sells at once. That means a new desk contract, which Leo's passkey has to approve.
-- **The desk holds about 23 euros, enough for one $20 payment at a time.** That is why "make it 30" to Maya gets "I only have €23.02 in test euros". More from Circle's test faucet would fix it.
+- **The desk holds about 23 euros, enough for one $20 payment at a time.** That is why "make it 30" to Maya gets "I only have €23.02 in test euros". On 24 Dec the whole order book had less than one cent of EURC for sale and the pools held a quarter of a cent, so test euros cannot be bought either. Circle's faucet is the way, and it is a page a person has to use.
 - There is no way back in if Leo loses the passkey.
 - The passkey here is a test key making a full passkey signature in the browser. It has not been a real phone with Face ID yet.
 - The server holds an owner key for every demo account, because it opens them.

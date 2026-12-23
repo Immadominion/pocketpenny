@@ -430,6 +430,17 @@ test("a typed yes answers the newest question: a code never sends money, a payme
   await u.text("send dad 5");
   await u.text("yes");
   assert.deepEqual([u.paid, u.demo.linkedTo(7)], [["dad 500"], undefined]);
+  // the payment is over, and an "ok" now is only an ok. The button still means what it says.
+  await u.text("ok");
+  assert.equal(u.demo.linkedTo(7), undefined);
+  await u.tap("mine", u.said.find((m) => m.buttons.some((b) => b.text === "It's mine"))!.id);
+  assert.equal(u.demo.linkedTo(7)?.side, "leo");
+
+  const v = pretend(), third = v.demo.open("home"), { code } = v.demo.linkCode(third, "leo");
+  await v.text(code);
+  await v.text("yes", { forward_origin: {} });
+  await v.text("yes");
+  assert.equal(v.demo.linkedTo(7), undefined);
 });
 
 test("a code that ran out while they thought about it links nothing, and the question survives a restart", async (t) => {

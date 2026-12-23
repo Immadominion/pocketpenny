@@ -46,8 +46,9 @@ type Kept = {
   reads: Record<number, string>;
   /** the first read-back of the waiting payment, and the one that has the buttons now */
   asked?: { draft: string; first: number; buttons: number };
-  /** a code they sent, and the message that asks whether the account is theirs */
-  joining?: { code: string; message: number };
+  /** a code they sent, and the message that asks whether the account is theirs.
+      Its button always answers it. Typed words do only while nothing else was said since. */
+  joining?: { code: string; message: number; justAsked: boolean };
   /** when they last sent a wrong code */
   wrong: number[];
 };
@@ -237,10 +238,10 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     const own = !edited && !m.forward_origin && !m.via_bot, name = firstName(m.from!);
     const code = own && codeIn(text.replace(/^\/start\s+/i, ""));
     if (code) return join(c, code);
-    // "yes" answers whatever Penny asked last, and here that was not about a payment
-    if (own && c.joining && m.message_id > c.joining.message && c.joining.message > (c.asked?.buttons ?? 0)) {
+    if (c.joining?.justAsked && m.message_id > c.joining.message) {
+      c.joining.justAsked = false;
       const { answer } = read(text, PEOPLE);
-      if (answer) return joined(c, answer === "yes", name);
+      if (own && answer && c.joining.message > (c.asked?.buttons ?? 0)) return joined(c, answer === "yes", name);
     }
 
     let at = await follow(c);
@@ -281,7 +282,7 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     const before = c.joining;
     const { message_id } = await send(c.id, "This puts an app account in this chat. Whoever has that app sees what you text here. Is it yours?",
       [[{ text: "Not now", callback_data: "not mine" }, { text: "It's mine", callback_data: "mine", style: "success" }]]);
-    c.joining = { code, message: message_id };
+    c.joining = { code, message: message_id, justAsked: true };
     if (before) await takeButtons(c.id, { buttons: before.message });
   }
 
