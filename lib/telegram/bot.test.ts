@@ -436,6 +436,25 @@ test("a typed yes answers the newest question: a code never sends money, a payme
   await u.tap("mine", u.said.find((m) => m.buttons.some((b) => b.text === "It's mine"))!.id);
   assert.equal(u.demo.linkedTo(7)?.side, "leo");
 
+  // the same when the payment came first and was answered with its button
+  const w = pretend(), fourth = w.demo.open("home");
+  await w.text("send dad 5");
+  const payment = w.last().id;
+  await w.text(w.demo.linkCode(fourth, "leo").code);
+  await w.tap("yes", payment);
+  await w.text("ok");
+  assert.deepEqual([w.paid, w.demo.linkedTo(7)], [["dad 500"], undefined]);
+
+  // and a yes that could mean either sends nothing before the payment is read back again
+  const x = pretend(), fifth = x.demo.open("home");
+  await x.text("send dad 5");
+  await x.text(x.demo.linkCode(fifth, "leo").code);
+  await x.text("K7QM-4XPD");
+  await x.text("yes");
+  assert.deepEqual([x.paid, x.demo.linkedTo(7), x.last().text], [[], undefined, "Still waiting: $5 to Dad. Send it?"]);
+  await x.text("yes");
+  assert.deepEqual(x.paid, ["dad 500"]);
+
   const v = pretend(), third = v.demo.open("home"), { code } = v.demo.linkCode(third, "leo");
   await v.text(code);
   await v.text("yes", { forward_origin: {} });

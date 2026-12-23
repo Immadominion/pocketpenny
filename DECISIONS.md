@@ -103,7 +103,7 @@ The bot is written and tested against a stand-in, `scripts/pretend-telegram.mjs`
 **One account, more than one chat.** The app shows a code. Texted to Penny on Telegram, it puts that chat on the app's account, as Leo or as Maya.
 
 - **The code** works once, for ten minutes, and a new one replaces it. There are about 400 billion. A Telegram account gets five wrong tries an hour.
-- **Penny asks first.** Anybody can send somebody else a link with a code in it, and that would put them on a stranger's account. So Penny says what the code does and waits for "It's mine", or for a yes that is the very next thing they say.
+- **Penny asks first.** Anybody can send somebody else a link with a code in it, and that would put them on a stranger's account. So Penny says what the code does and waits for "It's mine", or for a yes typed while that question is the last thing Penny said. A yes that could mean the code or an older payment does neither, until the payment is read back again.
 - **Money shows in both places. Words stay where they were said.** A yes in one place cannot approve what was only read back in the other.
 - **A chat linked as Maya can only receive.**
 

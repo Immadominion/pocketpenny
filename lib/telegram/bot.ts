@@ -47,8 +47,10 @@ type Kept = {
   /** the first read-back of the waiting payment, and the one that has the buttons now */
   asked?: { draft: string; first: number; buttons: number };
   /** a code they sent, and the message that asks whether the account is theirs.
-      Its button always answers it. Typed words do only while nothing else was said since. */
-  joining?: { code: string; message: number; justAsked: boolean };
+      Its button always answers it. Typed words do only while it is the last thing Penny said. */
+  joining?: { code: string; message: number };
+  /** the last message Penny sent */
+  last?: number;
   /** when they last sent a wrong code */
   wrong: number[];
 };
@@ -74,10 +76,13 @@ const BUSY = "A lot of people are trying me right now. Come back in a few minute
 /** `app` is where the app lives, once it has an address a phone can open. `kind` keeps two bots' chats apart. */
 export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "telegram chat" }: { app?: string; kind?: string } = {}) {
   const chats = new Map<number, Chat>();
-  const send = (chat: number, text: string, buttons?: object[][]) =>
-    api<{ message_id: number }>("sendMessage", {
+  const send = async (chat: number, text: string, buttons?: object[][]) => {
+    const sent = await api<{ message_id: number }>("sendMessage", {
       chat_id: chat, text, link_preview_options: { is_disabled: true }, ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
     });
+    chatOf(chat).last = sent.message_id;
+    return sent;
+  };
 
   const hello = (name: string) =>
     `Hi${name ? ` ${name}` : ""}. You have ${usd(START)} of test money. You can pay ${list(PEOPLE.map((p) => p.name))}. Like: send maya 20 for dinner.`;
@@ -88,7 +93,8 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     if (!c) chats.set(id, c = live(keep.get<Kept>(kind, `${id}`) ?? { id, money: {}, reads: {}, wrong: [] }));
     return c;
   }
-  const save = ({ id, own, at, money, reads, asked, joining, wrong }: Chat) => keep.put(kind, `${id}`, { id, own, at, money, reads, asked, joining, wrong } satisfies Kept);
+  const save = ({ id, own, at, money, reads, asked, joining, last, wrong }: Chat) =>
+    keep.put(kind, `${id}`, { id, own, at, money, reads, asked, joining, last, wrong } satisfies Kept);
 
   /** The account this chat is on: the one it was linked to, or its own. */
   function where(c: Chat) {
@@ -238,10 +244,9 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     const own = !edited && !m.forward_origin && !m.via_bot, name = firstName(m.from!);
     const code = own && codeIn(text.replace(/^\/start\s+/i, ""));
     if (code) return join(c, code);
-    if (c.joining?.justAsked && m.message_id > c.joining.message) {
-      c.joining.justAsked = false;
+    if (own && c.joining && c.joining.message === c.last && m.message_id > c.last) {
       const { answer } = read(text, PEOPLE);
-      if (own && answer && c.joining.message > (c.asked?.buttons ?? 0)) return joined(c, answer === "yes", name);
+      if (answer) return joined(c, answer === "yes", name);
     }
 
     let at = await follow(c);
@@ -264,7 +269,9 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     if (/^\/unlink\b/i.test(text)) return say("This chat isn't linked to the app.");
     if (/^\/(start|help)\b/i.test(text)) return say(side === "leo" ? EXAMPLE : "I'll text you when money lands.");
     void api("sendChatAction", { chat_id: c.id, action: "typing" }).catch(() => {});
-    await demo.text(s, side, text, (draft) => c.asked?.draft === draft && m.message_id > c.asked.first, { via: "telegram" });
+    // after a question about a code, a yes could mean that. The payment is read back again first.
+    const mixed = !!c.asked && !!c.joining && c.joining.message > c.asked.buttons;
+    await demo.text(s, side, text, (draft) => c.asked?.draft === draft && m.message_id > c.asked.first && !mixed, { via: "telegram" });
   }
 
   const NO_CODE = "That code doesn't work. It lasts ten minutes and works once. Get a new one in the app.";
@@ -282,7 +289,7 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     const before = c.joining;
     const { message_id } = await send(c.id, "This puts an app account in this chat. Whoever has that app sees what you text here. Is it yours?",
       [[{ text: "Not now", callback_data: "not mine" }, { text: "It's mine", callback_data: "mine", style: "success" }]]);
-    c.joining = { code, message: message_id, justAsked: true };
+    c.joining = { code, message: message_id };
     if (before) await takeButtons(c.id, { buttons: before.message });
   }
 
