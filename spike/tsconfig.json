@@ -10,5 +10,5 @@
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["lib.ts", "scripts"]
+  "include": ["lib.ts", "signing.test.ts", "scripts"]
 }

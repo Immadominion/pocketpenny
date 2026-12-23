@@ -56,6 +56,8 @@ New keys need 19 EURC. The script tries to buy them, but the seller is nearly em
 
 `npm run check` compares each deployed hash with the local build. All matched.
 
+After the signing check was added, `pay`, `limit`, `guard` and `return` were run again on the network with the same results. `compare` was not: the other exchange refuses the $2 swap today (error 8).
+
 The rules, signature checks and limit are OpenZeppelin `stellar-accounts` 0.8.0 (MIT). OpenZeppelin audits its own library release by release; the v0.8.0 report (20 Oct 2026) reviewed changes only. Our account wrapper and desk are **unaudited**. They have 17 passing unit tests.
 
 ## A stolen Penny key
@@ -96,6 +98,7 @@ A mistake that cost stock: I offered 19 EURC at the fair price while someone was
 
 ## Known gaps
 
+- **Old prices.** The desk accepts a price up to 900 seconds old and the feed updates every 300. A jump bigger than the 0.2% spread inside that window lets someone buy at the old rate. The largest step in the 20 updates I read on the evening of 23 Dec was 0.0083%, but that is under two hours of prices. Nothing caps what one buyer takes, so the whole stock is exposed. Fixing it means a new desk with a shorter `max_age` and a cap.
 - **Euros are scarce.** Anyone can buy the desk's stock at the fair rate, and each demo payment uses some up. The demo must recycle Maya's euros or a person must top it up from Circle's faucet.
 - **No real phone yet.** The passkey is a P-256 key in Node making a full WebAuthn signature. Face ID in a browser is untested.
 - **No recovery.** If Leo loses his passkey, nobody can change his account.
@@ -105,7 +108,8 @@ A mistake that cost stock: I offered 19 EURC at the fair price while someone was
 
 ## Worth carrying into the app
 
-- `contracts/` as it is, and from `lib.ts`: `approve`, `prepare`, `send`, `helperSigner`.
+- `contracts/` as it is for test money, and from `lib.ts`: `checkBeforeSigning`, `prepare`, `send`, `helperSigner`.
+- Say what a signature may cover, every time: the call, plus `within` for each call it makes in Leo's name. The dry run's answer comes from someone else's server, so `prepare` refuses to sign if it differs in any way. `signing.test.ts` tampers with a real approval to prove it. The passkey path needs the same check in the browser.
 - Rules to name when signing: `[2, 1]` for Penny's key, `[0, 0]` for the passkey.
 - Quote first, show the euros, then pay with a minimum 0.5% below the quote.
 - Show 3221 as "that's over today's $50, use Face ID", and read what is left from `get_spending_limit_data`.

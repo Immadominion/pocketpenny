@@ -70,6 +70,7 @@ The dollars and euros are Circle's own test USDC and EURC.
 
 ## Not settled
 
+- **The desk can sell at a price up to 15 minutes old.** The feed updates every 5 minutes. If the euro jumps more than the desk's 0.2% margin in between, someone can buy at the old price and the desk loses the difference. The most at stake now is about 23 test euros. Before any real money, the desk needs a shorter age limit, a margin sized to how fast the rate moves, and a cap on how much it sells at once. That means a new desk contract, which Leo's passkey has to approve.
 - **The desk holds about 23 euros, enough for one $20 payment at a time.** The demo has to send Maya's euros back after each one, or be topped up from Circle's test faucet.
 - There is no way back in if Leo loses the passkey.
 - The passkey here is a test key making a full passkey signature on a laptop. It has not been a real phone with Face ID yet.

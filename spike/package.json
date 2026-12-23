@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "cd ../contracts && stellar contract build",
-    "test": "cd ../contracts && cargo test",
+    "test": "node --test signing.test.ts && cd ../contracts && cargo test",
     "typecheck": "tsc --noEmit -p .",
     "setup": "node scripts/setup.ts",
     "euros": "node scripts/euros.ts",

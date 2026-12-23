@@ -1,7 +1,7 @@
 // Someone stole Penny's server key. What can they do to Leo's account?
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  Refused, addr, balance, call, eurcId, helperSigner, i128, need, passkeySigner, prepare, read, refused, remember, report,
+  Refused, addr, balance, call, dollarsTo, eurcId, helperSigner, i128, need, passkeySigner, prepare, read, refused, remember, report,
   run, runRefused, server, show, spec, tokenCall, u32, usd, usdcId,
 } from "../lib.ts";
 
@@ -30,6 +30,8 @@ const setLimit = (n: number) => {
 const addSigner = (id: number) => call(leo, "account", "add_signer", { context_rule_id: id, signer: thiefSigner });
 const pay = (dollars: number, to = maya) => call(desk, "desk", "pay", { from: leo, to, dollars_in: usd(dollars), min_euros_out: 1n });
 
+const paying = (dollars: number, ...rules: number[]) => ({ ...as(helper, ...rules), within: [dollarsTo(desk, leo, usd(dollars))] });
+
 console.log("--- the stolen key alone\n");
 const left = usd(50) - (await spent()).cached_total_spent;
 for (const id of [0, 1, 2]) await refused(3002, `raise the limit to $5000, claiming rule ${id}`, prepare(setLimit(5000), as(helper, id)));
@@ -39,8 +41,8 @@ await refused(3002, "add a rule of its own", prepare(call(leo, "account", "add_c
 }), as(helper, 1)));
 await refused(3002, "remove the limit from the rule", prepare(call(leo, "account", "remove_policy", { context_rule_id: 1, policy_id: rule.policy_ids[0] }), as(helper, 1)));
 await refused(3223, "allow someone else to spend (approve)", prepare(tokenCall(usdcId, "approve", addr(leo), addr(maya), i128(usd(100)), u32((await server.getLatestLedger()).sequence + 1000)), as(helper, 1)));
-await refused(3002, "pay in euros but check the dollars under the desk rule", prepare(pay(1), as(helper, 2, 2)));
-await refused(3002, "pay in euros but check the dollars under the owner rule", prepare(pay(1), as(helper, 2, 0)));
+await refused(3002, "pay in euros but check the dollars under the desk rule", prepare(pay(1), paying(1, 2, 2)));
+await refused(3002, "pay in euros but check the dollars under the owner rule", prepare(pay(1), paying(1, 2, 0)));
 await refused(3002, "move Maya's euros (her account has the same three rules)", prepare(
   tokenCall(eurcId, "transfer", addr(maya), addr(leo), i128(1n)), { ...as(helper, 1), account: maya }));
 await refused(3221, `send $${show(left + 1n)} straight to someone, past the $${show(left)} left`, prepare(tokenCall(usdcId, "transfer", addr(leo), addr(maya), i128(left + 1n)), as(helper, 1)));
@@ -66,7 +68,7 @@ const now = (await server.getLatestLedger()).sequence;
 const until = (ledger?: number) => call(leo, "account", "update_context_rule_valid_until", { context_rule_id: 1, valid_until: ledger });
 remember("freeze_tx", report("switches Penny off", await run(until(now + 3), as(owner, 0))).hash);
 while ((await server.getLatestLedger()).sequence <= now + 4) await new Promise((r) => setTimeout(r, 1000));
-await refused(3002, "Penny's key, $1, while switched off", prepare(pay(1), as(helper, 2, 1)));
+await refused(3002, "Penny's key, $1, while switched off", prepare(pay(1), paying(1, 2, 1)));
 remember("unfreeze_tx", report("switches Penny on again", await run(until(undefined), as(owner, 0))).hash);
-await prepare(pay(1), as(helper, 2, 1));
+await prepare(pay(1), paying(1, 2, 1));
 console.log(`       Penny can pay again, and today's count survived: $${show((await spent()).cached_total_spent)}`);

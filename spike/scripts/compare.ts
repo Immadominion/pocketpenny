@@ -1,7 +1,7 @@
 // The roads not taken, tried for real so the choice rests on something.
 import { Asset, Operation, TransactionBuilder, contract } from "@stellar/stellar-sdk";
 import {
-  CIRCLE_EURC, USDC, addr, balance, call, classic, eurcId, exact, helperSigner, horizon, i128, key, need, passkeySigner, passphrase,
+  CIRCLE_EURC, USDC, addr, balance, call, classic, dollarsTo, eurcId, exact, helperSigner, horizon, i128, key, need, passkeySigner, passphrase,
   read, reason, refused, remember, report, run, server, show, submitClassic, tokenCall, usd, usdcId,
 } from "../lib.ts";
 
@@ -90,6 +90,6 @@ try {
     contract: EXCHANGE, function: "transfer_with_swap", args: spec.funcArgsToScVals("transfer_with_swap", {
       sender: leo, recipient: maya, source: usdcId, target: eurcId, amount_in: usd(2), min_amount_out: usd("1.8"), deadline: BigInt(Math.floor(Date.now() / 1000) + 120),
     }),
-  }), { account: leo, approval: { signer: passkeySigner(need("webauthn_verifier_id")), rules: [0, 0] } }));
+  }), { account: leo, approval: { signer: passkeySigner(need("webauthn_verifier_id")), rules: [0, 0] }, within: [dollarsTo(EXCHANGE, leo, usd(2))] }));
   remember("other_exchange_tx", r.hash);
 } catch (e) { console.log(`did not work: ${reason(e)}`); }

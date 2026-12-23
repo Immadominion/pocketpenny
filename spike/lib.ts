@@ -183,8 +183,39 @@ function contractErrors(events: xdr.DiagnosticEvent[]) {
 
 const ruleIds = (ids: number[]) => xdr.ScVal.scvVec(ids.map(u32));
 
-/** Signs one authorization entry the way `stellar-accounts` v0.8.0 checks it. */
-export function approve(entry: xdr.SorobanAuthorizationEntry, account: string, { signer, rules }: Approval, until: number) {
+/** One call as it appears in an approval, with the calls it makes in the approver's name. */
+function covers(op: xdr.Operation, within: xdr.Operation[] = []): xdr.SorobanAuthorizedInvocation {
+  if (op.body.type !== "invokeHostFunction" || op.body.invokeHostFunctionOp.hostFunction.type !== "hostFunctionTypeInvokeContract") {
+    throw new Error("not a contract call");
+  }
+  return new xdr.SorobanAuthorizedInvocation({
+    function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(op.body.invokeHostFunctionOp.hostFunction.invokeContract),
+    subInvocations: within.map((inner) => covers(inner)),
+  });
+}
+
+/** Stands for whoever pays the network fee: signing the transaction approves these calls too. */
+const PAYER = "payer";
+
+/**
+ * The dry run says what needs signing, and the dry run is a stranger's answer: a
+ * bad server or contract could slip in a second payment. So the caller names the
+ * call and every call inside it, and nothing is signed unless it matches exactly.
+ */
+export function checkBeforeSigning(entries: xdr.SorobanAuthorizationEntry[], account: string, op: xdr.Operation, within: xdr.Operation[] = []) {
+  if (entries.length !== 1) throw new Error(`expected one approval to sign, got ${entries.length}`);
+  const { credentials, rootInvocation } = entries[0];
+  const who = credentials.type === "sorobanCredentialsSourceAccount" ? PAYER
+    : credentials.type === "sorobanCredentialsAddress" ? Address.fromScAddress(credentials.address.address).toString()
+    : credentials.type === "sorobanCredentialsAddressV2" ? Address.fromScAddress(credentials.addressV2.address).toString() : undefined;
+  if (who !== account) throw new Error("asked to sign for another account");
+  if (rootInvocation.toXdr("base64") !== covers(op, within).toXdr("base64")) {
+    throw new Error("asked to sign something other than the payment that was agreed");
+  }
+}
+
+/** Signs one authorization entry the way `stellar-accounts` v0.8.0 checks it. Only `signAll` calls this. */
+function approve(entry: xdr.SorobanAuthorizationEntry, account: string, { signer, rules }: Approval, until: number) {
   return authorizeEntry(entry, async (_preimage, payload) => {
     const digest = sha256(struct({
       account: addr(account),
@@ -200,12 +231,23 @@ export function approve(entry: xdr.SorobanAuthorizationEntry, account: string, {
   }, until, passphrase);
 }
 
+async function signAll(entries: xdr.SorobanAuthorizationEntry[], op: xdr.Operation, account: string, approval: Approval, within?: xdr.Operation[]) {
+  checkBeforeSigning(entries, account, op, within);
+  const until = (await server.getLatestLedger()).sequence + 12; // one minute
+  return Promise.all(entries.map((e) => approve(e, account, approval, until)));
+}
+
+/** The one thing the desk's `pay` does in the payer's name: move exactly these dollars to the desk. */
+export const dollarsTo = (desk: string, from: string, dollars: bigint) => tokenCall(usdcId, "transfer", addr(from), addr(desk), i128(dollars));
+
 type Options = {
   /** Pays the network fee. Leo's account never does. */
   payer?: Keypair;
   /** The smart account whose approval the call needs, and who gives it. */
   account?: string;
   approval?: Approval;
+  /** Every call this one makes in the account's name. Anything not listed here is not signed. */
+  within?: xdr.Operation[];
 };
 
 async function build(op: xdr.Operation, payer: Keypair) {
@@ -220,13 +262,15 @@ export async function prepare(op: xdr.Operation, o: Options = {}) {
   const first = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(first)) throw new Refused(first.error, first.events);
   if (o.account && o.approval) {
-    const until = (await server.getLatestLedger()).sequence + 12; // one minute
-    const auth = await Promise.all((first.result?.auth ?? []).map((e) => approve(e, o.account!, o.approval!, until)));
+    const auth = await signAll(first.result?.auth ?? [], op, o.account, o.approval, o.within);
     tx = await build(withAuth(op, auth), payer);
     const second = await server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(second)) throw new Refused(second.error, second.events);
     return rpc.assembleTransaction(tx, second).build() as Transaction;
   }
+  const asked = first.result?.auth ?? [];
+  const isCall = op.body.type === "invokeHostFunction" && op.body.invokeHostFunctionOp.hostFunction.type === "hostFunctionTypeInvokeContract";
+  if (isCall && asked.length) checkBeforeSigning(asked, PAYER, op, o.within);
   return rpc.assembleTransaction(tx, first).build() as Transaction;
 }
 
@@ -234,12 +278,11 @@ export async function prepare(op: xdr.Operation, o: Options = {}) {
  * Puts a refusal on the ledger. The dry run would stop it, so this borrows the
  * list of storage it touches from `like`, the same call in a form that passes.
  */
-export async function runRefused(op: xdr.Operation, like: Transaction, o: Required<Pick<Options, "account" | "approval">>) {
+export async function runRefused(op: xdr.Operation, like: Transaction, o: Required<Pick<Options, "account" | "approval">> & Pick<Options, "within">) {
   const payer = key("SPONSOR");
   const first = await server.simulateTransaction(await build(op, payer));
   if (rpc.Api.isSimulationError(first)) throw new Refused(first.error, first.events);
-  const until = (await server.getLatestLedger()).sequence + 12;
-  const auth = await Promise.all((first.result?.auth ?? []).map((e) => approve(e, o.account, o.approval, until)));
+  const auth = await signAll(first.result?.auth ?? [], op, o.account, o.approval, o.within);
 
   const passing = new SorobanDataBuilder(sorobanData(like));
   const writes = unique([...first.transactionData.getReadWrite(), ...passing.getReadWrite()]);
