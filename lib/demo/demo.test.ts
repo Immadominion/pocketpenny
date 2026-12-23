@@ -50,6 +50,18 @@ test("two visitors at once keep their own money and chats", async () => {
   assert.equal(money(b.maya).length, 1);
 });
 
+test("starting over is a new chat, and one address cannot use up all the accounts", async () => {
+  const { demo } = pretend();
+  let s = demo.open("1.2.3.4");
+  const first = s.id;
+  for (let i = 0; i < 31; i++) { if (i) s = demo.open("1.2.3.4", s); s.texts = []; await demo.text(s, "leo", "send dad 5"); }
+  assert.equal(last(s.leo), "A lot of people are trying me right now. Come back in a few minutes.");
+  assert.equal(demo.find(first), undefined);
+  const other = demo.open("5.6.7.8");
+  await demo.text(other, "leo", "send dad 5");
+  assert.equal(last(other.leo), "$5 to Dad. Send it?");
+});
+
 test("an old button does nothing, and a double tap pays once", async () => {
   const { demo, orders } = pretend();
   const s = demo.open();

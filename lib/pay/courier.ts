@@ -5,8 +5,8 @@
      signed for it; the same signed copy may be sent again, which is always safe.
    - "landed" is said only when the network shows it landed.
    - "it never left" is said only once the approval has run out, two servers have
-     no record of it landing, and nobody else used the approval. A refusal is not
-     enough: whoever saw the approval could still send it until then. */
+     no record of it landing, and the money is still in the account. A refusal is
+     not enough: whoever saw the approval could still send it until then. */
 
 export type Ticket = {
   hash: string;
@@ -14,8 +14,8 @@ export type Ticket = {
   envelope: string;
   /** the last ledger it can land in */
   until: number;
-  /** where the network notes that the approval has been used, by whatever transaction carried it */
-  usedKey?: string;
+  /** what the account held just before. Nothing else is sent from it until this one has ended. */
+  before?: { account: string; dollars: bigint };
 };
 
 export type Found =
@@ -32,8 +32,8 @@ export type Network = {
   lookEverywhere(hash: string): Promise<Found>;
   /** The newest closed ledger, when both servers agree. */
   ledger(): Promise<number>;
-  /** True when the approval was spent, even by a transaction we did not send. */
-  used(ticket: Ticket): Promise<boolean>;
+  /** True when the account holds less than before, whoever's transaction did it. */
+  moneyLeft(ticket: Ticket): Promise<boolean>;
 };
 
 export type Outcome =
@@ -66,12 +66,11 @@ export async function carry(net: Network, ticket: Ticket, onSlow: () => void = (
       const found = slow ? await net.lookEverywhere(ticket.hash) : await net.look(ticket.hash);
       if (found.status === "landed") return { status: "landed", hash: ticket.hash, euros: found.euros };
       if (found.status === "failed") { refused = true; doubt(); }
-      if (slow && (await net.used(ticket)) && found.status === "failed") return { status: "landed" };
       if (slow && (await net.ledger()) > ticket.until) {
         // asked again after the last ledger it could use has closed
         const last = await net.lookEverywhere(ticket.hash);
         if (last.status === "landed") return { status: "landed", hash: ticket.hash, euros: last.euros };
-        return { status: "failed", hash: ticket.hash };
+        return (await net.moneyLeft(ticket)) ? { status: "landed" } : { status: "failed", hash: ticket.hash };
       }
       wait = refused ? 2_000 : pace.every;
     } catch {

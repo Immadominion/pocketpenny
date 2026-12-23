@@ -6,7 +6,7 @@ import {
 import type { Found, Network, Ticket } from "./courier.ts";
 import net from "./network.json" with { type: "json" };
 import {
-  APPROVAL_LEDGERS, addr, assertion, call, checkFee, draftApproval, usedKeyOf, i128, ledgerNow, list, rawSignature, sha256, signerValue,
+  APPROVAL_LEDGERS, addr, assertion, call, checkFee, draftApproval, i128, ledgerNow, list, rawSignature, sha256, signerValue,
   struct, symbol, u32, withApproval, type Agreed, type Key, type Signer,
 } from "./signing.ts";
 
@@ -65,10 +65,8 @@ export const network: Network = {
     if (a.status === "rejected" || b.status === "rejected") throw new Error("a server did not answer");
     return { status: "unknown" };
   },
-  async used({ usedKey }) {
-    if (!usedKey) return false;
-    const { entries } = await within(6_000, server.getLedgerEntries(xdr.LedgerKey.fromXdr(usedKey, "base64")));
-    return entries.length > 0;
+  async moneyLeft({ before }) {
+    return !!before && (await balanceOf(net.dollar.contract, before.account)) < before.dollars;
   },
   async ledger() {
     const [a, b] = await Promise.all([within(6_000, server.getLatestLedger()), horizonJson("/ledgers?order=desc&limit=1")]);
@@ -118,8 +116,11 @@ export async function askFor(agreed: Agreed, paymentId: string) {
 
 /** Puts the approval on the call and has the network check it. Nothing is sent yet. */
 export async function prepare(agreed: Agreed, approval: xdr.SorobanAuthorizationEntry, until: number, channel: Keypair): Promise<Ticket> {
-  const tx = await build(channel.publicKey(), [withApproval(agreed.op, [approval])]);
-  return { ...seal(await withResources(tx), [channel], until), usedKey: usedKeyOf(approval) };
+  const [tx, dollars] = await Promise.all([
+    build(channel.publicKey(), [withApproval(agreed.op, [approval])]).then(withResources),
+    balanceOf(net.dollar.contract, agreed.account),
+  ]);
+  return { ...seal(tx, [channel], until), before: { account: agreed.account, dollars } };
 }
 
 export async function approveWith(signer: Signer, agreed: Agreed, paymentId: string, channel: Keypair): Promise<Ticket> {

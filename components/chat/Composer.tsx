@@ -27,7 +27,7 @@ export const Composer = forwardRef<HTMLInputElement, {
   return (
     <>
       {ideas && ideas.length > 0 && !text && (
-        <ul className="no-scrollbar -mx-3.5 mb-2.5 flex gap-2 overflow-x-auto px-3.5">
+        <ul className="no-scrollbar -mx-3.5 mb-1.5 flex gap-2 overflow-x-auto px-3.5 py-1">
           {ideas.map((idea) => (
             <li key={idea} className="shrink-0">
               <button

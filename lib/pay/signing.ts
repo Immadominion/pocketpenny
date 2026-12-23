@@ -81,17 +81,6 @@ function covers(op: xdr.Operation, within: xdr.Operation[] = []): xdr.SorobanAut
  */
 export const onceOnly = (paymentId: string) => sha256(Buffer.from(`penny payment ${paymentId}`)).readBigInt64BE(0);
 
-/** Where the network keeps that number once the approval has been used. */
-export function usedKeyOf(entry: xdr.SorobanAuthorizationEntry): string {
-  if (entry.credentials.type !== "sorobanCredentialsAddressV2") throw new Error("wrong kind of approval");
-  const { address, nonce } = entry.credentials.addressV2;
-  return xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
-    contract: address,
-    key: xdr.ScVal.scvLedgerKeyNonce(new xdr.ScNonceKey({ nonce })),
-    durability: xdr.ContractDataDurability.temporary,
-  })).toXdr("base64");
-}
-
 /** An approval waiting for its signature, and the 32 bytes to sign. */
 export function draftApproval(a: Agreed, paymentId: string, until: number, passphrase: string) {
   const entry = new xdr.SorobanAuthorizationEntry({

@@ -46,6 +46,7 @@ type Session = {
   /** names payments on the network, so the cookie never has to */
   ref: string;
   seen: number;
+  from?: string;
   texts: number[];
   account: Account;
   visitor?: Promise<Visitor>;
@@ -65,6 +66,8 @@ export class Busy extends Error {}
 
 const START: Cents = 10_000;
 const IDLE = 2 * 3_600_000;
+/** new accounts an hour from one address */
+const ACCOUNTS_EACH = 30;
 const NO_LINE = "I can't get through right now.";
 const WHY: Record<Extract<Result, { status: "failed" }>["why"], string> = {
   "no line": NO_LINE,
@@ -75,9 +78,12 @@ const WHY: Record<Extract<Result, { status: "failed" }>["why"], string> = {
 
 export function createDemo(money: Money) {
   const sessions = new Map<string, Session>();
+  const accountsFrom = new Map<string, number[]>();
 
-  function open(): Session {
+  /** `from` is the visitor's address when a host tells us, and `instead` is the chat this one replaces. */
+  function open(from?: string, instead?: Session): Session {
     const now = Date.now();
+    if (instead) sessions.delete(instead.id);
     for (const [id, s] of sessions) if (now - s.seen > IDLE && !s.moving) sessions.delete(id);
     // full: the longest-idle page that never sent anything makes room
     if (sessions.size >= 2_000) {
@@ -86,7 +92,7 @@ export function createDemo(money: Money) {
       sessions.delete(spare.id);
     }
     const s: Session = {
-      id: randomUUID(), ref: randomUUID(), seen: now, texts: [], account: newAccount({ balance: START, rateMicros: 0 }),
+      id: randomUUID(), ref: randomUUID(), seen: now, from, texts: instead?.texts ?? [], account: newAccount({ balance: START, rateMicros: 0 }),
       leo: [], maya: [], got: [], nextLine: 1, moving: 0, work: Promise.resolve(),
     };
     penny(s, "leo", `Hi ${ME.name}. You have ${usd(START)} to try me with. Who are we paying?`);
@@ -114,10 +120,20 @@ export function createDemo(money: Money) {
     s.texts.push(now);
   }
 
+  /** One address cannot use up everybody's accounts. */
+  function fairShare(from?: string) {
+    if (!from) return true;
+    const now = Date.now();
+    const recent = (accountsFrom.get(from) ?? []).filter((t) => now - t < 3_600_000);
+    if (accountsFrom.size > 5_000) accountsFrom.clear();
+    accountsFrom.set(from, [...recent, now].slice(-ACCOUNTS_EACH - 1));
+    return recent.length < ACCOUNTS_EACH;
+  }
+
   /** The visitor's account is opened when they first say something, not when a page loads. */
   function visitorOf(s: Session): Promise<Visitor> | null {
     if (!s.visitor) {
-      if (!money.roomForOneMore()) return null;
+      if (!money.roomForOneMore() || !fairShare(s.from)) return null;
       s.visitor = money.takeAccount();
       s.visitor.catch(() => { s.visitor = undefined; });
     }

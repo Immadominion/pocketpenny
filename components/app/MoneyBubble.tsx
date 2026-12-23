@@ -29,7 +29,7 @@ export function MoneyBubble({ dir, name, photo, cents, eurCents, note, status, r
           </span>
           {out ? SENT[status](name) : `${name} sent you`}
         </span>
-        <p className={`mt-2.5 text-[36px] font-bold leading-[1.05] tracking-[-0.035em] tabular-nums ${status === "failed" ? "line-through opacity-50" : ""}`}>
+        <p className={`mt-2.5 text-[36px] font-bold leading-[1.05] tracking-[-0.035em] ${status === "failed" ? "line-through opacity-50" : ""}`}>
           {!out && eurCents != null ? eur(eurCents) : usd(cents)}
         </p>
         {note && <p className="mt-1 text-[17px] leading-snug first-letter:uppercase [overflow-wrap:anywhere]">{`For ${note}`}</p>}
