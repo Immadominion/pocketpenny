@@ -41,7 +41,7 @@ export default function Money() {
               aria-label="Open Penny"
               className="press relative block h-full min-h-[320px] overflow-hidden rounded-[28px] bg-[linear-gradient(180deg,#84bde3,#c4dbe1_62%,#ece3cf)]"
             >
-              <div className="absolute left-1/2 top-12 w-[270px] -translate-x-1/2 overflow-hidden rounded-t-[36px] border-[7px] border-b-0 border-night bg-[#F1F1F1] shadow-[0_24px_60px_-24px_rgba(20,24,28,0.45)]">
+              <div className="absolute left-1/2 top-[58px] w-[270px] -translate-x-1/2 overflow-hidden rounded-t-[36px] border-[7px] border-b-0 border-night bg-[#F1F1F1] shadow-[0_24px_60px_-24px_rgba(20,24,28,0.45)]">
                 <Image src={homeShot} alt="" sizes="270px" className="block w-full" />
               </div>
             </a>

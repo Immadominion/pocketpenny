@@ -127,8 +127,11 @@ function stockShelf() {
   }
 }
 
-/** Gets accounts ready before anyone asks for one. */
-export const warmUp = () => stockShelf();
+/** Gets accounts and today's rate ready before anyone asks. */
+export function warmUp() {
+  stockShelf();
+  void market();
+}
 
 /** True while there is room for one more person this hour. */
 export function roomForOneMore(now = Date.now()) {
@@ -159,10 +162,16 @@ async function readDesk() {
   readAt = Date.now();
 }
 let reading: Promise<void> | undefined;
-/** The rate the desk pays right now, and the most euros that could land. */
-export async function market(maxAge = 20_000): Promise<{ rateMicros: number; euroRoom: Cents; fresh: boolean }> {
-  if (Date.now() - readAt > maxAge) await (reading ??= readDesk().finally(() => { reading = undefined; })).catch(() => {});
-  return { rateMicros, euroRoom: Math.max(0, toCents(onDesk + out) - 1), fresh: Date.now() - readAt < 120_000 };
+const FRESH_FOR = 120_000;
+/** The rate the desk pays, and the most euros that could land. A recent one is given at once and looked up again
+    behind the reply: the rate is checked once more before anything is signed. */
+export async function market(): Promise<{ rateMicros: number; euroRoom: Cents; fresh: boolean }> {
+  const age = () => Date.now() - readAt;
+  if (age() > 20_000) {
+    const next = (reading ??= readDesk().finally(() => { reading = undefined; })).catch(() => {});
+    if (age() > FRESH_FOR) await Promise.race([next, pause(10_000)]);
+  }
+  return { rateMicros, euroRoom: Math.max(0, toCents(onDesk + out) - 1), fresh: age() < FRESH_FOR };
 }
 
 type Turn = { euros: bigint; go(): void };

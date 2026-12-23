@@ -72,7 +72,7 @@ The seven that did not go were told that their money never left, and it had not.
 - **One signature.** Penny signs a payment once. If a server does not answer, the same signed copy is sent again, never a new one.
 - **While it is moving**, asking for the same payment again gets "I won't send it twice."
 - **When Penny says the money never left**, three things are true: the approval has run out, two separate servers have no record of it landing, and the account still holds the money.
-- The exception is a payment the network turns down before it is sent, such as when the rate moved. Penny says so at once. For up to a minute, the test network's own server has seen an approval it could still try. Before real money, that server should be ours.
+- **The rate is checked before anything is signed**, so "the rate just moved" comes at once and nobody has an approval to misuse. If the network turns a payment down after that, Penny waits out the minute before saying so.
 
 ## 7. Understanding texts
 

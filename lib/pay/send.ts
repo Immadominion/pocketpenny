@@ -4,7 +4,7 @@ import type { Cents } from "../money.ts";
 import type { Person } from "../people.ts";
 import { carry, outlive, type Ticket } from "./courier.ts";
 import {
-  REASON, Refused, addPasskey, askFor, balanceOf, faceSignature, network, prepare, sendDollars, sendEuros, toCents, units, type Approval,
+  REASON, Refused, addPasskey, askFor, balanceOf, faceSignature, network, prepare, quote, sendDollars, sendEuros, toCents, units, type Approval,
 } from "./stellar.ts";
 import type { Agreed, Key, Signer } from "./signing.ts";
 import { addressOf, leftDesk, penny, reserveEuros, retry, returnEuros, withChannel, type Visitor } from "./treasury.ts";
@@ -49,13 +49,16 @@ async function deliver(v: Visitor, o: Order, byFace: boolean, approve: (agreed: 
   }
   try {
     const agreed = agreedFor(v, o, byFace);
-    let dollars: bigint, approval: Approval;
+    let dollars: bigint, approval: Approval, euros: bigint | undefined;
     try {
-      [dollars, approval] = await Promise.all([
+      [dollars, approval, euros] = await Promise.all([
         retry("counting the money", 90, () => balanceOf(net.dollar.contract, v.account)),
         approve(agreed),
+        inEuros ? retry("asking the rate", 90, () => quote(units(o.cents)), isRefusal) : undefined,
       ]);
-    } catch { return { status: "failed", why: "no line" }; }
+    } catch (e) { return { status: "failed", why: isRefusal(e) ? "refused" : "no line" }; }
+    // the usual reason for a no, found while the approval is still in our own hands
+    if (euros != null && euros < units(o.eurCents!)) return { status: "failed", why: "rate moved" };
     const before = { account: v.account, dollars };
 
     return await withChannel(async (channel) => {
@@ -64,8 +67,8 @@ async function deliver(v: Visitor, o: Order, byFace: boolean, approve: (agreed: 
       try { ticket = { ...(await retry("getting ready to send", 25, () => prepare(agreed, approval, channel), isRefusal)), before }; }
       catch (e) {
         // it was never sent, but a server has seen the approval. Only once it has run out is the money sure to stay.
-        if (!(e instanceof Refused))
-          return (await outlive(network, { until: approval.until, before })) ? { status: "landed", ...(inEuros ? { eurCents: o.eurCents } : {}) } : { status: "failed", why: "no line" };
+        if (await outlive(network, { until: approval.until, before })) return { status: "landed", ...(inEuros ? { eurCents: o.eurCents } : {}) };
+        if (!(e instanceof Refused)) return { status: "failed", why: "no line" };
         const has = (code: number) => e.codes.includes(code);
         if (inEuros && has(REASON.belowMinimum)) return { status: "failed", why: "rate moved" };
         if (inEuros && has(REASON.outOfEuros)) return { status: "failed", why: "no euros" };

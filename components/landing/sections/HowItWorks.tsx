@@ -119,6 +119,7 @@ export default function HowItWorks() {
         <Container>
           <SectionHeading
             center
+            className="!max-w-6xl lg:[&_h2]:text-[64px]"
             eyebrow="How it works"
             title={
               <>
