@@ -43,7 +43,7 @@ It needs one server that stays on, with a disk. On Railway, `railway.json` has t
 - **A bad network.** Penny says it does not know, keeps looking, and only says the money stayed when it can no longer leave. A text that did not go stays on the screen until you send it again.
 - **A restart.** Chats, accounts and payments on their way are in one file, `penny.db`. Stop the server at any moment, and the next one finishes the same payment, once.
 - **The app.** The same account and the same Penny, as one screen.
-- **One account, more than one chat.** A code from the app puts Telegram on that same account, as Leo or as Maya. It works once, for ten minutes.
+- **One account, more than one chat.** A code from the app puts Telegram on that same account, as Leo or as Maya. It works once, for ten minutes, and Penny asks whether the account is yours before anything moves.
 
 Plain code reads the texts and decides, in `lib/brain`. No model is involved.
 
