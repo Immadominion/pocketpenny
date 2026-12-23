@@ -1,0 +1,197 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Global keyboard focus — WCAG 2.4.7 Focus Visible. :where() keeps specificity
+   0 so any component that defines its own focus-visible style still wins. */
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid #0b8366;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* ---------- Type (The Touchline system) ----------
+   Self-hosted with REAL family names (not next/font's hashed ones) so
+   canvas-drawn text (RoadLogos median caption) can use the same faces.
+   Clash Display — headings · Satoshi — body/UI · JetBrains Mono — numbers */
+@font-face {
+  font-family: "Clash Display";
+  src: url("/fonts/ClashDisplay-Semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Clash Display";
+  src: url("/fonts/ClashDisplay-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi";
+  src: url("/fonts/Satoshi-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi";
+  src: url("/fonts/Satoshi-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi";
+  src: url("/fonts/Satoshi-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Satoshi";
+  src: url("/fonts/Satoshi-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-Variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* ---------- Rive cursor ---------- */
+/* When the custom Rive cursor is active (fine pointer only), hide the OS
+   cursor everywhere so the Rive hand is the only pointer on screen. */
+html.has-rive-cursor,
+html.has-rive-cursor * {
+  cursor: none !important;
+}
+
+/* the small arrow inside links/CTAs slides on hover of its group */
+.group:hover .arrow-slide {
+  transform: translateX(4px);
+}
+.arrow-slide {
+  transition: transform 0.3s cubic-bezier(0.22, 0.72, 0.2, 1);
+}
+
+/* FAQ accordion — animate open/close height with the grid-rows trick
+   (0fr → 1fr), so no JS height measurement is needed. */
+.acc-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition:
+    grid-template-rows 0.4s cubic-bezier(0.22, 0.72, 0.2, 1),
+    opacity 0.3s ease;
+  opacity: 0;
+}
+.acc-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.acc-panel > div {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Every button and tappable tile: 97% while pressed, quick, interruptible. */
+.press {
+  transition:
+    transform 0.16s cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 0.2s ease;
+}
+.press:active {
+  transform: scale(0.97);
+}
+
+/* The daily limit slider. The fill is a scaled gradient, so nothing reflows. */
+.limit-dial {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 44px;
+  background: transparent;
+  touch-action: pan-y;
+}
+.limit-dial::-webkit-slider-runnable-track {
+  height: 14px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    #0b8366 calc(14px + (100% - 28px) * var(--fill)),
+    #ececee calc(14px + (100% - 28px) * var(--fill))
+  );
+}
+.limit-dial::-moz-range-track {
+  height: 14px;
+  border-radius: 999px;
+  background: #ececee;
+}
+.limit-dial::-moz-range-progress {
+  height: 14px;
+  border-radius: 999px;
+  background: #0b8366;
+}
+.limit-dial::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 32px;
+  height: 32px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgba(10, 10, 10, 0.08),
+    0 3px 10px rgba(10, 10, 10, 0.18);
+}
+.limit-dial::-moz-range-thumb {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgba(10, 10, 10, 0.08),
+    0 3px 10px rgba(10, 10, 10, 0.18);
+}
+
+/* the focus ring belongs on the thumb, not on a box around the slider */
+.limit-dial:focus-visible {
+  outline: none;
+}
+.limit-dial:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px #0b8366,
+    0 3px 10px rgba(10, 10, 10, 0.18);
+}
+.limit-dial:focus-visible::-moz-range-thumb {
+  box-shadow:
+    0 0 0 3px #0b8366,
+    0 3px 10px rgba(10, 10, 10, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press,
+  .arrow-slide {
+    transition: background-color 0.2s ease;
+  }
+  .press:active,
+  .group:hover .arrow-slide {
+    transform: none;
+  }
+}

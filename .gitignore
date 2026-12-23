@@ -1,0 +1,14 @@
+# built
+.next/
+node_modules/
+next-env.d.ts
+*.tsbuildinfo
+target/
+
+# keys never go in
+.env*
+!.env.example
+*.pem
+*.key
+
+.DS_Store
