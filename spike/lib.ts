@@ -231,9 +231,26 @@ function approve(entry: xdr.SorobanAuthorizationEntry, account: string, { signer
   }, until, passphrase);
 }
 
+/**
+ * The last ledger an approval is good for, about a minute away. One server alone
+ * could name a far-off ledger, keep the approval and use it much later, so two
+ * have to agree on where the network is now.
+ */
+export function approvalEnds(rpcSays: number, horizonSays: number) {
+  if (!(Math.abs(rpcSays - horizonSays) <= 3)) throw new Error(`servers disagree on the ledger: ${rpcSays} and ${horizonSays}`);
+  return Math.min(rpcSays, horizonSays) + 12;
+}
+
+/** The dry run also names the network fee. The dearest honest one so far was 4.1 XLM, for storing a contract. */
+export const MAX_FEE = 50_000_000n;
+export function checkFee(fee: string) {
+  if (BigInt(fee) > MAX_FEE) throw new Error(`asked to pay a fee of ${exact(BigInt(fee))} XLM`);
+}
+
 async function signAll(entries: xdr.SorobanAuthorizationEntry[], op: xdr.Operation, account: string, approval: Approval, within?: xdr.Operation[]) {
   checkBeforeSigning(entries, account, op, within);
-  const until = (await server.getLatestLedger()).sequence + 12; // one minute
+  const [rpcSays, horizonSays] = await Promise.all([server.getLatestLedger(), horizon.ledgers().order("desc").limit(1).call()]);
+  const until = approvalEnds(rpcSays.sequence, horizonSays.records[0].sequence);
   return Promise.all(entries.map((e) => approve(e, account, approval, until)));
 }
 
@@ -310,6 +327,7 @@ function withAuth(op: xdr.Operation, auth: xdr.SorobanAuthorizationEntry[]) {
 }
 
 export async function send(tx: Transaction, payer = key("SPONSOR")): Promise<Sent> {
+  checkFee(tx.fee);
   tx.sign(payer);
   const t0 = performance.now();
   const sent = await server.sendTransaction(tx);

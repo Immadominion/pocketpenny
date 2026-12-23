@@ -110,6 +110,8 @@ A mistake that cost stock: I offered 19 EURC at the fair price while someone was
 
 - `contracts/` as it is for test money, and from `lib.ts`: `checkBeforeSigning`, `prepare`, `send`, `helperSigner`.
 - Say what a signature may cover, every time: the call, plus `within` for each call it makes in Leo's name. The dry run's answer comes from someone else's server, so `prepare` refuses to sign if it differs in any way. `signing.test.ts` tampers with a real approval to prove it. The passkey path needs the same check in the browser.
+- The same distrust covers two more numbers from that server. An approval's end date needs two servers to agree on the current ledger (`approvalEnds`), and a fee above 5 XLM is not signed (`checkFee`).
+- **A payment that seems lost may still land** until its approval ends, 12 ledgers or about a minute later. The app must not sign the same payment again before then. The scripts never retry, so this is not built.
 - Rules to name when signing: `[2, 1]` for Penny's key, `[0, 0]` for the passkey.
 - Quote first, show the euros, then pay with a minimum 0.5% below the quote.
 - Show 3221 as "that's over today's $50, use Face ID", and read what is left from `get_spending_limit_data`.

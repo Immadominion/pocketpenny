@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { xdr } from "@stellar/stellar-sdk";
-import { addr, checkBeforeSigning, dollarsTo, eurcId, i128, tokenCall, usd } from "./lib.ts";
+import { addr, approvalEnds, checkBeforeSigning, checkFee, dollarsTo, eurcId, i128, tokenCall, usd } from "./lib.ts";
 
 const REAL = "AAAAAgAAAAFmPkNcfoLfFo2rt+WtULDnmOdOhWcq0hISy4JU/dPKGTfDkEJyKahLAGHCCwAAABEAAAABAAAAAgAAAA8AAAAQY29udGV4dF9ydWxlX2lkcwAAABAAAAABAAAAAgAAAAMAAAACAAAAAwAAAAEAAAAPAAAAB3NpZ25lcnMAAAAAEQAAAAEAAAABAAAAEAAAAAEAAAADAAAADwAAAAhFeHRlcm5hbAAAABIAAAAB6D0AcjnOmCjEnjKyQDkA95z28uCz/EVLvIRIKc80DgkAAAANAAAAICwMnAqQ77D0pzuiuYxPdhN949YhMo2/p9N09u6HFIrVAAAADQAAAEAokpDExBkO1Xb4GCG/EVH8/0SddK8qjq8IhUZOTJp1pPAsfhXNtZUHmf2LDg/pu3mIV9UlbborKjpGISLvUOoKAAAAAAAAAAHjDQWoOVZC83D+TNnKd0z3dqws5T7QsnD7wT42uYuwVwAAAANwYXkAAAAABAAAABIAAAABZj5DXH6C3xaNq7flrVCw55jnToVnKtISEsuCVP3TyhkAAAASAAAAAfrj+nYIx7sfqHiiIJdDmNQaYOYSYHcEhX67/n50QMqqAAAACgAAAAAAAAAAAAAAAAvrwgAAAAAKAAAAAAAAAAAAAAAACxYCTgAAAAEAAAAAAAAAAVBFzV7Acpp2j9WtAlBYUt9PAo3Ogw5axSIJukhIOy8BAAAACHRyYW5zZmVyAAAAAwAAABIAAAABZj5DXH6C3xaNq7flrVCw55jnToVnKtISEsuCVP3TyhkAAAASAAAAAeMNBag5VkLzcP5M2cp3TPd2rCzlPtCycPvBPja5i7BXAAAACgAAAAAAAAAAAAAAAAvrwgAAAAAA";
 const leo = "CBTD4Q24P2BN6FUNVO36LLKQWDTZRZ2OQVTSVUQSCLFYEVH52PFBTYUW";
@@ -60,4 +60,16 @@ test("two approvals, none, or another person's is not", () => {
   assert.throws(() => checkBeforeSigning([entry(), entry()], leo, pay(), within), /got 2/);
   assert.throws(() => checkBeforeSigning([], leo, pay(), within), /got 0/);
   assert.throws(() => checkBeforeSigning([entry()], maya, pay(), within), /another account/);
+});
+
+test("an approval lasts about a minute, whatever one server claims", () => {
+  assert.equal(approvalEnds(1000, 1000), 1012);
+  assert.equal(approvalEnds(1001, 1000), 1012);
+  assert.equal(approvalEnds(1000, 1001), 1012);
+  for (const lie of [1004, 996, 3_000_000, NaN]) assert.throws(() => approvalEnds(lie, 1000), /disagree/);
+});
+
+test("a wild network fee is not signed", () => {
+  checkFee("41057399");
+  assert.throws(() => checkFee("50000001"), /asked to pay a fee of 5.0000001 XLM/);
 });
