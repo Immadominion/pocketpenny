@@ -33,7 +33,7 @@ export type Network = {
   /** The newest closed ledger, when both servers agree. */
   ledger(): Promise<number>;
   /** True when the account holds less than before, whoever's transaction did it. */
-  moneyLeft(ticket: Ticket): Promise<boolean>;
+  moneyLeft(ticket: Pick<Ticket, "before">): Promise<boolean>;
 };
 
 export type Outcome =
@@ -76,6 +76,15 @@ export async function carry(net: Network, ticket: Ticket, onSlow: () => void = (
     } catch {
       wait = Math.min(wait * 2, 5_000);
     }
+    await pace.sleep(wait);
+  }
+}
+
+/** For an approval that was signed but never sent: waits until it cannot be used, then says whether the money went anyway. */
+export async function outlive(net: Network, approval: Pick<Ticket, "until" | "before">, pace: Pace = PACE): Promise<boolean> {
+  for (let wait = 1_000; ; wait = Math.min(wait * 2, 5_000)) {
+    try { if ((await net.ledger()) > approval.until) return await net.moneyLeft(approval); }
+    catch { /* no answer is not an answer */ }
     await pace.sleep(wait);
   }
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { carry, type Found, type Network, type Pace, type Ticket } from "./courier.ts";
+import { carry, outlive, type Found, type Network, type Pace, type Ticket } from "./courier.ts";
 
 const ticket: Ticket = { hash: "abc", envelope: "signed once", until: 100 };
 const LANDED: Found = { status: "landed", euros: 5n };
@@ -94,4 +94,12 @@ test("never says it stayed without having looked at the account", async () => {
 test("refused on a second try means nothing, because the first may have arrived", async () => {
   const w = world({ lands: 20_000, losesAnswer: true, rejects: true });
   assert.equal((await carry(w.net, ticket, undefined, w.pace)).status, "landed");
+});
+
+test("signed but never sent: no verdict until the approval has run out and the account was counted", async () => {
+  for (const othersLandIt of [false, true]) {
+    const w = world({ othersLandIt, balanceDown: 70_000 });
+    assert.equal(await outlive(w.net, ticket, w.pace), othersLandIt);
+    assert.ok(w.time() >= 70_000);
+  }
 });

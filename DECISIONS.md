@@ -35,11 +35,48 @@ Everything here ran on Stellar's test network on 23 Dec 2026. Every hash below w
 
 Reflector gave 1.0678 dollars per euro. The European Central Bank published 1.0678 the same day. So $20 lands as €18.69.
 
-The site and the app still show €17.10. That is an example amount, not today's rate.
+The chats and the app ask the desk for its rate, so they show what will really land. The landing shows €18.69, the figure for 23 Dec.
 
 ## 4. Fees
 
 A separate sponsor account pays every network fee. Leo and Maya never hold XLM.
+
+## 5. Many visitors at once
+
+**The problem.** If everyone were the same Leo, two $20 payments would use up the $50 day for everybody. And the desk's stock covers one $20 payment.
+
+**Decision.** Everyone gets their own Leo. Euros are shared in turn.
+
+- **An account per visitor**, with $100 and its own $50 a day. Test dollars are free: the server gets test coins and buys them. Three accounts are kept ready, so nobody waits for theirs. It opens when a visitor first says something, not when a page loads.
+- **Euros go straight back.** The moment Maya's euros land they are returned to the desk. A payment that needs euros others are using waits its turn, and Penny says it has not left yet.
+- **Five sender accounts**, because one can only have one transaction in the air at a time.
+- **Caps:** 200 new accounts an hour in all, 30 from one address, 40 texts a minute each.
+
+**Tested on 23 Dec, with test money on the network:**
+
+| | Landed | Middle | Slowest |
+|---|---|---|---|
+| Two people, $20 to Maya, same moment | 2 of 2 | | 35 s, from a cold start |
+| Twenty people in 3 minutes, on a connection that was failing | 13 of 20 | 55 s | 138 s |
+| The same twenty after making Penny more patient | 20 of 20 | 20 s | 62 s, the first one from a cold start |
+
+The seven that did not go were told that their money never left, and it had not. All 25 payments from the last run were read back from the public ledger with the right amounts.
+
+**What this costs.** It needs one server that stays on. The chats and the queue live in its memory. Two servers with the same secret would trip over each other.
+
+**Not chosen:** smaller amounts only (the story is $20 for dinner), one shared Leo with a reset (the limit is on the network and cannot be reset without the passkey), buying euros (about €14 are for sale on the whole test network).
+
+## 6. Never twice
+
+- **The number.** Every approval carries a number made from the payment's id, and an end about a minute away. The network accepts a number once. Sending the same payment again was refused: `Error(Auth, ExistingValue)`.
+- **One signature.** Penny signs a payment once. If a server does not answer, the same signed copy is sent again, never a new one.
+- **While it is moving**, asking for the same payment again gets "I won't send it twice."
+- **When Penny says the money never left**, three things are true: the approval has run out, two separate servers have no record of it landing, and the account still holds the money.
+- The exception is a payment the network turns down before it is sent, such as when the rate moved. Penny says so at once. For up to a minute, the test network's own server has seen an approval it could still try. Before real money, that server should be ours.
+
+## 7. Understanding texts
+
+Plain code, no model. It was built from messy messages, and those are the tests. A yes has to be the whole message, spelled as a yes. Spelling slips can stop a payment but never send one. Names have to match someone Leo knows, or Penny asks. The note Maya sees is one short line with no links, so nobody can hide a message in it.
 
 ## On the network
 
@@ -71,9 +108,10 @@ The dollars and euros are Circle's own test USDC and EURC.
 ## Not settled
 
 - **The desk can sell at a price up to 15 minutes old.** The feed updates every 5 minutes. If the euro jumps more than the desk's 0.2% margin in between, someone can buy at the old price and the desk loses the difference. The most at stake now is about 23 test euros. Before any real money, the desk needs a shorter age limit, a margin sized to how fast the rate moves, and a cap on how much it sells at once. That means a new desk contract, which Leo's passkey has to approve.
-- **The desk holds about 23 euros, enough for one $20 payment at a time.** The demo has to send Maya's euros back after each one, or be topped up from Circle's test faucet.
+- **The desk holds about 23 euros, enough for one $20 payment at a time.** That is why "make it 30" to Maya gets "I only have €23.02 in test euros". More from Circle's test faucet would fix it.
 - There is no way back in if Leo loses the passkey.
-- The passkey here is a test key making a full passkey signature on a laptop. It has not been a real phone with Face ID yet.
+- The passkey here is a test key making a full passkey signature in the browser. It has not been a real phone with Face ID yet.
+- The server holds an owner key for every demo account, because it opens them.
 - The limit window rolls over 17,280 ledgers, which is a day only while a ledger takes five seconds.
 - Payments approved by passkey do not count towards the $50.
 - Our account wrapper and the desk have 17 passing tests and no audit. The rules and the limit are OpenZeppelin's code.

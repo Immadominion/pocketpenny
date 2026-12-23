@@ -2,10 +2,11 @@
 
 import type { Cents } from "../money.ts";
 import type { Person } from "../people.ts";
-import { carry } from "./courier.ts";
-import type { Ticket } from "./courier.ts";
-import { REASON, Refused, approveWith, askFor, faceSignature, network, prepare, sendDollars, sendEuros, toCents, units, addPasskey } from "./stellar.ts";
-import type { Agreed, Key } from "./signing.ts";
+import { carry, outlive, type Ticket } from "./courier.ts";
+import {
+  REASON, Refused, addPasskey, askFor, balanceOf, faceSignature, network, prepare, sendDollars, sendEuros, toCents, units, type Approval,
+} from "./stellar.ts";
+import type { Agreed, Key, Signer } from "./signing.ts";
 import { addressOf, leftDesk, penny, reserveEuros, retry, returnEuros, withChannel, type Visitor } from "./treasury.ts";
 import net from "./network.json" with { type: "json" };
 
@@ -28,13 +29,18 @@ const agreedFor = (v: Visitor, o: Order, byFace: boolean): Agreed =>
     ? sendEuros(v.account, addressOf(o.person.id), units(o.cents), units(o.eurCents), byFace)
     : sendDollars(v.account, addressOf(o.person.id), units(o.cents), byFace);
 
-/** How the approval gets signed: by Penny's key, or by the visitor's own face. */
-type Approve = (agreed: Agreed, channel: Parameters<typeof approveWith>[3]) => Promise<Ticket>;
+const isRefusal = (e: unknown) => e instanceof Refused;
+
+/** Asks until the network answers, then signs once. A second signature could outlive the first and pay twice. */
+async function signOnce(signer: Signer, agreed: Agreed, id: string): Promise<Approval> {
+  const draft = await retry("asking what to sign", 90, () => askFor(agreed, id));
+  return { entry: draft.signedBy(signer, await signer.sign(draft.digest)), until: draft.until };
+}
 
 /** What the chat wants to hear about on the way. Until `leaving`, nothing has been sent. */
 export type Tell = { leaving(): void; slow(): void };
 
-async function deliver(v: Visitor, o: Order, byFace: boolean, approve: Approve, tell: Tell): Promise<Result> {
+async function deliver(v: Visitor, o: Order, byFace: boolean, approve: (agreed: Agreed) => Promise<Approval>, tell: Tell): Promise<Result> {
   const inEuros = o.eurCents != null;
   let release = () => {};
   if (inEuros) {
@@ -42,11 +48,24 @@ async function deliver(v: Visitor, o: Order, byFace: boolean, approve: Approve, 
     catch { return { status: "failed", why: "no euros" }; }
   }
   try {
+    const agreed = agreedFor(v, o, byFace);
+    let dollars: bigint, approval: Approval;
+    try {
+      [dollars, approval] = await Promise.all([
+        retry("counting the money", 90, () => balanceOf(net.dollar.contract, v.account)),
+        approve(agreed),
+      ]);
+    } catch { return { status: "failed", why: "no line" }; }
+    const before = { account: v.account, dollars };
+
     return await withChannel(async (channel) => {
       let ticket: Ticket;
-      try { ticket = await approve(agreedFor(v, o, byFace), channel); }
+      // the same approval each time, for as long as it is good
+      try { ticket = { ...(await retry("getting ready to send", 25, () => prepare(agreed, approval, channel), isRefusal)), before }; }
       catch (e) {
-        if (!(e instanceof Refused)) return { status: "failed", why: "no line" };
+        // it was never sent, but a server has seen the approval. Only once it has run out is the money sure to stay.
+        if (!(e instanceof Refused))
+          return (await outlive(network, { until: approval.until, before })) ? { status: "landed", ...(inEuros ? { eurCents: o.eurCents } : {}) } : { status: "failed", why: "no line" };
         const has = (code: number) => e.codes.includes(code);
         if (inEuros && has(REASON.belowMinimum)) return { status: "failed", why: "rate moved" };
         if (inEuros && has(REASON.outOfEuros)) return { status: "failed", why: "no euros" };
@@ -68,9 +87,7 @@ async function deliver(v: Visitor, o: Order, byFace: boolean, approve: Approve, 
 
 /** On a plain yes, up to the daily limit, which the account itself enforces. */
 export const sendOnYes = (v: Visitor, o: Order, tell: Tell) =>
-  deliver(v, o, false, (agreed, channel) =>
-    // nothing has been sent yet, so trying again here is safe
-    retry("getting ready to send", 90, () => approveWith(penny, agreed, o.id, channel), (e) => e instanceof Refused), tell);
+  deliver(v, o, false, (agreed) => signOnce(penny, agreed, o.id), tell);
 
 // ---------- Face ID ----------
 
@@ -82,9 +99,13 @@ export async function challengeFor(v: Visitor, o: Order, passkey: Key): Promise<
   const draft = await askFor(agreedFor(v, o, true), o.id);
   return {
     challenge: Buffer.from(draft.digest).toString("base64url"),
-    // the signature runs out in a minute, so there is less time to try again
-    send: (answer, tell) => deliver(v, o, true, (agreed, channel) =>
-      retry("getting ready to send", 25, () => prepare(agreed, draft.signedBy(passkey, faceSignature(answer)), draft.until, channel), (e) => e instanceof Refused), tell),
+    async send(answer, tell) {
+      let approval: Approval;
+      // nonsense is turned away before it takes anyone's turn
+      try { approval = { entry: draft.signedBy(passkey, faceSignature(answer)), until: draft.until }; }
+      catch { return { status: "failed", why: "refused" }; }
+      return deliver(v, o, true, async () => approval, tell);
+    },
   };
 }
 
@@ -97,8 +118,10 @@ export function passkeyFrom(spki: string): Key {
 }
 /** Makes the visitor's passkey an owner of their account. */
 export async function learnFace(v: Visitor, passkey: Key, id: string) {
+  const agreed = addPasskey(v.account, passkey);
+  const approval = await signOnce(v.owner, agreed, id);
   await withChannel(async (channel) => {
-    const ticket = await approveWith(v.owner, addPasskey(v.account, passkey), id, channel);
+    const ticket = await retry("adding a passkey", 25, () => prepare(agreed, approval, channel), isRefusal);
     const end = await carry(network, ticket);
     if (end.status !== "landed") throw new Error("could not add the passkey");
   });

@@ -40,7 +40,8 @@ export function ChatPhone({
               {app === "telegram" ? "Telegram" : "iMessage"}
             </p>
           </div>
-          <span className="flex items-center gap-2 text-[15px] font-bold text-night">
+          {/* on a phone the switch above already says whose this is */}
+          <span className="hidden items-center gap-2 text-[15px] font-bold text-night min-[900px]:flex">
             {name}
             <Face src={photo} size={36} priority />
           </span>

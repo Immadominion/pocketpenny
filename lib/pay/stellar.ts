@@ -7,7 +7,7 @@ import type { Found, Network, Ticket } from "./courier.ts";
 import net from "./network.json" with { type: "json" };
 import {
   APPROVAL_LEDGERS, addr, assertion, call, checkFee, draftApproval, i128, ledgerNow, list, rawSignature, sha256, signerValue,
-  struct, symbol, u32, withApproval, type Agreed, type Key, type Signer,
+  struct, symbol, u32, withApproval, type Agreed, type Key,
 } from "./signing.ts";
 
 const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
@@ -115,18 +115,13 @@ export async function askFor(agreed: Agreed, paymentId: string) {
 }
 
 /** Puts the approval on the call and has the network check it. Nothing is sent yet. */
-export async function prepare(agreed: Agreed, approval: xdr.SorobanAuthorizationEntry, until: number, channel: Keypair): Promise<Ticket> {
-  const [tx, dollars] = await Promise.all([
-    build(channel.publicKey(), [withApproval(agreed.op, [approval])]).then(withResources),
-    balanceOf(net.dollar.contract, agreed.account),
-  ]);
-  return { ...seal(tx, [channel], until), before: { account: agreed.account, dollars } };
+export async function prepare(agreed: Agreed, { entry, until }: Approval, channel: Keypair): Promise<Ticket> {
+  const tx = await withResources(await build(channel.publicKey(), [withApproval(agreed.op, [entry])]));
+  return seal(tx, [channel], until);
 }
 
-export async function approveWith(signer: Signer, agreed: Agreed, paymentId: string, channel: Keypair): Promise<Ticket> {
-  const draft = await askFor(agreed, paymentId);
-  return prepare(agreed, draft.signedBy(signer, await signer.sign(draft.digest)), draft.until, channel);
-}
+/** A signed approval and the last ledger it is good in. */
+export type Approval = { entry: xdr.SorobanAuthorizationEntry; until: number };
 
 /** Our own housekeeping, approved by whoever sends it. It gives up when its minute is over. */
 export async function housekeep(source: Keypair, ops: xdr.Operation[], signers: Keypair[] = []): Promise<string> {

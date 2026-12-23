@@ -14,26 +14,37 @@ You need Node 22.18 or newer.
 npm install && npm run dev
 ```
 
-Then open http://localhost:5210. The app is at http://localhost:5210/app. No keys are needed.
+Then open http://localhost:5210/try. You are Leo on the left, Maya is on the right. Text "send maya 20 for dinner", say yes, and watch it land. No keys are needed. The first payment after a fresh start takes up to a minute, because Penny is opening its test accounts.
+
+The landing is at http://localhost:5210 and the app at http://localhost:5210/app.
 
 ```bash
-npm test
+npm test          # what Penny understands, limits, repeats, bad networks
+npm run crowd     # two people paying at the same moment, with test money, while the site is running
 ```
 
 ## What works
 
-- The landing.
-- The app: balance, people, recents, and one box you type into.
-- The part that reads a message and decides: who, how much, is it under the daily limit, did you say yes. It is plain code with tests, in `lib/brain`. No model is involved in moving money.
+- **The two chats.** Leo texts, Penny says it back, Leo says yes, and euros land in Maya's chat. Every payment is a real transaction on Stellar's test network, with a receipt you can open.
+- **Texting like a person.** "actually make it 30", "yes but only 10", "yh", "send dad and sam 10 each", "how much do i have left", "did maya get it". Changing a payment kills the old one. A yes buried in a longer text approves nothing.
+- **The daily limit.** A plain yes covers $50 a day, and the network enforces it, not our server. Above it, Penny asks for Face ID.
+- **No double payments.** Each approval carries a number made from the payment, and the network accepts it once.
+- **A bad network.** Penny says it does not know, keeps looking, and only says the money stayed when it can no longer leave.
+- **The app.** The same account and the same Penny, as one screen.
+
+Plain code reads the texts and decides, in `lib/brain`. No model is involved.
 
 ## What is not done, or is pretend for now
 
-- **The app does not touch the network yet.** The balance, the people, the recents and the euro rate in the app are sample data that resets when you reload.
-- **Penny does not answer in any chat app yet.** "Text Penny" opens the app until there is a bot.
-- Above the daily limit, Penny says no. The Face ID step is not in the app yet.
-- Splitting a bill, monthly payments and sending to a bank are not built.
+- **It is test money.** Each visitor gets an account with $100 in test dollars. The euros come from a small stock we put there, and go back to it after each payment so the next person can use them.
+- **Leo and Maya are made up, and so are their chat apps.** Penny is not on Telegram or iMessage yet. "Text Penny" opens the two chats until there is a bot.
+- **Our server opens each demo account and keeps an owner key to it**, even after a visitor adds their own passkey. In a real product the passkey would be the only owner from the start.
+- Face ID has been tried with a stand-in key in the browser, not yet with a real face on a real phone.
+- The chats are kept in memory. Restart the server and they start again.
+- Raising the limit above $50 works on the network but is not in the app.
+- Splitting a bill, monthly payments, sending to a bank and "Keep it" are not built.
 
-The payment itself works on Stellar's test network, outside the app for now: $20 leaves one account and euros land in another in one transaction, under a daily limit the network enforces. Transactions and contract addresses are in `DECISIONS.md`, the contracts are in `contracts/`, and the scripts are in `spike/`.
+How it was decided, what was tried, and the transactions: `DECISIONS.md`. The contracts are in `contracts/`, and the first experiments in `spike/`.
 
 ## What existed before the hackathon
 
