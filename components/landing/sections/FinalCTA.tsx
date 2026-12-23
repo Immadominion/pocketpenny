@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { APP_URL, TEXT_PENNY_URL } from "@/lib/site";
+import { TRY_URL, TEXT_PENNY_URL } from "@/lib/site";
 import { ArrowRight } from "./icons";
 import { Reveal } from "./Reveal";
 import { Container, Section } from "./ui";
@@ -29,7 +29,7 @@ export default function FinalCTA() {
                 <ArrowRight className="arrow-slide h-4 w-4" />
               </a>
               <a
-                href={APP_URL}
+                href={TRY_URL}
                 className="press inline-flex items-center justify-center rounded-full border border-ink/10 bg-white/70 px-7 py-3.5 text-sm font-semibold text-ink backdrop-blur hover:bg-white"
               >
                 Try it here

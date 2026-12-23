@@ -1,49 +1,51 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { TextBubble } from "@/components/chat/Bubble";
+import { Bubble } from "@/components/chat/Bubble";
 import { Face } from "@/components/chat/Face";
+import { SAMPLE_EUROS } from "@/lib/site";
 import { Container, SectionHeading } from "./ui";
 
 /* The one thing nobody else does, shown as three faces: Leo texts from one chat
    app, Penny says it back, Maya gets it in a different chat app. */
+const FACE = 148;
 const steps: { key: string; face: ReactNode; who: string; line: string }[] = [
   {
     key: "leo",
-    face: <Face src="/people/leo.jpg" size={92} app="imessage" ring="ring-bone" />,
+    face: <Face src="/people/leo.jpg" size={FACE} app="imessage" ring="ring-[#E9F3FA]" />,
     who: "Leo",
     line: "send maya 20 for dinner",
   },
   {
     key: "penny",
-    face: <Face src="/brand/penny-tile.jpg" size={92} />,
+    face: <Face src="/brand/penny-tile.jpg" size={FACE} />,
     who: "Penny",
-    line: "$20 to Maya for dinner. She gets €17.10. Send it?",
+    line: `$20 to Maya for dinner. She gets ${SAMPLE_EUROS}. Send it?`,
   },
   {
     key: "maya",
-    face: <Face src="/people/maya.jpg" size={92} app="telegram" ring="ring-bone" />,
+    face: <Face src="/people/maya.jpg" size={FACE} app="telegram" ring="ring-[#E9F3FA]" />,
     who: "Maya",
-    line: "Leo sent you €17.10 for dinner.",
+    line: `Leo sent you ${SAMPLE_EUROS} for dinner.`,
   },
 ];
 
-/* Scroll-scrubbed: the section is pinned and taller than the viewport, and
-   progress p in [0,1] draws the steps and the line between them. It reverses on
-   the way back up. Phones and reduced motion get everything settled. */
+/* Scroll-scrubbed: the section is pinned and taller than the viewport. The three
+   faces are always there, and progress p in [0,1] draws the line between them
+   and has each one speak. It reverses on the way back up. Phones and reduced motion get everything settled. */
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const range = (p: number, a: number, b: number) => clamp01((p - a) / (b - a));
 
-/* The box is 340vh: 240vh of travel, of which the last 100vh is held still while
-   the next section slides over it. So the steps finish by p = 0.55. */
+/* The box is 280vh: 180vh of travel, of which the last 100vh is held still while
+   the next section slides over it. So the steps finish by p = 0.45. */
 const STEP_WIN: [number, number][] = [
-  [0, 0.1],
-  [0.16, 0.3],
-  [0.38, 0.52],
+  [0, 0.08],
+  [0.16, 0.26],
+  [0.34, 0.44],
 ];
 const SEG_WIN: [number, number][] = [
-  [0.08, 0.22],
-  [0.28, 0.44],
+  [0.08, 0.2],
+  [0.26, 0.38],
 ];
 
 export default function HowItWorks() {
@@ -106,13 +108,13 @@ export default function HowItWorks() {
     <section
       id="how-it-works"
       ref={sectionRef}
-      className="relative scroll-mt-0 bg-bone motion-safe:md:h-[340vh]"
+      className="relative scroll-mt-0 bg-[#E9F3FA] motion-safe:md:h-[280vh]"
     >
       {/* transforms land on this inner element: one on the sticky element's
           ancestor would break its pin */}
       <div
         data-tx-target
-        className="flex flex-col justify-center bg-bone py-20 motion-safe:md:sticky motion-safe:md:top-0 motion-safe:md:h-screen md:py-0"
+        className="flex flex-col justify-center bg-[#E9F3FA] py-20 motion-safe:md:sticky motion-safe:md:top-0 motion-safe:md:h-screen md:py-0"
       >
         <Container>
           <SectionHeading
@@ -125,8 +127,8 @@ export default function HowItWorks() {
             }
           />
 
-          <div className="relative mt-14 md:mt-20">
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[46px] hidden md:block">
+          <div className="relative mt-14 md:mt-16">
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[74px] hidden md:block">
               <div className="mx-auto flex h-px w-2/3">
                 {[0, 1].map((seg) => (
                   <div
@@ -144,18 +146,24 @@ export default function HowItWorks() {
             <ol className="grid gap-12 md:grid-cols-3 md:gap-6">
               {steps.map((s, i) => (
                 <li key={s.key} className="relative">
-                  <div
-                    ref={(el) => {
-                      stepRefs.current[i] = el;
-                    }}
-                    className="flex flex-col items-center text-center md:px-3"
-                    style={{ opacity: 0, transform: "translateY(18px) scale(0.95)" }}
-                  >
+                  <div className="flex flex-col items-center text-center md:px-3">
                     <div className="relative z-10">{s.face}</div>
-                    <h3 className="mb-4 mt-4 font-display text-xl font-semibold text-ink">{s.who}</h3>
-                    <TextBubble side={s.key === "leo" ? "me" : "them"} tone={s.key === "leo" ? "ink" : "soft"}>
-                      {s.line}
-                    </TextBubble>
+                    <h3 className="mb-5 mt-5 font-display text-2xl font-semibold text-ink">{s.who}</h3>
+                    <div
+                      ref={(el) => {
+                        stepRefs.current[i] = el;
+                      }}
+                      className="origin-top"
+                      style={{ opacity: 0, transform: "translateY(18px) scale(0.95)" }}
+                    >
+                      <Bubble
+                        side={s.key === "leo" ? "me" : "them"}
+                        tone={s.key === "leo" ? "ink" : "white"}
+                        className="max-w-[17.5rem] md:max-w-[20rem]"
+                      >
+                        <p className="px-5 py-3.5 text-[19px] leading-[25px] tracking-[-0.01em] md:text-[21px] md:leading-[28px]">{s.line}</p>
+                      </Bubble>
+                    </div>
                   </div>
                 </li>
               ))}

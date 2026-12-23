@@ -14,7 +14,7 @@ const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.
 const HORIZON_URL = process.env.STELLAR_HORIZON_URL || "https://horizon-testnet.stellar.org";
 const local = (url: string) => /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url);
 
-const server = new rpc.Server(RPC_URL, { allowHttp: local(RPC_URL), timeout: 8_000 });
+const server = new rpc.Server(RPC_URL, { allowHttp: local(RPC_URL), timeout: 15_000 });
 const horizon = new Horizon.Server(HORIZON_URL, { allowHttp: local(HORIZON_URL) });
 
 export const DOLLAR = new Asset(net.dollar.code, net.dollar.issuer);
@@ -34,7 +34,7 @@ function within<T>(ms: number, p: Promise<T>): Promise<T> {
 }
 
 async function horizonJson(path: string): Promise<any | null> {
-  const r = await fetch(`${HORIZON_URL}${path}`, { signal: AbortSignal.timeout(6_000) });
+  const r = await fetch(`${HORIZON_URL}${path}`, { signal: AbortSignal.timeout(8_000) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`horizon ${r.status}`);
   return r.json();
@@ -56,7 +56,7 @@ export const network: Network = {
     }
   },
   async look(hash) {
-    return fromRpc(await within(6_000, server.getTransaction(hash)));
+    return fromRpc(await within(8_000, server.getTransaction(hash)));
   },
   async lookEverywhere(hash) {
     const [a, b] = await Promise.allSettled([this.look(hash), horizonJson(`/transactions/${hash}`)]);
@@ -69,7 +69,7 @@ export const network: Network = {
     return !!before && (await balanceOf(net.dollar.contract, before.account)) < before.dollars;
   },
   async ledger() {
-    const [a, b] = await Promise.all([within(6_000, server.getLatestLedger()), horizonJson("/ledgers?order=desc&limit=1")]);
+    const [a, b] = await Promise.all([within(8_000, server.getLatestLedger()), horizonJson("/ledgers?order=desc&limit=1")]);
     return ledgerNow(a.sequence, b._embedded.records[0].sequence);
   },
 };
@@ -84,14 +84,14 @@ function fromRpc(r: rpc.Api.GetTransactionResponse): Found {
 // ---------- building ----------
 
 async function build(source: string, ops: xdr.Operation[]) {
-  const account = await within(8_000, server.getAccount(source));
+  const account = await within(15_000, server.getAccount(source));
   const b = new TransactionBuilder(account, { fee: "10000", networkPassphrase: net.passphrase });
   ops.forEach((op) => b.addOperation(op));
   return b.setTimeout(60).build();
 }
 
 async function withResources(tx: Transaction): Promise<Transaction> {
-  const sim = await within(10_000, server.simulateTransaction(tx));
+  const sim = await within(15_000, server.simulateTransaction(tx));
   if (rpc.Api.isSimulationError(sim)) throw new Refused(sim.error.split("\n")[0], contractErrors(sim));
   return rpc.assembleTransaction(tx, sim).build() as Transaction;
 }
@@ -150,17 +150,14 @@ export async function housekeep(source: Keypair, ops: xdr.Operation[], signers: 
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 export async function readContract(op: xdr.Operation) {
   const tx = new TransactionBuilder(new Account(NOBODY, "0"), { fee: "100", networkPassphrase: net.passphrase }).addOperation(op).setTimeout(30).build();
-  const sim = await within(8_000, server.simulateTransaction(tx));
+  const sim = await within(15_000, server.simulateTransaction(tx));
   if (rpc.Api.isSimulationError(sim)) throw new Refused(sim.error.split("\n")[0], contractErrors(sim));
   return scValToNative(sim.result!.retval);
 }
 export const balanceOf = (token: string, who: string): Promise<bigint> => readContract(call(token, "balance", addr(who)));
 export const quote = async (dollars: bigint): Promise<bigint> => (await readContract(call(net.desk, "quote", i128(dollars)))).euros_out;
 
-export async function exists(account: string) {
-  try { await within(8_000, server.getAccount(account)); return true; }
-  catch (e) { if (/not found/i.test(String((e as Error).message))) return false; throw e; }
-}
+export const exists = async (account: string) => (await horizonJson(`/accounts/${account}`)) != null;
 export async function friendbot(account: string) {
   const r = await fetch(`https://friendbot.stellar.org/?addr=${account}`, { signal: AbortSignal.timeout(20_000) });
   if (!r.ok && r.status !== 400) throw new Error(`friendbot ${r.status}`);

@@ -5,7 +5,8 @@ import homeShot from "@/public/brand/home.png";
 import { useState } from "react";
 import { Bubble } from "@/components/chat/Bubble";
 import { LimitDial } from "@/components/LimitDial";
-import { APP_URL } from "@/lib/site";
+import { APP_URL, SAMPLE_EUROS, TRY_URL } from "@/lib/site";
+import { ArrowUpIcon } from "@/components/app/icons";
 import { ArrowRight } from "./icons";
 import { Reveal } from "./Reveal";
 import { Container, Section } from "./ui";
@@ -23,7 +24,7 @@ export default function Money() {
               <p className="flex items-center gap-3 text-[34px] font-bold leading-none tracking-[-0.03em]">
                 $20
                 <ArrowRight className="h-6 w-6 text-white/70" />
-                €17.10
+                {SAMPLE_EUROS}
               </p>
               <h2 className="font-display text-[32px] font-semibold leading-[1.04] tracking-tight md:text-[40px]">
                 Leaves in dollars.
@@ -67,7 +68,7 @@ export default function Money() {
               <Bubble side="them" tone="white" className="w-full">
                 <div className="p-4 pb-5">
                   <p className="text-[15px] text-ink/55">Leo sent you</p>
-                  <p className="mt-1 text-[36px] font-bold leading-none tracking-[-0.03em]">€17.10</p>
+                  <p className="mt-1 text-[36px] font-bold leading-none tracking-[-0.03em]">{SAMPLE_EUROS}</p>
                   <p className="mt-2 text-[17px]">For dinner</p>
                 </div>
               </Bubble>
@@ -82,9 +83,15 @@ export default function Money() {
 
           <Reveal delay={350} className="col-span-1">
             <a
-              href={APP_URL}
-              className="press group flex h-full min-h-[152px] flex-col justify-end rounded-[28px] border border-ink/10 bg-white p-5"
+              href={TRY_URL}
+              className="press group flex h-full min-h-[152px] flex-col justify-between rounded-[28px] border border-ink/10 bg-white p-5"
             >
+              <span aria-hidden className="flex h-[52px] items-center justify-between gap-2 rounded-full bg-mist pl-5 pr-1.5 text-[17px] text-ink">
+                send maya 20
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-night text-white">
+                  <ArrowUpIcon className="h-5 w-5" />
+                </span>
+              </span>
               <span className="inline-flex items-center gap-1.5 text-[17px] font-bold text-jade-600">
                 Try it here
                 <ArrowRight className="arrow-slide h-4 w-4" />

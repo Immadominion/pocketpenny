@@ -10,8 +10,15 @@ const MAX_BODY = 12_000;
 const no = (status: number, error: string) => NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 
 /** Who is asking, when a host in front of us says so. Its word is the last one in the list. */
-const from = (req: NextRequest) =>
-  process.env.PENNY_BEHIND_PROXY === "1" ? req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() : undefined;
+let warned = false;
+function from(req: NextRequest) {
+  const said = req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim();
+  if (process.env.PENNY_BEHIND_PROXY === "1") return said;
+  if (said && !warned && process.env.NEXT_PUBLIC_SITE_URL) {
+    warned = true;
+    console.warn("penny: set PENNY_BEHIND_PROXY=1 if a host sits in front of this server, or one address can use up the hour's accounts");
+  }
+}
 
 /** Stops reading as soon as it is too long, whatever the sender said about its size. */
 async function smallBody(req: NextRequest): Promise<string | null> {

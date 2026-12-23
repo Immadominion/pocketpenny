@@ -29,13 +29,15 @@ export const penny = pennySigner(net.keyVerifier);
 export const addressOf = (personId: string) => friends.get(personId)!.publicKey();
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function retry<T>(what: string, tries: number, fn: () => Promise<T>): Promise<T> {
+/** Keeps at it for as long as a bad line may last. Only for things that are safe to do twice. */
+export async function retry<T>(what: string, seconds: number, fn: () => Promise<T>, isFinal: (e: unknown) => boolean = () => false): Promise<T> {
+  const giveUp = Date.now() + seconds * 1_000;
   for (let i = 1; ; i++) {
     try { return await fn(); }
     catch (e) {
-      if (i >= tries) throw e;
+      if (isFinal(e) || Date.now() > giveUp) throw e;
       console.warn(`penny: ${what}, try ${i}: ${(e as Error).message}`);
-      await pause(1_000 * i);
+      await pause(Math.min(1_000 * i, 5_000));
     }
   }
 }
@@ -67,7 +69,7 @@ export async function withChannel<T>(fn: (channel: Keypair) => Promise<T>): Prom
 
 const atBank = queue();
 
-const setUp = () => retry("setting up", 5, async () => {
+const setUp = () => retry("setting up", 180, async () => {
   if (!(await exists(bank.publicKey()))) await friendbot(bank.publicKey());
   const missing: Keypair[] = [];
   for (const k of [...channels, ...friends.values()]) if (!(await exists(k.publicKey()))) missing.push(k);
@@ -99,7 +101,7 @@ async function topUpDollars() {
 let ready: Promise<void> | undefined;
 const start = () => (ready ??= setUp().catch((e) => { ready = undefined; throw e; }));
 
-const openOne = () => retry("opening an account", 4, async (): Promise<Visitor> => {
+const openOne = () => retry("opening an account", 180, async (): Promise<Visitor> => {
   await start();
   const salt = randomBytes(32);
   const owner = ownerSigner(net.passkeyVerifier, salt.toString("hex"));
@@ -173,7 +175,7 @@ function serve() {
   }
 }
 /** Holds back `euros` for one payment. Waits its turn when others have them. */
-export async function reserveEuros(euros: bigint, patience = 120_000): Promise<() => void> {
+export async function reserveEuros(euros: bigint, patience = 240_000): Promise<() => void> {
   await new Promise<void>((resolve, reject) => {
     const turn: Turn = { euros, go: () => { clearTimeout(timer); resolve(); } };
     const timer = setTimeout(() => {
@@ -192,7 +194,7 @@ const returning = new Map<string, Promise<void>>();
 /** Sends a friend's euros back to the desk. */
 export function returnEuros(personId: string): Promise<void> {
   const before = returning.get(personId) ?? Promise.resolve();
-  const run = before.then(() => retry("returning euros", 5, async () => {
+  const run = before.then(() => retry("returning euros", 300, async () => {
     const kp = friends.get(personId)!;
     const held = await balanceOf(net.euro.contract, kp.publicKey());
     if (held > 0n) await housekeep(kp, [giveBack(kp.publicKey(), held)]);

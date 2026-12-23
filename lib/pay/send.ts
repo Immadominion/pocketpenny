@@ -6,7 +6,7 @@ import { carry } from "./courier.ts";
 import type { Ticket } from "./courier.ts";
 import { REASON, Refused, approveWith, askFor, faceSignature, network, prepare, sendDollars, sendEuros, toCents, units, addPasskey } from "./stellar.ts";
 import type { Agreed, Key } from "./signing.ts";
-import { addressOf, leftDesk, penny, reserveEuros, returnEuros, withChannel, type Visitor } from "./treasury.ts";
+import { addressOf, leftDesk, penny, reserveEuros, retry, returnEuros, withChannel, type Visitor } from "./treasury.ts";
 import net from "./network.json" with { type: "json" };
 
 export type Order = {
@@ -31,7 +31,10 @@ const agreedFor = (v: Visitor, o: Order, byFace: boolean): Agreed =>
 /** How the approval gets signed: by Penny's key, or by the visitor's own face. */
 type Approve = (agreed: Agreed, channel: Parameters<typeof approveWith>[3]) => Promise<Ticket>;
 
-async function deliver(v: Visitor, o: Order, byFace: boolean, approve: Approve, onSlow: () => void): Promise<Result> {
+/** What the chat wants to hear about on the way. Until `leaving`, nothing has been sent. */
+export type Tell = { leaving(): void; slow(): void };
+
+async function deliver(v: Visitor, o: Order, byFace: boolean, approve: Approve, tell: Tell): Promise<Result> {
   const inEuros = o.eurCents != null;
   let release = () => {};
   if (inEuros) {
@@ -50,7 +53,8 @@ async function deliver(v: Visitor, o: Order, byFace: boolean, approve: Approve, 
         console.warn(`penny: refused before sending: ${e.message} ${e.codes}`);
         return { status: "failed", why: "refused" };
       }
-      const end = await carry(network, ticket, onSlow);
+      tell.leaving();
+      const end = await carry(network, ticket, tell.slow);
       if (end.status === "failed") return { status: "failed", why: "refused" };
       const euros = inEuros ? (end.euros ?? units(o.eurCents!)) : 0n;
       if (inEuros) leftDesk(euros);
@@ -63,18 +67,14 @@ async function deliver(v: Visitor, o: Order, byFace: boolean, approve: Approve, 
 }
 
 /** On a plain yes, up to the daily limit, which the account itself enforces. */
-export const sendOnYes = (v: Visitor, o: Order, onSlow: () => void) =>
-  deliver(v, o, false, async (agreed, channel) => {
+export const sendOnYes = (v: Visitor, o: Order, tell: Tell) =>
+  deliver(v, o, false, (agreed, channel) =>
     // nothing has been sent yet, so trying again here is safe
-    for (let i = 0; ; i++) {
-      try { return await approveWith(penny, agreed, o.id, channel); }
-      catch (e) { if (e instanceof Refused || i === 2) throw e; await new Promise((r) => setTimeout(r, 800)); }
-    }
-  }, onSlow);
+    retry("getting ready to send", 90, () => approveWith(penny, agreed, o.id, channel), (e) => e instanceof Refused), tell);
 
 // ---------- Face ID ----------
 
-export type Challenge = { challenge: string; send(answer: FaceAnswer, onSlow: () => void): Promise<Result> };
+export type Challenge = { challenge: string; send(answer: FaceAnswer, tell: Tell): Promise<Result> };
 export type FaceAnswer = { authenticatorData: string; clientDataJSON: string; signature: string };
 
 /** The 32 bytes the visitor's passkey signs. They stand for this one payment and run out in about a minute. */
@@ -82,8 +82,9 @@ export async function challengeFor(v: Visitor, o: Order, passkey: Key): Promise<
   const draft = await askFor(agreedFor(v, o, true), o.id);
   return {
     challenge: Buffer.from(draft.digest).toString("base64url"),
-    send: (answer, onSlow) => deliver(v, o, true, (agreed, channel) =>
-      prepare(agreed, draft.signedBy(passkey, faceSignature(answer)), draft.until, channel), onSlow),
+    // the signature runs out in a minute, so there is less time to try again
+    send: (answer, tell) => deliver(v, o, true, (agreed, channel) =>
+      retry("getting ready to send", 25, () => prepare(agreed, draft.signedBy(passkey, faceSignature(answer)), draft.until, channel), (e) => e instanceof Refused), tell),
   };
 }
 

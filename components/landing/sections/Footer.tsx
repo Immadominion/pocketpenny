@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { APP_URL, TEXT_PENNY_URL } from "@/lib/site";
+import { TEXT_PENNY_URL, TRY_URL } from "@/lib/site";
 import { Container } from "./ui";
 
 const links = [
@@ -7,7 +7,7 @@ const links = [
   { l: "Your limit", href: "#money" },
   { l: "Questions", href: "#faq" },
   { l: "Text Penny", href: TEXT_PENNY_URL },
-  { l: "Try it here", href: APP_URL },
+  { l: "Try it here", href: TRY_URL },
 ];
 
 export default function Footer() {

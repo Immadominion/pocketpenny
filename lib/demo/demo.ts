@@ -8,7 +8,7 @@ import { handleReceiver, type Received } from "../brain/receive.ts";
 import { total } from "../brain/say.ts";
 import { usd, type Cents } from "../money.ts";
 import { ME, PEOPLE } from "../people.ts";
-import type { Challenge, FaceAnswer, Order, Result } from "../pay/send.ts";
+import type { Challenge, FaceAnswer, Order, Result, Tell } from "../pay/send.ts";
 import type { Key } from "../pay/signing.ts";
 import type { Visitor } from "../pay/treasury.ts";
 
@@ -35,7 +35,7 @@ export type Money = {
   market(): Promise<{ rateMicros: number; euroRoom: Cents; fresh: boolean }>;
   roomForOneMore(): boolean;
   takeAccount(): Promise<Visitor>;
-  sendOnYes(v: Visitor, o: Order, onSlow: () => void): Promise<Result>;
+  sendOnYes(v: Visitor, o: Order, tell: Tell): Promise<Result>;
   challengeFor(v: Visitor, o: Order, passkey: Key): Promise<Challenge>;
   learnFace(v: Visitor, passkey: Key, id: string): Promise<void>;
   passkeyFrom(spki: string): Key;
@@ -63,6 +63,16 @@ type Session = {
 };
 
 export class Busy extends Error {}
+
+/** One home has a whole block of long addresses, so they count as one. */
+export function household(ip: string): string {
+  const v4 = /(\d+\.\d+\.\d+\.\d+)$/.exec(ip)?.[1];
+  if (v4 || !ip.includes(":")) return v4 ?? ip;
+  const [head, tail = ""] = ip.toLowerCase().split("%")[0].split("::");
+  const left = head.split(":").filter(Boolean), right = tail.split(":").filter(Boolean);
+  const all = ip.includes("::") ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right] : left;
+  return all.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
+}
 
 const START: Cents = 10_000;
 const IDLE = 2 * 3_600_000;
@@ -124,6 +134,7 @@ export function createDemo(money: Money) {
   function fairShare(from?: string) {
     if (!from) return true;
     const now = Date.now();
+    from = household(from);
     const recent = (accountsFrom.get(from) ?? []).filter((t) => now - t < 3_600_000);
     if (accountsFrom.size > 5_000) accountsFrom.clear();
     accountsFrom.set(from, [...recent, now].slice(-ACCOUNTS_EACH - 1));
@@ -185,17 +196,23 @@ export function createDemo(money: Money) {
     };
     const patience = setTimeout(() => penny(s, "leo", "One moment."), 9_000);
     let why: keyof typeof WHY | undefined;
-    const visitor = await s.visitor?.catch(() => undefined);
 
     for (const [i, p] of pay.entries()) {
       const order: Order = { id: `${s.ref}.${p.id}`, person: p.person, cents: p.cents, eurCents: p.eurCents };
-      const onSlow = () => {
-        mark(p, "unsure");
-        penny(s, "leo", `The network is slow. I don't know yet if ${p.person.name} has it. I'll text you when I do.`);
+      const late = setTimeout(() =>
+        penny(s, "leo", `This is taking a while. The ${usd(p.cents)} to ${p.person.name} hasn't left yet. I'm still trying.`), 25_000);
+      const tell: Tell = {
+        leaving: () => clearTimeout(late),
+        slow() {
+          mark(p, "unsure");
+          penny(s, "leo", `The network is slow. I don't know yet if ${p.person.name} has it. I'll text you when I do.`);
+        },
       };
+      const visitor = await s.visitor?.catch(() => undefined);
       const result: Result = !visitor ? { status: "failed", why: "no line" }
-        : byFace ? await byFace.challenges[i].send(byFace.answers[i], onSlow)
-        : await money.sendOnYes(visitor, order, onSlow);
+        : byFace ? await byFace.challenges[i].send(byFace.answers[i], tell)
+        : await money.sendOnYes(visitor, order, tell);
+      clearTimeout(late);
       if (result.status === "failed") { why = result.why; mark(p, "failed"); continue; }
       mark(p, "landed", result);
       if (p.person.id === "maya") arrive(s, p, result);

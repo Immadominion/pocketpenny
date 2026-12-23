@@ -6,7 +6,7 @@ import Image from "next/image";
 import gsap from "gsap";
 import { BridgeSceneBoundary, BridgeFallback } from "./BridgeSceneBoundary";
 import { isWebglAvailable } from "@/lib/webgl";
-import { APP_URL, TEXT_PENNY_URL } from "@/lib/site";
+import { APP_URL, TEXT_PENNY_URL, TRY_URL } from "@/lib/site";
 
 const BridgeScene = dynamic(() => import("./BridgeScene"), { ssr: false });
 
@@ -147,7 +147,7 @@ export default function Hero() {
             </span>
           </h1>
 
-          <p className="intro mx-auto mt-7 max-w-md text-balance text-lg font-medium leading-relaxed text-ink/70">
+          <p className="intro mx-auto mt-7 max-w-md text-balance text-[21px] font-bold leading-snug tracking-[-0.01em] text-ink">
             Save one contact. Pay anyone from the chat you&apos;re already in.
           </p>
 
@@ -161,7 +161,7 @@ export default function Hero() {
               <LongArrow className="animate-nudge text-white/90" />
             </a>
             <a
-              href={APP_URL}
+              href={TRY_URL}
               className="press group inline-flex items-center gap-2.5 rounded-full border border-ink/10 bg-white/70 px-6 py-3.5 text-sm font-semibold text-ink backdrop-blur hover:bg-white"
             >
               Try it here

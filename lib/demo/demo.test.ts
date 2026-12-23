@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Result } from "../pay/send.ts";
-import { createDemo, type Demo, type Line, type Money } from "./demo.ts";
+import { createDemo, household, type Demo, type Line, type Money } from "./demo.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 1));
 const LANDED: Result = { status: "landed", receipt: "https://example.test/tx/1", eurCents: 1_870 };
@@ -95,7 +95,7 @@ test("no connection: says so, gives the money back, and one yes tries again", as
 
 test("slow: says it does not know, refuses a repeat, and tells the truth in the end", async () => {
   let finish: (r: Result) => void = () => {};
-  const { demo } = pretend({ sendOnYes: (_v, _o, onSlow) => { onSlow(); return new Promise((r) => { finish = r; }); } });
+  const { demo } = pretend({ sendOnYes: (_v, _o, tell) => { tell.leaving(); tell.slow(); return new Promise((r) => { finish = r; }); } });
   const s = demo.open();
   await demo.text(s, "leo", "send maya 20");
   await demo.text(s, "leo", "yes");
@@ -174,4 +174,28 @@ test("Face ID: a passkey first, then one signature for exactly that payment", as
   await settledDown(demo, s);
   assert.deepEqual(orders, ["face dad 7000"]);
   assert.equal(demo.view(s).balance, 3_000);
+});
+
+test("a payment that cannot leave yet says so, and never that it is on its way", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let finish = (_: Result) => {};
+  const { demo } = pretend({ sendOnYes: () => new Promise((r) => { finish = r; }) });
+  const s = demo.open();
+  await demo.text(s, "leo", "send dad 5");
+  await demo.text(s, "leo", "yes");
+  await new Promise(setImmediate);
+  t.mock.timers.tick(9_000);
+  assert.equal(last(s.leo), "One moment.");
+  t.mock.timers.tick(16_000);
+  assert.equal(last(s.leo), "This is taking a while. The $5 to Dad hasn't left yet. I'm still trying.");
+  finish({ status: "landed", receipt: "r" });
+  await new Promise(setImmediate);
+  assert.equal(last(s.leo), "Sent. Dad has it.");
+});
+
+test("everyone in one home counts as one address", () => {
+  for (const [ip, home] of [
+    ["1.2.3.4", "1.2.3.4"], ["::ffff:1.2.3.4", "1.2.3.4"], ["2001:db8:0:1:aaaa::5", "2001:db8:0:1"],
+    ["2001:0db8:0000:0001:bbbb:1:2:3", "2001:db8:0:1"], ["2001:db8::1", "2001:db8:0:0"], ["::1", "0:0:0:0"],
+  ]) assert.equal(household(ip), home);
 });
