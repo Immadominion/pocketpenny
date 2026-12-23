@@ -1,0 +1,30 @@
+{
+  "name": "penny-spike",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "cd ../contracts && stellar contract build",
+    "test": "cd ../contracts && cargo test",
+    "typecheck": "tsc --noEmit -p .",
+    "setup": "node scripts/setup.ts",
+    "euros": "node scripts/euros.ts",
+    "pay": "node scripts/pay.ts",
+    "return": "node scripts/return.ts",
+    "limit": "node scripts/limit.ts",
+    "guard": "node scripts/guard.ts",
+    "withdraw": "node scripts/withdraw.ts",
+    "compare": "node scripts/compare.ts",
+    "check": "node scripts/check.ts",
+    "all": "npm run setup && npm run euros -- 19 && npm run pay && npm run return && npm run pay && npm run return && npm run limit && npm run guard && npm run return && npm run check"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^5.9.3"
+  }
+}

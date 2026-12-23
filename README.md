@@ -33,7 +33,7 @@ npm test
 - Above the daily limit, Penny says no. The Face ID step is not in the app yet.
 - Splitting a bill, monthly payments and sending to a bank are not built.
 
-The payment itself is proven separately on Stellar's test network. See `DECISIONS.md`.
+The payment itself works on Stellar's test network, outside the app for now: $20 leaves one account and euros land in another in one transaction, under a daily limit the network enforces. Transactions and contract addresses are in `DECISIONS.md`, the contracts are in `contracts/`, and the scripts are in `spike/`.
 
 ## What existed before the hackathon
 

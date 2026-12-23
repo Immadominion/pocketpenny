@@ -1,0 +1,17 @@
+[package]
+name = "penny-ed25519-verifier"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[package.metadata.stellar]
+cargo_inherit = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+stellar-accounts = { workspace = true }

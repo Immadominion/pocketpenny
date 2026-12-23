@@ -1,0 +1,26 @@
+[package]
+name = "penny-account"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[package.metadata.stellar]
+cargo_inherit = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+stellar-accounts = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+penny-spending-limit = { path = "../spending-limit" }
+penny-webauthn-verifier = { path = "../webauthn-verifier" }
+penny-ed25519-verifier = { path = "../ed25519-verifier" }
+penny-desk = { path = "../desk" }
+ed25519-dalek = { workspace = true }
+p256 = { workspace = true }

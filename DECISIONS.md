@@ -1,0 +1,80 @@
+# Decisions
+
+Everything here ran on Stellar's test network on 23 Dec 2026. Every hash below was read back from the network, not copied from a script's output.
+
+## 1. The account: a smart account, not an ordinary one
+
+**Decision.** Leo's money sits in a contract account built on OpenZeppelin's `stellar-accounts` 0.8.0. It is born with three rules and has no admin and no upgrade function.
+
+| Rule | Covers | Who can approve | Limit |
+|---|---|---|---|
+| 0 | anything | Leo's passkey | none |
+| 1 | calls to the dollar | Penny's key | $50 in any 24 hours |
+| 2 | calls to the euro desk | Penny's key | the dollars it takes count under rule 1 |
+
+**Why.** "Just say yes up to $50 a day, above that Face ID" has to hold even if our server is broken into. An ordinary Stellar account can share signing power but has no idea how much was spent. We tried it: after a $20 payment, Penny's key sent $60 more and nothing stopped it.
+
+**What Penny's key was refused**, trying as a thief would: raising the limit, adding a signer, adding a rule, removing the limit, `approve`, passing the dollars under another rule, touching Maya's euros, going over the limit. Three of these were sent to the network and failed there: over the limit, raising it, and adding a signer. The rest were dry runs, where the network checks the signatures and rules but records nothing.
+
+**What a stolen Penny key can still do:** send what is left of the day's $50, to anyone. Leo can switch Penny off with the passkey, and that takes effect in seconds.
+
+## 2. Dollars to euros: our own small desk contract
+
+**Decision.** One call, `pay(from, to, dollars_in, min_euros_out)`, takes dollars from Leo and gives euros to Maya, or does nothing. The rate is Reflector's public EUR/USD price less 0.2%. The euros are stock we put there.
+
+| Route | Lands in euros in one transaction | Works from a smart account | Verdict |
+|---|---|---|---|
+| Path payment on the order book | yes | no, it needs an ordinary account | loses the limit |
+| Soroswap | its pool held 7 euros, so $20 would buy €0.04 | no, its swap takes from and pays the same person | no euros there |
+| Another team's exchange contract | yes, $2 landed as €1.87 | yes | unknown code we cannot rely on |
+| **Our desk** | yes | yes | chosen |
+
+**Said plainly:** the desk is ours, and so are its euros. On the test network almost nobody sells euros, so without our stock a payment has nowhere to land. On the main network this should be replaced by an open market.
+
+## 3. The rate
+
+Reflector gave 1.0678 dollars per euro. The European Central Bank published 1.0678 the same day. So $20 lands as €18.69.
+
+The site and the app still show €17.10. That is an example amount, not today's rate.
+
+## 4. Fees
+
+A separate sponsor account pays every network fee. Leo and Maya never hold XLM.
+
+## On the network
+
+| What | Transaction | Result |
+|---|---|---|
+| $20 leaves Leo, €18.6926 lands with Maya, signed by Penny | [`a22161f5…a1ed`](https://stellar.expert/explorer/testnet/tx/a22161f5142e008906bc28fa89f50d1b310e659aa32c63ac2fc254758213a1ed) | went through |
+| The next $20, which would pass $50 | [`e2bc22f5…37f0`](https://stellar.expert/explorer/testnet/tx/e2bc22f5f0f9a3cd422ff924d550e38d3d35aba2ce4d7f0cde833d752a6837f0) | refused, error 3221 |
+| The same $20, approved by passkey | [`b01bc93b…3f91`](https://stellar.expert/explorer/testnet/tx/b01bc93b534af5dceaacf0a37538646d8eacd2617ae79ada7fd73496333e3f91) | went through |
+| Penny's key raises the limit | [`22bdeefe…64f1`](https://stellar.expert/explorer/testnet/tx/22bdeefe9a252050cb9b225a813ea387e12f2aba27d16f38eb8faf695dfb64f1) | refused, error 3002 |
+| Penny's key adds a signer | [`e8824fce…f345`](https://stellar.expert/explorer/testnet/tx/e8824fceb6a9eb0b9a4b10581cd4ca4fe063351cda714c5f0962dcc02538f345) | refused, error 3002 |
+| Passkey raises the limit to $75 | [`d650d2cb…2303`](https://stellar.expert/explorer/testnet/tx/d650d2cb02334ea0216548ce19fbdd6a613c13d849d4dde0086627cf5b452303) | went through |
+| Passkey switches Penny off | [`6454f397…a585`](https://stellar.expert/explorer/testnet/tx/6454f397b15835985c08c26e22084e0cd8d0f16411cdb52a875c1b9dd54ea585) | went through |
+| Passkey switches Penny back on | [`e175fbfd…e76c`](https://stellar.expert/explorer/testnet/tx/e175fbfd7014394c9cab60c561bc88826309b329a150d8f4260da3af9970e76c) | went through |
+| Ordinary account: $20 by path payment, €18.23 lands | [`cfab5f6b…cd6d`](https://stellar.expert/explorer/testnet/tx/cfab5f6bbe4409b4e6b0dd8896e74af83dbeb4448496a69a8db0bbabf0f6cd6d) | went through |
+| Ordinary account: Penny's key sends $60 more | [`fc833f60…6c29`](https://stellar.expert/explorer/testnet/tx/fc833f60f4573d7fdb8281ec492c0bd1cad8a197c77422d31c57cd35e7ba6c29) | went through, and should not have |
+| Another team's exchange: $2 lands as €1.87 | [`596c2e56…fcaa`](https://stellar.expert/explorer/testnet/tx/596c2e565eeba136926d583240932d37531fd2f5797102f6ce0b80499876fcaa) | went through |
+
+| Contract | Address |
+|---|---|
+| Euro desk | [`CDRQ2BNIHFLEF43Q7ZGNTSTXJT3XNLBM4U7NBMTQ7PAT4NVZROYFOSF6`](https://stellar.expert/explorer/testnet/contract/CDRQ2BNIHFLEF43Q7ZGNTSTXJT3XNLBM4U7NBMTQ7PAT4NVZROYFOSF6) |
+| Limit | [`CBOZKZDD5NA3YLYPOZ4GPYYJ6DZFFCEIRHGVXHJN5JYHH4QU7XVAURVE`](https://stellar.expert/explorer/testnet/contract/CBOZKZDD5NA3YLYPOZ4GPYYJ6DZFFCEIRHGVXHJN5JYHH4QU7XVAURVE) |
+| Passkey checker | [`CCVCSUJRJNID64422UGY6XXUCDERPURHUD3SR3M4TEYKWEWTC4Q6VZ3C`](https://stellar.expert/explorer/testnet/contract/CCVCSUJRJNID64422UGY6XXUCDERPURHUD3SR3M4TEYKWEWTC4Q6VZ3C) |
+| Penny's key checker | [`CDUD2ADSHHHJQKGETYZLEQBZAD3ZZ5XS4CZ7YRKLXSCEQKOPGQHAT7OA`](https://stellar.expert/explorer/testnet/contract/CDUD2ADSHHHJQKGETYZLEQBZAD3ZZ5XS4CZ7YRKLXSCEQKOPGQHAT7OA) |
+| Leo's account | [`CBTD4Q24P2BN6FUNVO36LLKQWDTZRZ2OQVTSVUQSCLFYEVH52PFBTYUW`](https://stellar.expert/explorer/testnet/contract/CBTD4Q24P2BN6FUNVO36LLKQWDTZRZ2OQVTSVUQSCLFYEVH52PFBTYUW) |
+| Maya's account | [`CD5OH6TWBDD3WH5IPCRCBF2DTDKBUYHGCJQHOBEFP25747TUIDFKVIP5`](https://stellar.expert/explorer/testnet/contract/CD5OH6TWBDD3WH5IPCRCBF2DTDKBUYHGCJQHOBEFP25747TUIDFKVIP5) |
+
+The dollars and euros are Circle's own test USDC and EURC.
+
+## Not settled
+
+- **The desk holds about 23 euros, enough for one $20 payment at a time.** The demo has to send Maya's euros back after each one, or be topped up from Circle's test faucet.
+- There is no way back in if Leo loses the passkey.
+- The passkey here is a test key making a full passkey signature on a laptop. It has not been a real phone with Face ID yet.
+- The limit window rolls over 17,280 ledgers, which is a day only while a ledger takes five seconds.
+- Payments approved by passkey do not count towards the $50.
+- Our account wrapper and the desk have 17 passing tests and no audit. The rules and the limit are OpenZeppelin's code.
+
+How to run all of it again, and what each script proves: `spike/NOTES.md`. It was run twice, the second time from new keys, with the same results.
