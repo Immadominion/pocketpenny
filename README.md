@@ -14,7 +14,7 @@ You need Node 22.18 or newer.
 npm install && npm run dev
 ```
 
-Then open http://localhost:5210/try. You are Leo on the left, Maya is on the right. Text "send maya 20 for dinner", say yes, and watch it land. No keys are needed. The first payment after a fresh start takes up to a minute, because Penny is opening its test accounts.
+Then open http://localhost:5210/try. You are Leo on the left, Maya is on the right. Text "send maya 20 for dinner", say yes, and watch it land. No keys are needed. The first payment after a fresh start takes about a minute, because Penny is opening its test accounts.
 
 The landing is at http://localhost:5210 and the app at http://localhost:5210/app.
 
