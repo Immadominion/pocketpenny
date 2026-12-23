@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { carry, type Found, type Network, type Pace, type Ticket } from "./courier.ts";
+
+const ticket: Ticket = { hash: "abc", envelope: "signed once", until: 100 };
+const LANDED: Found = { status: "landed", euros: 5n };
+const NOWHERE: Found = { status: "unknown" };
+
+/** A pretend network on a pretend clock. One ledger closes every five seconds, starting at 90. */
+function world(plan: { lands?: number; fails?: number; down?: [number, number]; rejects?: boolean; oneServerDown?: boolean; losesAnswer?: boolean }) {
+  let t = 0;
+  const seen: string[] = [];
+  const isDown = () => plan.down && t >= plan.down[0] && t < plan.down[1];
+  const guard = () => { if (isDown()) throw new Error("unreachable"); };
+  const state = (): Found => (plan.lands != null && t >= plan.lands ? LANDED : plan.fails != null && t >= plan.fails ? { status: "failed" } : NOWHERE);
+  const net: Network = {
+    async submit(x) { seen.push(x.envelope); if (plan.losesAnswer && seen.length === 1) throw new Error("no answer"); guard(); return plan.rejects ? "rejected" : "taken"; },
+    async look() { guard(); return state(); },
+    async lookEverywhere() { guard(); if (plan.oneServerDown && state().status === "unknown") throw new Error("one is down"); return state(); },
+    async ledger() { guard(); return 90 + Math.floor(t / 5_000); },
+  };
+  const pace: Pace = { every: 400, slowAfter: 15_000, resendEvery: 6_000, now: () => t, async sleep(ms) { t += ms; if (t > 900_000) throw new Error("still looking after 15 minutes"); } };
+  return { net, pace, seen, time: () => t };
+}
+
+test("says landed as soon as the network does", async () => {
+  const w = world({ lands: 5_000 });
+  assert.deepEqual(await carry(w.net, ticket, () => assert.fail("not slow"), w.pace), { status: "landed", hash: "abc", euros: 5n });
+  assert.ok(w.time() < 6_000);
+});
+
+test("says once that it is slow, and still finds it when it lands late", async () => {
+  const w = world({ lands: 48_000 });
+  let slow = 0;
+  assert.equal((await carry(w.net, ticket, () => slow++, w.pace)).status, "landed");
+  assert.equal(slow, 1);
+});
+
+test("only ever sends the one signed copy", async () => {
+  const w = world({ lands: 48_000 });
+  await carry(w.net, ticket, undefined, w.pace);
+  assert.ok(w.seen.length > 3);
+  assert.deepEqual(new Set(w.seen), new Set(["signed once"]));
+});
+
+test("does not give up while the approval can still land", async () => {
+  const w = world({});
+  assert.equal((await carry(w.net, ticket, undefined, w.pace)).status, "failed");
+  assert.ok(w.time() >= 55_000, "ledger 101 closes at 55 seconds");
+});
+
+test("a lost answer is not a no", async () => {
+  const w = world({ lands: 9_000, losesAnswer: true });
+  assert.equal((await carry(w.net, ticket, undefined, w.pace)).status, "landed");
+});
+
+test("the network going away after sending is not a no either", async () => {
+  const w = world({ lands: 4_000, down: [1_000, 180_000] });
+  let slow = 0;
+  assert.equal((await carry(w.net, ticket, () => slow++, w.pace)).status, "landed");
+  assert.equal(slow, 1);
+  assert.ok(w.time() >= 180_000);
+});
+
+test("one silent server is not enough to say it never left", async () => {
+  const w = world({ oneServerDown: true });
+  await assert.rejects(carry(w.net, ticket, undefined, w.pace), /still looking/);
+});
+
+test("refused at the door, or failed on the way: it did not go", async () => {
+  assert.equal((await carry(world({ rejects: true }).net, ticket, undefined, world({}).pace)).status, "failed");
+  const w = world({ fails: 5_000 });
+  assert.equal((await carry(w.net, ticket, undefined, w.pace)).status, "failed");
+});
+
+test("refused on a second try means nothing, because the first may have arrived", async () => {
+  const w = world({ lands: 20_000, losesAnswer: true, rejects: true });
+  assert.equal((await carry(w.net, ticket, undefined, w.pace)).status, "landed");
+});

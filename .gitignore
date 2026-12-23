@@ -12,3 +12,6 @@ target/
 *.key
 
 .DS_Store
+
+# the demo's one secret, made on first run
+.penny-seed

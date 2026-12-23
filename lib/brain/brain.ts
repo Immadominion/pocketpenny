@@ -38,6 +38,8 @@ export function handleText(account: Account, people: Person[], text: string, now
 /** The buttons under a read-back. They approve or drop that read-back and nothing else. */
 export function handleButton(account: Account, button: { does: "yes" | "no" | "face"; id: string }, now = Date.now()): Outcome {
   const { draft } = account;
+  // a second tap on a payment that is already going changes nothing
+  if (account.sent.some((s) => s.id.startsWith(`${button.id}.`))) return say(account);
   if (!draft || draft.id !== button.id) return aside(account, "That one's old, so I left it.");
   if (button.does === "no") return onNo(account, now);
   if (button.does === "yes") return onYes(account, now);
@@ -59,6 +61,12 @@ export function settle(account: Account, results: { id: string; status: Sent["st
   return { ...account, balance, sentToday, sent };
 }
 export { settled };
+
+/** Reads a payment back again after it could not go, so one yes tries it once more. */
+export function readBack(account: Account, legs: Leg[], now = Date.now()): Outcome {
+  if (account.draft || account.open) return say(account);
+  return review(account, legs, now);
+}
 
 const say = (account: Account, ...lines: string[]): Outcome => ({ account, say: lines });
 /** Answers something else, then says what is still waiting so the buttons sit under the right words. */

@@ -1,0 +1,139 @@
+/* What a key agrees to sign.
+
+   The network never tells us what to approve. We write the approval ourselves:
+   this call, these amounts, these people, until this moment, once. */
+
+import { createHash } from "node:crypto";
+import {
+  Address, Operation, buildAuthorizationEntryPreimage, nativeToScVal, xdr,
+} from "@stellar/stellar-sdk";
+
+export const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest();
+
+// ---------- values the contracts understand ----------
+
+export const addr = (a: string) => new Address(a).toScVal();
+export const i128 = (n: bigint) => nativeToScVal(n, { type: "i128" });
+export const u32 = (n: number) => nativeToScVal(n, { type: "u32" });
+export const symbol = (s: string) => xdr.ScVal.scvSymbol(s);
+export const bytes = (b: Uint8Array) => xdr.ScVal.scvBytes(b);
+export const list = (v: xdr.ScVal[]) => xdr.ScVal.scvVec(v);
+/** A contract struct: a map with symbol keys in alphabetical order. */
+export const struct = (fields: Record<string, xdr.ScVal>) =>
+  xdr.ScVal.scvMap(Object.keys(fields).sort().map((k) => new xdr.ScMapEntry({ key: symbol(k), val: fields[k] })));
+
+export const call = (contract: string, fn: string, ...args: xdr.ScVal[]) =>
+  Operation.invokeContractFunction({ contract, function: fn, args });
+
+// ---------- who signs ----------
+
+/** A key as the account knows it: the contract that checks it, and its public half. */
+export type Key = { verifier: string; publicKey: Uint8Array };
+/** Signs 32 bytes. A passkey answers with a whole WebAuthn assertion. */
+export type Signer = Key & { sign(digest: Uint8Array): Uint8Array | Promise<Uint8Array> };
+
+export const signerValue = (k: Key) => list([symbol("External"), addr(k.verifier), bytes(k.publicKey)]);
+
+/** What a passkey produced, in the form the passkey contract reads. */
+export const assertion = (a: { authenticatorData: Uint8Array; clientData: Uint8Array; signature: Uint8Array }) =>
+  struct({ authenticator_data: bytes(a.authenticatorData), client_data: bytes(a.clientData), signature: bytes(a.signature) }).toXdr();
+
+const N = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+const big = (b: Uint8Array) => BigInt(`0x${Buffer.from(b).toString("hex") || "0"}`);
+const word = (n: bigint) => Buffer.from(n.toString(16).padStart(64, "0"), "hex");
+
+/** Browsers give a P-256 signature as DER. The network wants r and s side by side, with the smaller s. */
+export function rawSignature(der: Uint8Array): Uint8Array {
+  if (der[0] !== 0x30 || der[1] !== der.length - 2 || der[2] !== 0x02) throw new Error("not a signature");
+  const rEnd = 4 + der[3];
+  if (der[rEnd] !== 0x02 || rEnd + 2 + der[rEnd + 1] !== der.length) throw new Error("not a signature");
+  const r = big(der.subarray(4, rEnd)), s = big(der.subarray(rEnd + 2));
+  if (r <= 0n || r >= N || s <= 0n || s >= N) throw new Error("not a signature");
+  return Buffer.concat([word(r), word(s > N / 2n ? N - s : s)]);
+}
+
+// ---------- the approval ----------
+
+export type Agreed = {
+  /** the smart account the money leaves */
+  account: string;
+  op: xdr.Operation;
+  /** every call `op` makes in the account's name */
+  within?: xdr.Operation[];
+  /** the account rule each call is checked under, outer call first */
+  rules: number[];
+};
+
+/** One call as it appears in an approval, with the calls it makes in the approver's name. */
+function covers(op: xdr.Operation, within: xdr.Operation[] = []): xdr.SorobanAuthorizedInvocation {
+  if (op.body.type !== "invokeHostFunction" || op.body.invokeHostFunctionOp.hostFunction.type !== "hostFunctionTypeInvokeContract")
+    throw new Error("not a contract call");
+  return new xdr.SorobanAuthorizedInvocation({
+    function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(op.body.invokeHostFunctionOp.hostFunction.invokeContract),
+    subInvocations: within.map((inner) => covers(inner)),
+  });
+}
+
+/**
+ * The lock on repeats. The network keeps this number until the approval runs out
+ * and refuses a second approval that carries it. It comes from the payment's own
+ * id, so the same payment can never land twice, even if two servers try.
+ */
+export const onceOnly = (paymentId: string) => sha256(Buffer.from(`penny payment ${paymentId}`)).readBigInt64BE(0);
+
+/** An approval waiting for its signature, and the 32 bytes to sign. */
+export function draftApproval(a: Agreed, paymentId: string, until: number, passphrase: string) {
+  const entry = new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsAddressV2(new xdr.SorobanAddressCredentials({
+      address: new Address(a.account).toScAddress(),
+      nonce: onceOnly(paymentId),
+      signatureExpirationLedger: until,
+      signature: xdr.ScVal.scvVoid(),
+    })),
+    rootInvocation: covers(a.op, a.within),
+  });
+  const payload = sha256(buildAuthorizationEntryPreimage(entry, until, passphrase).toXdr());
+  const ruleIds = list(a.rules.map(u32));
+  const digest = sha256(struct({ account: addr(a.account), context_rule_ids: ruleIds, signature_payload: bytes(payload) }).toXdr());
+
+  const signedBy = (key: Key, signature: Uint8Array) => {
+    if (entry.credentials.type !== "sorobanCredentialsAddressV2") throw new Error("wrong kind of approval");
+    const signers = xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: signerValue(key), val: bytes(signature) })]);
+    return new xdr.SorobanAuthorizationEntry({
+      credentials: xdr.SorobanCredentials.sorobanCredentialsAddressV2(new xdr.SorobanAddressCredentials({
+        address: entry.credentials.addressV2.address,
+        nonce: entry.credentials.addressV2.nonce,
+        signatureExpirationLedger: until,
+        signature: struct({ context_rule_ids: ruleIds, signers }),
+      })),
+      rootInvocation: entry.rootInvocation,
+    });
+  };
+  return { digest, until, signedBy };
+}
+
+/** The same call, carrying its approvals. */
+export function withApproval(op: xdr.Operation, auth: xdr.SorobanAuthorizationEntry[]) {
+  if (op.body.type !== "invokeHostFunction") throw new Error("not a contract call");
+  return Operation.invokeHostFunction({ func: op.body.invokeHostFunctionOp.hostFunction, auth });
+}
+
+// ---------- numbers we do not take on trust ----------
+
+/** About a minute at five seconds a ledger. */
+export const APPROVAL_LEDGERS = 12;
+
+/**
+ * One server alone could name a far-off ledger, keep the approval and use it much
+ * later, so two have to agree on where the network is now.
+ */
+export function ledgerNow(rpcSays: number, horizonSays: number) {
+  if (!(Math.abs(rpcSays - horizonSays) <= 3)) throw new Error(`servers disagree on the ledger: ${rpcSays} and ${horizonSays}`);
+  return Math.min(rpcSays, horizonSays);
+}
+
+/** A payment costs about 0.005 XLM. Opening an account has cost up to 0.1. */
+export const MAX_FEE = 50_000_000n;
+export function checkFee(fee: string) {
+  if (BigInt(fee) > MAX_FEE) throw new Error(`asked to pay a fee of ${Number(fee) / 1e7} XLM`);
+}
