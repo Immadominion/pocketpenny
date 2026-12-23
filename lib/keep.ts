@@ -60,6 +60,11 @@ export function inMemory(): Keep {
   };
 }
 
+function openHome(): Keep {
+  if (process.env.RAILWAY_ENVIRONMENT_ID && HOME === process.cwd())
+    console.warn("penny: this service has no volume, so everything is forgotten on the next deploy. Add one, at any path.");
+  return onDisk(join(HOME, "penny.db"));
+}
 /** Opened when first needed, never while the site is being built, and once however many copies of this file there are. */
 const store = globalThis as typeof globalThis & { __pennyKeep?: Keep };
-export const keep = (): Keep => (store.__pennyKeep ??= onDisk(join(HOME, "penny.db")));
+export const keep = (): Keep => (store.__pennyKeep ??= openHome());

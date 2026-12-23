@@ -2,7 +2,7 @@
    kept in a file git ignores, or given as PENNY_SEED where the site is hosted. */
 
 import { createECDH, createHmac, createPrivateKey, randomBytes, sign as nodeSign } from "node:crypto";
-import { existsSync, linkSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
 import { HOME } from "../keep.ts";
@@ -11,9 +11,12 @@ import { assertion, rawSignature, sha256, type Signer } from "./signing.ts";
 const FILE = join(HOME, ".penny-seed");
 
 function readSeed(): Buffer {
+  // building the site loads this file but signs nothing, so it gets a secret that is good for nothing
+  if (process.env.NEXT_PHASE === "phase-production-build") return randomBytes(32);
   const given = process.env.PENNY_SEED?.trim();
   if (!given && !existsSync(FILE)) {
     // written whole, then moved into place, so nobody ever reads half a secret
+    mkdirSync(HOME, { recursive: true });
     const draft = `${FILE}.${randomBytes(6).toString("hex")}`;
     writeFileSync(draft, randomBytes(32).toString("hex"), { mode: 0o600, flag: "wx" });
     try { linkSync(draft, FILE); }
