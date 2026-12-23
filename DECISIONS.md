@@ -59,8 +59,9 @@ A separate sponsor account pays every network fee. Leo and Maya never hold XLM.
 | Two people, $20 to Maya, same moment | 2 of 2 | | 35 s, from a cold start |
 | Twenty people in 3 minutes, on a connection that was failing | 13 of 20 | 55 s | 138 s |
 | The same twenty after making Penny more patient | 20 of 20 | 20 s | 62 s, the first one from a cold start |
+| Twenty again on the final code, with a Telegram chat paying alongside | 20 of 20 | 46 s | 63 s |
 
-The seven that did not go were told that their money never left, and it had not. All 25 payments from the last run were read back from the public ledger with the right amounts.
+The seven that did not go were told that their money never left, and it had not. All 25 payments from each of the last two runs were read back from the public ledger with the right amounts, and none was sent twice. Payments to Maya take longest in a crowd, because they wait for the euros in turn.
 
 **What this costs.** It needs one server that stays on. The chats and the queue live in its memory. Two servers with the same secret would trip over each other.
 
@@ -76,7 +77,7 @@ The seven that did not go were told that their money never left, and it had not.
 
 ## 7. Understanding texts
 
-Plain code, no model. It was built from messy messages, and those are the tests. A yes has to be the whole message, spelled as a yes. Spelling slips can stop a payment but never send one. Names have to match someone Leo knows, or Penny asks. The note Maya sees is one short line with no links, so nobody can hide a message in it.
+Plain code, no model. It was built from messy messages, and those are the tests. A yes has to be the whole message, spelled as a yes, and typed while that payment was on the screen. Spelling slips can stop a payment but never send one. Names have to match someone Leo knows, or Penny asks. The note Maya sees is one short line with no links, so nobody can hide a message in it.
 
 ## 8. Telegram
 
