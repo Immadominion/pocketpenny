@@ -3,7 +3,7 @@
 
 import type { Cents } from "../money.ts";
 import type { Person } from "../people.ts";
-import { isKnown, tidy, whoIs } from "./words.ts";
+import { isKnown, plainWord, tidy, whoIs } from "./words.ts";
 
 export type Amount = { cents: Cents; currency: "USD" | "EUR" | "other" };
 export type Group = { who: Person[]; amount?: Amount; note?: string };
@@ -140,7 +140,7 @@ const YES = ["yes", "yeah", "yea", "yep", "yup", "yh", "ye", "ya", "yah", "sure"
   "send", "send it", "send that", "send it now", "just send it", "just send", "pay it"];
 const NO = ["no", "n", "nope", "nah", "na", "naa", "nay", "not now", "not yet", "not today", "later", "cancel", "cancel it", "cancel that", "cancel this", "stop", "stop it", "abort",
   "dont", "do not", "dont send", "dont send it", "dont send that", "do not send", "do not send it", "dont do it", "leave it", "leave that", "leave", "forget it", "forget that", "forget about it",
-  "never mind", "nevermind", "nvm", "scrap it", "scrap that", "skip it", "drop it", "changed my mind", "i changed my mind"];
+  "never mind", "nevermind", "nvm", "end", "end it", "end that", "end this", "scrap it", "scrap that", "skip it", "drop it", "changed my mind", "i changed my mind"];
 const HOLD = ["wait", "wait a sec", "wait a minute", "hold on", "hold on a sec", "hang on", "hang on a sec", "one sec", "one second", "one minute", "one moment", "give me a sec", "give me a minute"];
 const POLITE = ["please", "pls", "plz", "penny", "then", "thanks", "thank you", "thx", "ty", "now", "man", "mate", "actually", "but", "for now", "oh", "um", "hey"];
 
@@ -203,8 +203,12 @@ export function read(raw: string, people: Person[]): Reading {
   // "sam's sister" is not Sam, but "make maya's 30" is still Maya
   const relation = tokens.findIndex((t, i) => t.kind === "word" && /'s$/.test(t.w) && whoIs(t.w, people) && isStrangeWord(tokens[i + 1]));
   const named = tokens.map((t, i) => (t.kind === "word" && i !== relation ? whoIs(t.w, people) : undefined));
-  // a question or a quote is not an answer
-  if (/^[^\d"“”?]*$/.test(text)) reading.answer = answerIn(words);
+  const typed = tokens.flatMap((t) => (t.kind === "word" ? [plainWord(t.w)] : t.kind === "amount" ? ["AMOUNT"] : []));
+  // a yes is only letters and plain punctuation: "yes?", "“yes”" and "yes ❌" are not one
+  if (/^[a-z'\s.,!]*$/.test(text)) reading.answer = answerIn(typed);
+  // a slip of the thumb may still stop a payment, but never send one
+  const slipped = /\d/.test(text) ? undefined : answerIn(words);
+  if (!reading.answer && (slipped === "no" || slipped === "hold")) reading.answer = slipped;
   if (reading.answer) return reading;
 
   const { notes, inNote } = findNotes(tokens, named);
@@ -348,6 +352,10 @@ function couldBeName(tokens: Token[], i: number, r: Reading) {
 
 function cleanNote(s: string): string | undefined {
   const note = s
+    // one line of plain words: it is shown to someone else, so no links, no hidden characters, no second sentence
+    .replace(/[\p{C}\s]+/gu, " ")
+    .replace(/[.!?:](?:\s.*)$/, "")
+    .replace(/\S*(?:\/\/|\b[\w-]+\.[a-z]{2,}\b)\S*/gi, "")
     .replace(/[\s.!?,]+$/, "")
     .replace(/[\s,]+(?:not|instead of|rather than|every|each)\s+.*$/i, "")
     .replace(/(?:[\s,]+(?:please|pls|plz|thanks|thank you|thx|penny|instead|ok|okay|each|now))+$/i, "")

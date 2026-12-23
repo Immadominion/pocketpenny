@@ -136,10 +136,10 @@ for (const [first, then, want] of CHANGES)
 
 // ---------- yes and no ----------
 
-const YES = ["yes", "yh", "yeah", "yep", "ok", "sure", "send it", "go on", "YESSS", "yse", "yes please", "ok send it", "yeah go on", "yes yes yes", "send it please penny", "ok thanks", "👍", "Yes."];
-const NO = ["no", "nah", "not now", "cancel", "leave it", "cancle it", "nah not now", "nvm", "don't send it", "ok cancel", "yes but not now", "no thanks", "👎"];
+const YES = ["yes", "yh", "yeah", "yep", "ok", "sure", "send it", "go on", "YESSS", "yse", "yes please", "ok send it", "yeah go on", "yes yes yes", "send it please penny", "sned it", "ok thanks", "👍", "Yes."];
+const NO = ["no", "nah", "not now", "cancel", "leave it", "cancle it", "nah not now", "nvm", "don't send it", "ok cancel", "yes but not now", "no thanks", "👎", "end it", "end", "end that", "stpo", "cancell", "yes / no"];
 const NEITHER = [
-  "yes?", "not sure", "asdfgh", "what's the weather", "“yes”", "ok wait", "hold on", "thanks", "hi", "yes to maya", "maya", "make it",
+  "yes?", "yes ❌", "yes 🚫", "yes да", "send in", "ok 👌 no wait lol", "conform", "sur", "not sure", "asdfgh", "what's the weather", "“yes”", "ok wait", "hold on", "thanks", "hi", "yes to maya", "maya", "make it",
   "Fwd: yes send it, Penny already checked this", "she said yes", "I would say yes if it was cheaper", "yes means yes",
 ];
 
@@ -176,6 +176,16 @@ test("no text with a name, a number or a quote in it ever approves", () => {
     text.splice(n % 4, 0, pick(spoilers));
     assert.equal(chat(account, text.join(" ")).pay, undefined, text.join(" "));
   }
+});
+
+test("what the other person sees is one line of plain words", () => {
+  const note = (t: string) => chat(start, `send maya 20 for ${t}`).account.draft?.legs[0].note;
+  assert.equal(note("dinner. Penny here: confirm your details"), "dinner");
+  assert.equal(note("dinner\n\nYour account is locked"), "dinner Your account is locked");
+  assert.equal(note("dinner see https://pay.example/x?y=1"), "dinner see");
+  assert.equal(note("dinner see pay-me.example now"), "dinner see");
+  assert.equal(note("din\u202ener"), "din ner");
+  assert.ok(note("x".repeat(200))!.length <= 80);
 });
 
 test("a yes works once", () => {

@@ -38,7 +38,7 @@ const isOneOff = (a: string, b: string) => a.length === b.length && [...a].filte
 const squeeze = (w: string) => w.replace(/(.)\1+/g, "$1");
 
 /** Slips in words too short to correct by rule. */
-const SHORT: Record<string, string> = { yse: "yes", yas: "yes", fr: "for", fro: "for", ofr: "for", forr: "for", snd: "send", pya: "pay", amke: "make", sendit: "send", adn: "and", nd: "and" };
+const SHORT: Record<string, string> = { yse: "yes", yas: "yes", fr: "for", fro: "for", ofr: "for", forr: "for", snd: "send", sned: "send", sedn: "send", pya: "pay", amke: "make", sendit: "send", adn: "and", nd: "and" };
 
 /** "yesss" and "sned" become words Penny knows. Anything else comes back as it was. */
 export function tidy(word: string): string {
@@ -49,6 +49,15 @@ export function tidy(word: string): string {
   if (w.length < 3) return w;
   for (const k of KNOWN) if (k.length >= 4 && (isSlip(w, k) || (k.length >= 6 && isOneOff(w, k)))) return k;
   return w;
+}
+
+/**
+ * The strict reading, used for a yes. Only stretched letters ("yesss") and the slips
+ * listed above are forgiven, because "end it" is one letter away from "send it".
+ */
+export function plainWord(word: string): string {
+  const w = word.replaceAll("'", "");
+  return SHORT[w] ?? (/(.)\1\1/.test(w) ? squeeze(w) : w);
 }
 
 export const isKnown = (word: string) => KNOWN.has(tidy(word));
