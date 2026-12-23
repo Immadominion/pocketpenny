@@ -45,6 +45,8 @@ export type Account = {
   draft: Draft | null;
   open: Open | null;
   sent: Sent[];
+  /** this chat has nowhere to ask for a face, so the daily limit is the most it can send */
+  noFace?: boolean;
   /** counts up, so every read-back gets its own id */
   seq: number;
 };

@@ -18,11 +18,13 @@ export * from "./types.ts";
 type Want = { person: Person; cents?: Cents; note?: string };
 const REPEAT_WINDOW = 10 * 60_000;
 
-export function handleText(account: Account, people: Person[], text: string, now = Date.now()): Outcome {
+/** `early`: typed before the read-back was on their screen, so it cannot be a yes to it. */
+export function handleText(account: Account, people: Person[], text: string, now = Date.now(), early = false): Outcome {
   const r = read(text, people);
   const { draft, open } = account;
 
-  if (r.forwarded) return aside(account, "I don't act on forwarded texts. Tell me yourself.");
+  if (r.forwarded) return handleOther(account, FORWARDED);
+  if (r.answer === "yes" && early && draft) return say(account, stillWaiting(draft));
   if (r.answer === "yes") return onYes(account, now, /^\W*(?:send|pay)\W*$/i.test(text));
   if (r.answer === "no") return onNo(account, now);
   if (r.answer === "hold") return draft ? say(account, `No rush. ${stillWaiting(draft)}`) : say(account, "Okay.");
@@ -34,6 +36,10 @@ export function handleText(account: Account, people: Person[], text: string, now
   if (answer) return answer;
   return newPayment(account, r, people, now);
 }
+
+export const FORWARDED = "I don't act on forwarded texts. Tell me yourself.";
+/** Something that is not a text of their own, like a forward or a picture. It never touches a payment. */
+export const handleOther = (account: Account, line: string): Outcome => aside(account, line);
 
 /** The buttons under a read-back. They approve or drop that read-back and nothing else. */
 export function handleButton(account: Account, button: { does: "yes" | "no" | "face"; id: string }, now = Date.now()): Outcome {
@@ -187,6 +193,11 @@ function check(account: Account, legs: Leg[]): Outcome | null {
   if (cents > account.balance) return again(`You have ${usd(account.balance)}.`);
   const euros = legs.reduce((sum, l) => sum + (l.eurCents ?? 0), 0);
   if (account.euroRoom != null && euros > account.euroRoom) return again(`I only have ${eur(account.euroRoom)} in test euros.`);
+  if (account.noFace && over(account, cents)) {
+    const room = account.dailyLimit - account.sentToday;
+    if (room <= 0) return say(account, `That's your ${usd(account.dailyLimit)} for today. Try me tomorrow.`);
+    return again(`That's over your ${usd(account.dailyLimit)} a day. You can send ${usd(room)}${account.sentToday ? " more" : ""} today.`);
+  }
   return null;
 }
 
@@ -351,6 +362,7 @@ function onQuestion(account: Account, r: Reading, now: number): Outcome {
     case "balance":
       return aside(account, `You have ${usd(account.balance)}.${going}`);
     case "limit":
+      if (account.noFace) return aside(account, room > 0 ? `${usd(room)} more today.` : `You've used your ${usd(account.dailyLimit)} for today.`);
       return aside(account, room ? `${usd(room)} more today on just a yes. Above that, Face ID.` : `You've used your ${usd(account.dailyLimit)} for today. Face ID sends more.`);
     case "landed": {
       if (draft && (!about || draft.legs.some((l) => l.person.id === about.id)) && !(last && isMoving(last))) return say(account, `Not yet. It needs your ${draft.needs === "face" ? "Face ID" : "yes"}. ${stillWaiting(draft)}`);

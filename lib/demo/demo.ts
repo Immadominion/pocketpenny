@@ -3,7 +3,7 @@
    may do with a text is decided in lib/brain. */
 
 import { randomUUID } from "node:crypto";
-import { handleButton, handleText, newAccount, readBack, settle, settled, type Account, type Leg, type Outcome, type Sent } from "../brain/brain.ts";
+import { handleButton, handleOther, handleText, newAccount, readBack, settle, settled, type Account, type Leg, type Outcome, type Sent } from "../brain/brain.ts";
 import { handleReceiver, type Received } from "../brain/receive.ts";
 import { total } from "../brain/say.ts";
 import { usd, type Cents } from "../money.ts";
@@ -60,9 +60,16 @@ type Session = {
   passkey?: { credentialId: string; key: Key };
   learning?: boolean;
   face?: { draftId: string; challenges: Challenge[] };
+  /** called whenever Leo's chat has something new to show */
+  changed?: () => void;
 };
 
-export class Busy extends Error {}
+/** A chat outside this site. It has no Maya beside it and nowhere to ask for a face. */
+export type Outside = { hello?: string; changed: () => void };
+
+/** Told by name, because two parts of the server can each have their own copy of this file. */
+export class Busy extends Error { name = "PennyBusy"; }
+export const isBusy = (e: unknown) => e instanceof Error && e.name === "PennyBusy";
 
 /** One home has a whole block of long addresses, so they count as one. */
 export function household(ip: string): string {
@@ -91,7 +98,7 @@ export function createDemo(money: Money) {
   const accountsFrom = new Map<string, number[]>();
 
   /** `from` is the visitor's address when a host tells us, and `instead` is the chat this one replaces. */
-  function open(from?: string, instead?: Session): Session {
+  function open(from?: string, instead?: Session, outside?: Outside): Session {
     const now = Date.now();
     if (instead) sessions.delete(instead.id);
     for (const [id, s] of sessions) if (now - s.seen > IDLE && !s.moving) sessions.delete(id);
@@ -103,17 +110,24 @@ export function createDemo(money: Money) {
     }
     const s: Session = {
       id: randomUUID(), ref: randomUUID(), seen: now, from, texts: instead?.texts ?? [], account: newAccount({ balance: START, rateMicros: 0 }),
-      leo: [], maya: [], got: [], nextLine: 1, moving: 0, work: Promise.resolve(),
+      leo: [], maya: [], got: [], nextLine: 1, moving: 0, work: Promise.resolve(), changed: outside?.changed,
     };
-    penny(s, "leo", `Hi ${ME.name}. You have ${usd(START)} to try me with. Who are we paying?`);
-    penny(s, "maya", "Hi Maya. I'll text you when money lands.");
+    if (outside) {
+      s.account.noFace = true;
+      if (outside.hello) penny(s, "leo", outside.hello);
+    } else {
+      penny(s, "leo", `Hi ${ME.name}. You have ${usd(START)} to try me with. Who are we paying?`);
+      penny(s, "maya", "Hi Maya. I'll text you when money lands.");
+    }
     sessions.set(s.id, s);
     return s;
   }
   const find = (id?: string) => (id ? sessions.get(id) : undefined);
 
-  const penny = (s: Session, to: "leo" | "maya", text: string, asks?: string) =>
+  const penny = (s: Session, to: "leo" | "maya", text: string, asks?: string) => {
     s[to].push({ id: s.nextLine++, kind: "text", from: "penny", text, ...(asks ? { asks } : {}) });
+    s.changed?.();
+  };
   const typed = (s: Session, by: "leo" | "maya", text: string) => s[by].push({ id: s.nextLine++, kind: "text", from: "me", text });
 
   /** Penny's replies, with the last one tied to the payment it asks about. */
@@ -151,18 +165,24 @@ export function createDemo(money: Money) {
     return s.visitor;
   }
 
-  async function text(s: Session, from: "leo" | "maya", words: string) {
+  async function text(s: Session, from: "leo" | "maya", words: string, early = false) {
     countText(s);
     typed(s, from, words);
     if (from === "maya") return void penny(s, "maya", handleReceiver(s.got, words));
     if (!visitorOf(s)) return void penny(s, "leo", "A lot of people are trying me right now. Come back in a few minutes.");
     const m = await money.market();
-    const o = handleText({ ...s.account, rateMicros: m.rateMicros, euroRoom: m.euroRoom }, PEOPLE, words);
+    const o = handleText({ ...s.account, rateMicros: m.rateMicros, euroRoom: m.euroRoom }, PEOPLE, words, Date.now(), early);
     // no rate means no promise about euros
     if (!m.fresh && (o.pay ?? o.account.draft?.legs)?.some((l) => l.person.currency === "EUR"))
       return void penny(s, "leo", `${NO_LINE} Nothing has left your account.`);
     reply(s, o);
     if (o.pay) release(s, o.pay);
+  }
+
+  /** A picture, a forward, an edit: Penny says so, and a waiting payment keeps waiting. */
+  function other(s: Session, line: string) {
+    countText(s);
+    reply(s, handleOther(s.account, line));
   }
 
   function button(s: Session, does: "yes" | "no", id: string) {
@@ -185,6 +205,7 @@ export function createDemo(money: Money) {
       return [p.id, line] as const;
     }));
     s.moving++;
+    s.changed?.();
     s.work = s.work.then(() => carryAll(s, pay, lines, byFace)).catch((e) => console.error("penny:", e)).finally(() => { s.moving--; });
   }
 
@@ -193,6 +214,7 @@ export function createDemo(money: Money) {
       const line = lines.get(p.id)!;
       if (line.kind === "money") Object.assign(line, { status, receipt: r?.receipt, eurCents: r?.eurCents ?? line.eurCents });
       s.account = settle(s.account, [{ id: p.id, status, eurCents: r?.eurCents, receipt: r?.receipt }]);
+      s.changed?.();
     };
     const patience = setTimeout(() => penny(s, "leo", "One moment."), 9_000);
     let why: keyof typeof WHY | undefined;
@@ -297,6 +319,7 @@ export function createDemo(money: Money) {
     moving: s.moving > 0,
   });
 
-  return { open, find, text, button, faceAsk, faceLearn, faceSend, limit, view, warmUp: money.warmUp };
+  return { open, find, text, other, button, faceAsk, faceLearn, faceSend, limit, view, warmUp: money.warmUp };
 }
 export type Demo = ReturnType<typeof createDemo>;
+export { START, type Session };

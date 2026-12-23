@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { Busy } from "@/lib/demo/demo";
+import { isBusy } from "@/lib/demo/demo";
 import { demo } from "@/lib/demo/live";
 
 export const runtime = "nodejs";
@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
   const d = demo();
   d.warmUp();
   try { return answer(req, d.find(req.cookies.get(COOKIE)?.value) ?? d.open(from(req))); }
-  catch (e) { return e instanceof Busy ? no(429, "busy") : no(500, "failed"); }
+  catch (e) { return isBusy(e) ? no(429, "busy") : no(500, "failed"); }
 }
 
 const str = (v: unknown, max: number) => (typeof v === "string" && v.length > 0 && v.length <= max ? v : undefined);
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
     }
     return no(400, "not understood");
   } catch (e) {
-    if (e instanceof Busy) return no(429, "busy");
+    if (isBusy(e)) return no(429, "busy");
     console.error("penny:", e);
     return no(503, "failed");
   }

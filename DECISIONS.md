@@ -78,6 +78,17 @@ The seven that did not go were told that their money never left, and it had not.
 
 Plain code, no model. It was built from messy messages, and those are the tests. A yes has to be the whole message, spelled as a yes. Spelling slips can stop a payment but never send one. Names have to match someone Leo knows, or Penny asks. The note Maya sees is one short line with no links, so nobody can hide a message in it.
 
+## 8. Telegram
+
+The bot is written and tested against a stand-in, `scripts/pretend-telegram.mjs`. It has not met Telegram itself, because that needs a token.
+
+- **It runs inside the same server** and asks Telegram for new texts, so it needs no public address and works from a laptop. Only one server may use a token at a time.
+- **Every private chat is its own Leo**, with its own $100. The people to pay are the same made-up ones.
+- **What can approve:** Yes, tapped under the read-back it belongs to, or a yes typed after that read-back was in the chat. A forward, an edit, a picture, an inline bot, a group, a text more than five minutes old, or a tap Telegram calls too old cannot.
+- **No Face ID there yet.** Over the limit, Penny says how much is left today and asks for a smaller amount. A face needs a page of ours on an https address, so that comes after the site is live.
+
+Through the stand-in, on the test network: [$10 to Maya](https://stellar.expert/explorer/testnet/tx/c547e7af5499dd8b385740b398b3ccddb826e3615df69f1c3c423c5adf016805) and [$5 to Dad](https://stellar.expert/explorer/testnet/tx/56ec62ca9a08c4733b0d7184ab8f6d9454bb1eee6a403c93ac6cba7e9ecf0dce).
+
 ## On the network
 
 | What | Transaction | Result |

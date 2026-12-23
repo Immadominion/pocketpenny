@@ -23,6 +23,8 @@ npm test          # what Penny understands, limits, repeats, bad networks
 npm run crowd     # two people paying at the same moment, with test money, while the site is running
 ```
 
+To put Penny on Telegram, set `TELEGRAM_BOT_TOKEN` (see `.env.example`) and start it again.
+
 ## What works
 
 - **The two chats.** Leo texts, Penny says it back, Leo says yes, and euros land in Maya's chat. Every payment is a real transaction on Stellar's test network, with a receipt you can open.
@@ -37,7 +39,7 @@ Plain code reads the texts and decides, in `lib/brain`. No model is involved.
 ## What is not done, or is pretend for now
 
 - **It is test money.** Each visitor gets an account with $100 in test dollars. The euros come from a small stock we put there, and go back to it after each payment so the next person can use them.
-- **Leo and Maya are made up, and so are their chat apps.** Penny is not on Telegram or iMessage yet. "Text Penny" opens the two chats until there is a bot.
+- **Leo and Maya are made up, and so are their chat apps.** The Telegram bot is written and has only met a stand-in for Telegram (`scripts/pretend-telegram.mjs`), because it needs a token. Penny is not on iMessage. "Text Penny" opens the two chats until there is a bot.
 - **Our server opens each demo account and keeps an owner key to it**, even after a visitor adds their own passkey. In a real product the passkey would be the only owner from the start.
 - Face ID has been tried with a stand-in key in the browser, not yet with a real face on a real phone.
 - The chats are kept in memory. Restart the server and they start again.
