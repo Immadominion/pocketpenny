@@ -1,0 +1,57 @@
+/* Every line Penny says about money. Short, the way a friend would put it. */
+
+import { eur, usd, type Cents } from "../money.ts";
+import type { Account, Draft, Leg, Sent } from "./types.ts";
+
+export const EXAMPLE = "Tell me who and how much. Like: send maya 20 for dinner.";
+
+export const list = (items: string[]) =>
+  items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+export const total = (legs: { cents: Cents }[]) => legs.reduce((sum, l) => sum + l.cents, 0);
+const names = (legs: Leg[]) => list(legs.map((l) => l.person.name));
+const forNote = (note?: string) => (note ? ` for ${note}` : "");
+
+/** "$20 to Maya for dinner. She gets €18.69." */
+export function payment(legs: Leg[]): string {
+  if (legs.length === 1) {
+    const [{ person, cents, eurCents, note }] = legs;
+    return `${usd(cents)} to ${person.name}${forNote(note)}.${eurCents != null ? ` ${person.they} ${eur(eurCents)}.` : ""}`;
+  }
+  const same = legs.every((l) => l.cents === legs[0].cents && l.note === legs[0].note);
+  const who = same
+    ? `${usd(legs[0].cents)} each to ${names(legs)}${forNote(legs[0].note)}.`
+    : `${list(legs.map((l) => `${usd(l.cents)} to ${l.person.name}${forNote(l.note)}`))}.`;
+  const euros = legs.filter((l) => l.eurCents != null).map((l) => `${l.person.name} gets ${eur(l.eurCents!)}.`);
+  return [who, `That's ${usd(total(legs))}.`, ...euros].join(" ");
+}
+
+export function ask(d: Draft, a: Account): string {
+  if (d.needs === "yes") return `${payment(d.legs)} Send it?`;
+  const room = a.dailyLimit - a.sentToday;
+  return `${payment(d.legs)} That's over your ${usd(a.dailyLimit)} a day. Use Face ID${room > 0 ? `, or make it ${usd(room)} or less` : ""}.`;
+}
+
+/** The same payment again, after Penny answered something else. */
+export const stillWaiting = (d: Draft) =>
+  d.needs === "face" ? `${payment(d.legs)} It needs Face ID, not just a yes.` : `Still waiting: ${payment(d.legs)} Send it?`;
+
+export function landed(sent: Sent[]): string {
+  return sent.length === 1 ? `Sent. ${sent[0].person.name} has it.` : `Sent. ${names(sent)} have it.`;
+}
+
+/** When not everything arrived. Says who has money and where the rest is. */
+export function settled(sent: Sent[]): string {
+  const ok = sent.filter((s) => s.status === "landed"), bad = sent.filter((s) => s.status === "failed");
+  if (!bad.length) return landed(ok);
+  if (!ok.length) return `That didn't go through. Your ${usd(total(bad))} never left.`;
+  return `${names(ok)} ${ok.length > 1 ? "have" : "has"} it. The ${usd(total(bad))} to ${names(bad)} didn't go through, and it never left.`;
+}
+
+export function ago(then: number, now: number): string {
+  const mins = Math.floor((now - then) / 60_000);
+  if (mins < 1) return "just now";
+  if (mins === 1) return "a minute ago";
+  if (mins < 60) return `${mins} minutes ago`;
+  const hours = Math.round(mins / 60);
+  return hours < 24 ? (hours === 1 ? "an hour ago" : `${hours} hours ago`) : "earlier";
+}

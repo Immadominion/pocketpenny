@@ -1,0 +1,62 @@
+import type { Cents } from "../money.ts";
+import type { Person } from "../people.ts";
+
+/** One person's part of a payment. */
+export type Leg = { person: Person; cents: Cents; eurCents?: Cents; note?: string };
+
+/** The payment that was just read back and is waiting for an answer. There is only ever one. */
+export type Draft = {
+  /** a yes counts only when it carries this, so an old button can never approve a new payment */
+  id: string;
+  legs: Leg[];
+  needs: "yes" | "face";
+};
+
+/** The one thing Penny still has to know before reading anything back. */
+export type Open = {
+  missing: "amount" | "who" | "split" | "which";
+  legs: { person: Person; cents?: Cents; note?: string }[];
+  /** known before we know who, or before we know how to share it */
+  cents?: Cents;
+  note?: string;
+  /** "Did you mean Maya?" */
+  guess?: Person;
+};
+
+export type Sent = Leg & {
+  id: string;
+  at: number;
+  /** "unsure" means it left us and we have not heard back: it may still land */
+  status: "going" | "unsure" | "landed" | "failed";
+  /** approved with Face ID, so it does not use up the daily limit */
+  face: boolean;
+  receipt?: string;
+};
+
+export type Account = {
+  balance: Cents;
+  dailyLimit: Cents;
+  /** sent today on a plain yes */
+  sentToday: Cents;
+  /** euros per dollar, in millionths, after the desk's cut */
+  rateMicros: number;
+  /** the most test euros that could land right now */
+  euroRoom?: Cents;
+  draft: Draft | null;
+  open: Open | null;
+  sent: Sent[];
+  /** counts up, so every read-back gets its own id */
+  seq: number;
+};
+
+export type Outcome = {
+  account: Account;
+  /** what Penny says, in order. If a payment is waiting, the last line is the one that asks about it. */
+  say: string[];
+  /** approved just now: these go out */
+  pay?: Sent[];
+};
+
+export const newAccount = (a: Pick<Account, "balance" | "rateMicros"> & Partial<Account>): Account => ({
+  dailyLimit: 5_000, sentToday: 0, draft: null, open: null, sent: [], seq: 0, ...a,
+});
