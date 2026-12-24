@@ -13,7 +13,7 @@
    A forwarded iMessage looks like one they typed, so here a yes they forward to Penny is
    a yes. Only the person holding the phone can do that. */
 
-import { read } from "../brain/read.ts";
+import { flatten, isPlain, read } from "../brain/read.ts";
 import { createChats, type Chat, type Said, type Way } from "../chat/chats.ts";
 import type { Demo } from "../demo/demo.ts";
 import type { Keep } from "../keep.ts";
@@ -96,7 +96,9 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { ours, app, site, w
     },
     counts: (chat, place, m) => counts(chat, place, m).catch((e) => { oops(e); return false; }),
     mine(text) {
-      if (/^\W*(?:yes\W+)?(?:it\W?s |it is )?mine\W*$/i.test(text)) return true;
+      const flat = flatten(text);
+      // it puts somebody's money in this chat, so it is read as strictly as a yes to a payment
+      if (/^\W*(?:yes\W+)?(?:it\W?s |it is )?mine\W*$/.test(flat)) return isPlain(flat) || "unsure";
       if (/^\W*(?:it\W?s )?not mine\W*$/i.test(text) || read(text, PEOPLE).answer === "no") return false;
     },
     isItYours: "Is it yours? Then text: it's mine",

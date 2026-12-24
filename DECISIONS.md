@@ -167,7 +167,7 @@ If Sendblue never lets an account ask those things, the clocks alone decide. If 
 
 **SMS does nothing.** An SMS can be sent in anybody's name. So Penny opens no account for one, takes no code from one, and approves nothing. She answers once a minute at most: "SMS can be faked, so I only act on iMessage. Turn it on and send that again." She keeps nothing of it, not even the number, and it takes no place in the real person's chat. At most 20 people a minute get that answer, because it goes to whatever number the sender made up. The same for RCS, and for a text that does not say what it is.
 
-**A code** needs its own words. After "Is it yours?" the answer is "it's mine". A plain yes gets asked for those words, so nobody lands on a stranger's account out of habit.
+**A code** needs its own words. After "Is it yours?" the answer is "it's mine". A plain yes gets asked for those words, so nobody lands on a stranger's account out of habit. So does "it's mine?", or those words with a symbol after them: a question is not an answer.
 
 **Phone numbers.**
 
@@ -202,7 +202,7 @@ If Sendblue never lets an account ask those things, the clocks alone decide. If 
 - The server was killed 0.06 seconds after a yes ([`7ec0de73…b1d6`](https://stellar.expert/explorer/testnet/tx/7ec0de738654cac3ddbb8f2dc0e5f4054dd4a1bae92d388afa69b7f1f632b1d6)) and 2.6 seconds after one ([`4389c764…97c4`](https://stellar.expert/explorer/testnet/tx/4389c764abd279654ad976124b8ec995f57a531064c60b3d39593c6ae01e97c4)). Each was paid once, and told once.
 - "Make it 2" was sent while she was away and she was never told of it. She found it, and paid $2, not $1 ([`662e509c…dc62`](https://stellar.expert/explorer/testnet/tx/662e509c1a02a2aa50baf5383d097a6e6a7b6e2c195112b9384fbb2eed26dc62)).
 - After "stop", Ben heard how his payment ended once he texted "start" ([`77a9982d…64b7`](https://stellar.expert/explorer/testnet/tx/77a9982dab3c438a5bbdb4ad42647df9e02e94164e81d4ccfdf39cfd24d764b7)).
-- We broke 96 of the rules in the code, one at a time, and a test caught each one. A review that tried to attack it found nine things to fix, none of which paid twice or gave away a number. Each has a test now.
+- We broke 98 of the rules in the code, one at a time, and a test caught each one. Reviews that tried to attack it found ten things to fix, none of which paid twice or gave away a number. Each has a test now.
 
 ## 9. One file, one server
 

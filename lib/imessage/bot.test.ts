@@ -638,6 +638,30 @@ test("a code: a yes does not link, it's mine does, and only after the question",
   assert.equal(t.last(), "This chat isn't on that account anymore.");
 });
 
+test("it's mine has to be said as plainly as a yes to a payment", async () => {
+  for (const words of ["mine?", "it's mine?", "It’s mine?!", "yes, it's mine ?", "it's mine ❌", "it's mine 🤔", "🚫 mine", "\"it's mine\"", "it's mine…", "(mine)"]) {
+    const t = pretend(), s = t.demo.open("home");
+    await t.text(t.demo.linkCode(s, "leo").code);
+    await t.text(words);
+    assert.deepEqual([words, t.demo.view(s).linked.leo, t.last()], [words, undefined, "For that one, text: it's mine"]);
+    // the question is still there to be answered
+    await t.text("it's mine");
+    assert.equal(t.demo.view(s).linked.leo, "iMessage", words);
+  }
+  for (const words of ["mine", "It’s mine!", "yes, it is mine.", "its mine", "IT'S MINE"]) {
+    const t = pretend(), s = t.demo.open("home");
+    await t.text(t.demo.linkCode(s, "leo").code);
+    await t.text(words);
+    assert.equal(t.demo.view(s).linked.leo, "iMessage", words);
+  }
+  // anything else is a text like every other, also with that word in it
+  const t = pretend(), s = t.demo.open("home");
+  await t.text(t.demo.linkCode(s, "leo").code);
+  await t.text("is it mine?");
+  await t.text("whose is this, mine or yours");
+  assert.equal(t.demo.view(s).linked.leo, undefined);
+});
+
 test("it's mine, when the question never got there: it is asked again", async () => {
   const t = pretend(), s = t.demo.open("home");
   await t.text(t.demo.linkCode(s, "leo").code);

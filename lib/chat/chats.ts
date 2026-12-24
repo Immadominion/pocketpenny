@@ -53,10 +53,11 @@ export type Way<Id extends string | number> = {
   typing(chat: Id): Promise<unknown>;
   /** A last look before a typed answer counts for the read-back at `place`. */
   counts?(chat: Id, place: number, m: Said): Promise<boolean>;
-  /** How somebody here says that an account is theirs, or not. Only where that is typed. */
-  mine?(text: string): boolean | undefined;
+  /** How somebody here says that an account is theirs, or not. Only where that is typed.
+      "unsure" has the right words, with a question mark or a symbol that may mean something else. */
+  mine?(text: string): boolean | "unsure" | undefined;
   isItYours: string;
-  /** when they answer that with a plain yes */
+  /** when they answer that with a plain yes, or not plainly */
   notByYes: string;
   /** the chat has no account anymore */
   forget?(chat: Id): void;
@@ -326,10 +327,10 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
     if (own && aboutCode && c.joining!.open) {
       const says = c.joining!.message < m.place ? way.mine?.(text) : undefined;
       // a question that never got to them was not answered, so it is asked again
-      if (says) return !way.counts || await way.counts(c.id, c.joining!.message, m) ? joined(c, true, m.name) : join(c, c.joining!.code);
+      if (says === true) return !way.counts || await way.counts(c.id, c.joining!.message, m) ? joined(c, true, m.name) : join(c, c.joining!.code);
       if (demo.codeWorks(c.joining!.code)) {
         if (says === false) return joined(c, false, m.name);
-        if (text.length <= 300 && read(text, PEOPLE).answer) return void await put(c, way.notByYes);
+        if (says === "unsure" || (text.length <= 300 && read(text, PEOPLE).answer)) return void await put(c, way.notByYes);
       }
     }
 

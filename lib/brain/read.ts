@@ -67,7 +67,9 @@ function toCents(raw: string): Cents | null {
 const currencyIn = (s: string): Amount["currency"] => (s.includes("€") ? "EUR" : /[£₦]/.test(s) ? "other" : "USD");
 
 /** Every apostrophe, dash and thumb in one form. Same length as the original, so positions still match. */
-const flatten = (s: string) => s.replace(/[‘’ʼ`]/g, "'").replace(/[–—−]/g, "-").toLowerCase();
+export const flatten = (s: string) => s.replace(/[‘’ʼ`]/g, "'").replace(/[–—−]/g, "-").toLowerCase();
+/** Words and nothing else. With a question mark or a symbol after it, a yes is not one. Takes flattened text. */
+export const isPlain = (flat: string) => /^[a-z'\s.,!]*$/.test(flat);
 
 function tokenize(text: string): Token[] {
   const tokens: Token[] = [];
@@ -208,7 +210,7 @@ export function read(raw: string, people: Person[]): Reading {
   const named = tokens.map((t, i) => (t.kind === "word" && i !== relation ? whoIs(t.w, people) : undefined));
   const typed = tokens.flatMap((t) => (t.kind === "word" ? [plainWord(t.w)] : t.kind === "amount" ? ["AMOUNT"] : []));
   // a yes is only letters and plain punctuation: "yes?", "“yes”" and "yes ❌" are not one
-  if (/^[a-z'\s.,!]*$/.test(text)) reading.answer = answerIn(typed);
+  if (isPlain(text)) reading.answer = answerIn(typed);
   // a slip of the thumb may still stop a payment, but never send one
   const slipped = /\d/.test(text) ? undefined : answerIn(words);
   if (!reading.answer && (slipped === "no" || slipped === "hold")) reading.answer = slipped;
