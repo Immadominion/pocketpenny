@@ -1,0 +1,11 @@
+.git
+.next
+node_modules
+**/node_modules
+**/target
+.env*
+.penny-seed
+penny.db*
+stills
+spike
+contracts
