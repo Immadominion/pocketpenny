@@ -1,5 +1,5 @@
 [package]
-name = "penny-market-fork"
+name = "pennywise-market-fork"
 edition = "2021"
 license = "MIT"
 version = "0.1.0"

@@ -5,23 +5,24 @@ import { TextBubble } from "@/components/chat/Bubble";
 import { Composer } from "@/components/chat/Composer";
 import { Face } from "@/components/chat/Face";
 import { nameTrouble, tidyName } from "@/lib/brain/names";
-import { canUseFace, makePasskey, showPasskey } from "@/lib/demo/face";
-import type { Guest } from "@/lib/demo/members";
-import { invitation, type Penny } from "@/lib/demo/usePenny";
+import { canUseFace, makePasskey, showPasskey } from "@/lib/app/face";
+import type { Guest } from "@/lib/accounts/members";
+import { invitation, type Pennywise } from "@/lib/app/usePennywise";
+import { SITE_NAME } from "@/lib/site";
 import { Notice } from "./Home";
 
-type Said = { from: "me" | "penny"; text: string };
+type Said = { from: "me" | "them"; text: string };
 type Coin = "USD" | "EUR";
 const WORDS = { USD: "Dollars", EUR: "Euros" } as const;
 
 const hello = (g: Guest["guest"]) =>
   g.closed ? "I'm not open yet. Come back soon."
-  : g.invited ? `Hi, I'm Penny. ${g.from ? `${g.from} wants to pay you here. ` : ""}What do friends call you?`
+  : g.invited ? `Hi, I'm Pennywise. ${g.from ? `${g.from} wants to pay you here. ` : ""}What do friends call you?`
   : g.spent ? "That invitation was used, or it's too old. Ask for a new one."
-  : "Hi, I'm Penny. I'm by invitation for now, so ask a friend who has me.";
+  : "Hi, I'm Pennywise. I'm by invitation for now, so ask a friend who has me.";
 
-/** How somebody gets in: a short chat with Penny, and a passkey at the end of it. */
-export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"] } & Pick<Penny, "act" | "problem" | "setProblem">) {
+/** How somebody gets in: a short chat, and a passkey at the end of it. */
+export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"] } & Pick<Pennywise, "act" | "problem" | "setProblem">) {
   const [said, setSaid] = useState<Said[]>([]);
   const [name, setName] = useState("");
   const [coin, setCoin] = useState<Coin | null>(null);
@@ -39,13 +40,13 @@ export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"
   const onName = (text: string) => {
     const mine = tidyName(text), why = nameTrouble(mine);
     talk({ from: "me", text });
-    if (why) return talk({ from: "penny", text: why });
+    if (why) return talk({ from: "them", text: why });
     setName(mine);
-    talk({ from: "penny", text: `Hi ${mine}. When a friend pays you, what should land?` });
+    talk({ from: "them", text: `Hi ${mine}. When a friend pays you, what should land?` });
   };
   const onCoin = (c: Coin) => {
     setCoin(c);
-    talk({ from: "me", text: WORDS[c] }, { from: "penny", text: "Last one. Your phone makes the key to your account, and there is only one. If you lose it, nobody can get in, not even me." });
+    talk({ from: "me", text: WORDS[c] }, { from: "them", text: "Last one. Your phone makes the key to your account, and there is only one. If you lose it, nobody can get in, not even me." });
   };
 
   const withFace = async (job: () => Promise<unknown>) => {
@@ -55,8 +56,8 @@ export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"
     finally { setBusy(false); }
   };
   const make = () => withFace(async () => {
-    setMade(await makePasskey(name, true));
-    talk({ from: "penny", text: "Got it. Once more, to see that it works." });
+    setMade(await makePasskey(name));
+    talk({ from: "them", text: "Got it. Once more, to see that it works." });
   });
   const open = () => withFace(async () => {
     const question = (await act({ do: "question" }))?.question;
@@ -73,8 +74,8 @@ export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"
   return (
     <div className="app-root">
       <header className="flex h-14 shrink-0 items-center justify-between px-5">
-        <Face src="/brand/penny-tile.jpg" size={44} priority />
-        <h1 className="sr-only">Penny</h1>
+        <Face src="/brand/tile.jpg" size={44} priority />
+        <h1 className="sr-only">{SITE_NAME}</h1>
         {able && (
           <button type="button" disabled={busy} onClick={signIn} className="press flex h-11 items-center rounded-[14px] bg-white px-4 text-[15px] font-bold text-night disabled:opacity-50">
             Sign in
@@ -84,7 +85,7 @@ export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"
       <section className="relative mt-3 min-h-0 flex-1 overflow-hidden rounded-t-[28px] bg-white">
         <div className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pb-[100px] pt-6">
           <ol className="flex flex-col gap-3" aria-live="polite">
-            <Line from="penny">{able ? hello(guest) : "This browser can't hold your key. Open this page in Safari or Chrome."}</Line>
+            <Line from="them">{able ? hello(guest) : "This browser can't hold your key. Open this page in Safari or Chrome."}</Line>
             {!able && (
               <Choices>
                 <Choice onClick={() => void navigator.clipboard?.writeText(window.location.href).then(() => setCopied(true))}>{copied ? "Copied" : "Copy the link"}</Choice>
@@ -115,14 +116,14 @@ export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"
 }
 
 /** Somebody whose passkey we knew and whose name we did not. */
-export function AskName({ act, problem }: Pick<Penny, "act" | "problem">) {
+export function AskName({ act, problem }: Pick<Pennywise, "act" | "problem">) {
   const [why, setWhy] = useState<string | null>(null);
   return (
     <div className="app-root">
       <section className="relative mt-3 min-h-0 flex-1 overflow-hidden rounded-t-[28px] bg-white">
         <ol className="flex flex-col gap-3 px-4 pt-6" aria-live="polite">
-          <Line from="penny">Welcome back. What do friends call you?</Line>
-          {why && <Line from="penny">{why}</Line>}
+          <Line from="them">Welcome back. What do friends call you?</Line>
+          {why && <Line from="them">{why}</Line>}
         </ol>
         <div className="app-dock">
           {problem && <Notice>{problem}</Notice>}

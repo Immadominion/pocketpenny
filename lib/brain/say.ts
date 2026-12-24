@@ -1,12 +1,11 @@
-/* Every line Penny says about money. Short, the way a friend would put it. */
+/* Every line said about money. Short, the way a friend would put it. */
 
 import { eur, usd, type Cents } from "../money.ts";
 import type { Account, Draft, Leg, Sent } from "./types.ts";
 
-export const EXAMPLE = "Tell me who and how much. Like: send maya 20 for dinner.";
-/** The same with somebody they know in it. Without anybody, it says where people come from. */
+/** With somebody they know in it. Without anybody, it says where people come from. */
 export const example = (people: { name: string }[]) =>
-  people.length ? EXAMPLE.replace("maya", people[0].name.toLowerCase()) : "Add someone in the app first. Then tell me who and how much.";
+  people.length ? `Tell me who and how much. Like: send ${people[0].name.toLowerCase()} 20 for dinner.` : "Add someone in the app first. Then tell me who and how much.";
 
 export const list = (items: string[]) =>
   items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
@@ -14,12 +13,12 @@ export const total = (legs: { cents: Cents }[]) => legs.reduce((sum, l) => sum +
 const names = (legs: Leg[]) => list(legs.map((l) => l.person.name));
 const forNote = (note?: string) => (note ? ` for ${note}` : "");
 
-/** "$20 to Maya for dinner. She gets €18.69." */
+/** "$20 to Maya for dinner. They get €18.69." */
 export function payment(legs: Leg[]): string {
   if (legs.length === 1) {
     const [{ person, cents, eurCents, note, coin }] = legs;
     if (coin) return `${eur(eurCents!)} to ${person.name}.`;
-    return `${usd(cents)} to ${person.name}${forNote(note)}.${eurCents != null ? ` ${person.they} ${eur(eurCents)}.` : ""}`;
+    return `${usd(cents)} to ${person.name}${forNote(note)}.${eurCents != null ? ` They get ${eur(eurCents)}.` : ""}`;
   }
   const same = legs.every((l) => l.cents === legs[0].cents && l.note === legs[0].note);
   const who = same
@@ -36,7 +35,7 @@ export function ask(d: Draft, a: Account): string {
   return `${payment(d.legs)} That's over your ${usd(a.dailyLimit)} a day. Use Face ID${room > 0 ? `, or make it ${usd(room)} or less` : ""}.`;
 }
 
-/** The same payment again, after Penny answered something else. */
+/** The same payment again, after something else was answered. */
 export const stillWaiting = (d: Draft) =>
   d.needs === "face" ? `${payment(d.legs)} It needs Face ID, not just a yes.` : `Still waiting: ${payment(d.legs)} Send it?`;
 

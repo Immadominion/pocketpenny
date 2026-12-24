@@ -6,7 +6,7 @@ import Image from "next/image";
 import gsap from "gsap";
 import { BridgeSceneBoundary, BridgeFallback } from "./BridgeSceneBoundary";
 import { isWebglAvailable } from "@/lib/webgl";
-import { APP_URL, TEXT_PENNY_URL, TRY_URL } from "@/lib/site";
+import { APP_URL, CHAT_URL, SITE_NAME, START } from "@/lib/site";
 
 const BridgeScene = dynamic(() => import("./BridgeScene"), { ssr: false });
 
@@ -92,7 +92,7 @@ export default function Hero() {
       <header className="relative z-20 mx-auto flex max-w-6xl items-center justify-between px-5 pt-6">
         <a href="#" className="flex items-center gap-2.5">
           <Image
-            src="/brand/penny.png"
+            src="/brand/coin.webp"
             alt=""
             width={36}
             height={36}
@@ -100,7 +100,7 @@ export default function Hero() {
             className="h-9 w-9 object-contain"
           />
           <span className="font-display text-2xl font-bold leading-none tracking-tight text-ink">
-            Penny
+            {SITE_NAME}
           </span>
         </a>
 
@@ -120,7 +120,7 @@ export default function Hero() {
           href={APP_URL}
           className="press group inline-flex items-center gap-2.5 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-bone shadow-sm hover:bg-ink-700"
         >
-          Open Penny
+          Open {SITE_NAME}
           <LongArrow className="animate-nudge text-bone/90" />
         </a>
       </header>
@@ -146,7 +146,7 @@ export default function Hero() {
               </span>
             </span>
             <span className="intro block text-right text-[clamp(34px,5vw,64px)] tracking-[0.01em]">
-              Penny.
+              {SITE_NAME}.
             </span>
           </h1>
 
@@ -157,18 +157,20 @@ export default function Hero() {
           {/* ── CTAs (centered; stack on mobile) ── */}
           <div className="intro pointer-events-auto mt-12 flex flex-col items-center justify-center gap-3 sm:flex-row md:mt-9">
             <a
-              href={TEXT_PENNY_URL}
+              href={START.href}
               className="press group inline-flex items-center gap-2.5 rounded-full bg-jade-600 px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-jade-700"
             >
-              Text Penny
+              {START.label}
               <LongArrow className="animate-nudge text-white/90" />
             </a>
-            <a
-              href={TRY_URL}
-              className="press group inline-flex items-center gap-2.5 rounded-full border border-ink/10 bg-white/70 px-6 py-3.5 text-sm font-semibold text-ink backdrop-blur hover:bg-white"
-            >
-              Try it here
-            </a>
+            {CHAT_URL && (
+              <a
+                href={APP_URL}
+                className="press group inline-flex items-center gap-2.5 rounded-full border border-ink/10 bg-white/70 px-6 py-3.5 text-sm font-semibold text-ink backdrop-blur hover:bg-white"
+              >
+                Open the app
+              </a>
+            )}
           </div>
         </div>
       </div>

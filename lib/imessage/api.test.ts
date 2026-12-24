@@ -6,7 +6,7 @@ import { sealed, unsealed } from "../pay/keys.ts";
 import { createApi, SendblueSaid } from "./api.ts";
 import { opens, pathFor } from "./door.ts";
 
-const ADA = "+12025550101", PENNY = "+12025550100";
+const ADA = "+12025550101", OURS = "+12025550100";
 type Asked = { method: string; url: string; headers: IncomingHttpHeaders; body: Record<string, unknown> };
 const asked: Asked[] = [];
 /** what to answer, one after another. "gone" cuts the line. */
@@ -22,7 +22,7 @@ const server = createServer(async (req, res) => {
 await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
 after(() => server.close());
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-const api = createApi({ key: "the-key", secret: "the-secret", from: PENNY, base, tries: 2 });
+const api = createApi({ key: "the-key", secret: "the-secret", from: OURS, base, tries: 2 });
 const fresh = (...a: typeof answers) => { asked.length = 0; answers = a; };
 
 test("sending: what they ask for, and the handle", async () => {
@@ -30,7 +30,7 @@ test("sending: what they ask for, and the handle", async () => {
   assert.equal(await api.send(ADA, "$5 to Dad. Send it?"), "h1");
   const [{ method, url, headers, body }] = asked;
   assert.deepEqual([method, url, headers["sb-api-key-id"], headers["sb-api-secret-key"]], ["POST", "/api/send-message", "the-key", "the-secret"]);
-  assert.deepEqual(body, { number: ADA, from_number: PENNY, content: "$5 to Dad. Send it?" });
+  assert.deepEqual(body, { number: ADA, from_number: OURS, content: "$5 to Dad. Send it?" });
   // taken is taken, handle or not: it is not sent again
   fresh([200, { status: "QUEUED" }]);
   assert.equal(await api.send(ADA, "hi"), undefined);
@@ -91,7 +91,7 @@ test("where a text has got to, and what came in, without a number in any address
     await assert.rejects(api.fate("h"), new RegExp(`status: ${status}`));
     await assert.rejects(api.since(0), new RegExp(`messages: ${status}`));
   }
-  const other = createApi({ key: "k", secret: "s", from: PENNY, base, tries: 1 });
+  const other = createApi({ key: "k", secret: "s", from: OURS, base, tries: 1 });
   for (const status of [402, 403, 404]) { fresh([status, {}], [status, {}]); assert.deepEqual([await other.fate("h"), await other.since(0)], [null, null]); }
   for (const status of [401, 503]) { fresh([status, {}], [status, {}]); await assert.rejects(other.fate("h"), new RegExp(`status: ${status}`)); }
 });

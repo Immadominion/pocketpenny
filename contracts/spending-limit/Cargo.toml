@@ -1,5 +1,5 @@
 [package]
-name = "penny-spending-limit"
+name = "pennywise-spending-limit"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

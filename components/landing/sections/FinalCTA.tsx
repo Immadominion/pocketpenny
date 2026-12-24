@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { TRY_URL, TEXT_PENNY_URL } from "@/lib/site";
+import { APP_URL, CHAT_URL, SITE_NAME, START } from "@/lib/site";
 import { ArrowRight } from "./icons";
 import { Reveal } from "./Reveal";
 import { Container, Section } from "./ui";
@@ -18,22 +18,24 @@ export default function FinalCTA() {
           />
           <Reveal className="relative">
             <h2 className="font-display text-[clamp(44px,8vw,92px)] font-bold uppercase leading-[0.92] tracking-tight text-ink">
-              Just text Penny.
+              Just text {SITE_NAME}.
             </h2>
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <a
-                href={TEXT_PENNY_URL}
+                href={START.href}
                 className="press group inline-flex items-center justify-center gap-2 rounded-full bg-jade-600 px-7 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-jade-700"
               >
-                Text Penny
+                {START.label}
                 <ArrowRight className="arrow-slide h-4 w-4" />
               </a>
-              <a
-                href={TRY_URL}
-                className="press inline-flex items-center justify-center rounded-full border border-ink/10 bg-white/70 px-7 py-3.5 text-sm font-semibold text-ink backdrop-blur hover:bg-white"
-              >
-                Try it here
-              </a>
+              {CHAT_URL && (
+                <a
+                  href={APP_URL}
+                  className="press inline-flex items-center justify-center rounded-full border border-ink/10 bg-white/70 px-7 py-3.5 text-sm font-semibold text-ink backdrop-blur hover:bg-white"
+                >
+                  Open the app
+                </a>
+              )}
             </div>
           </Reveal>
         </div>

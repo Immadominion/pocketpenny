@@ -1,4 +1,4 @@
-/* The words Penny knows, and how far a slip of the thumb may be from them. */
+/* The words we know, and how far a slip of the thumb may be from them. */
 
 import type { Person } from "../people.ts";
 
@@ -14,7 +14,7 @@ const KNOWN = new Set(
   balance left remaining account wallet limit rate euro euros dollar dollars buck bucks cent cents money cash
   ask request charge collect owe owes from last recent history payment payments today again waiting
   for to of on in at the a an my your his her their me i we you u he she they us
-  please pls plz thanks thank thx ty hi hello hey yo help then now go ahead penny every more less double half same
+  please pls plz thanks thank thx ty hi hello hey yo help then now go ahead pennywise every more less double half same
   because cos cuz coz but so if with about like maybe back some over off out another extra all
 `.split(/\s+/),
 );
@@ -40,7 +40,7 @@ const squeeze = (w: string) => w.replace(/(.)\1+/g, "$1");
 /** Slips in words too short to correct by rule. */
 const SHORT: Record<string, string> = { yse: "yes", yas: "yes", fr: "for", fro: "for", ofr: "for", forr: "for", snd: "send", sned: "send", sedn: "send", pya: "pay", amke: "make", sendit: "send", adn: "and", nd: "and" };
 
-/** "yesss" and "sned" become words Penny knows. Anything else comes back as it was. */
+/** "yesss" and "sned" become words we know. Anything else comes back as it was. */
 export function tidy(word: string): string {
   const w = word.replaceAll("'", "");
   if (SHORT[w]) return SHORT[w];
@@ -61,7 +61,7 @@ export function plainWord(word: string): string {
 }
 
 export const isKnown = (word: string) => KNOWN.has(tidy(word));
-/** Spelled exactly like one of Penny's words. Anything else may be somebody. */
+/** Spelled exactly like one of our words. Anything else may be somebody. */
 export const isPlain = (word: string) => KNOWN.has(word.replaceAll("'", ""));
 
 /** Who a word names, allowing a slip. Short names allow less, because Dad and Dan are two people. */

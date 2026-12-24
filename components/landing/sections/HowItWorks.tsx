@@ -7,7 +7,7 @@ import { SAMPLE_EUROS } from "@/lib/site";
 import { Container, SectionHeading } from "./ui";
 
 /* The one thing nobody else does, shown as three faces: Leo texts from one chat
-   app, Penny says it back, Maya gets it in a different chat app. */
+   app, Pennywise says it back, Maya gets it in a different chat app. */
 const FACE = 148;
 const steps: { key: string; face: ReactNode; who: string; line: string }[] = [
   {
@@ -17,9 +17,9 @@ const steps: { key: string; face: ReactNode; who: string; line: string }[] = [
     line: "send maya 20 for dinner",
   },
   {
-    key: "penny",
-    face: <Face src="/brand/penny-tile.jpg" size={FACE} />,
-    who: "Penny",
+    key: "pennywise",
+    face: <Face src="/brand/tile.jpg" size={FACE} />,
+    who: "Pennywise",
     line: `$20 to Maya for dinner. She gets ${SAMPLE_EUROS}. Send it?`,
   },
   {

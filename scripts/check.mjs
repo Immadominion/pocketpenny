@@ -1,14 +1,14 @@
-/* Looks at a live Penny from outside, the way a visitor and a chat app would:
+/* Looks at a live Pennywise from outside, the way a visitor and a chat app would:
      npm run check -- https://its.address
    It only reads. What it sends is a text from a made-up site, and one that pretends to come
-   from iMessage. Penny has to turn both away. */
+   from iMessage. Both have to be turned away. */
 const base = process.argv[2];
 if (!base || !URL.canParse(base)) {
   console.error("Which address? npm run check -- https://its.address");
   process.exit(1);
 }
 const root = new URL(base), here = root.origin, local = ["localhost", "127.0.0.1", "[::1]"].includes(root.hostname);
-const PAGES = ["/", "/try", "/app"];
+const PAGES = ["/", "/app"];
 
 let bad = 0;
 const say = (ok, what, more = "") => {
@@ -50,9 +50,6 @@ const isMain = (css) => /font-family:\s*["']?Clash Display/.test(css) && /\.bg-b
 const shown = {}, main = {};
 for (const at of PAGES) {
   const page = await get(at), html = shown[at] = page.text();
-  // where people are real, trying it out happens at the demo's address
-  const away = page.status === 307 && at === "/try" ? page.headers.get("location") : null;
-  if (away && new URL(away, here).origin !== here) { say(new URL(away).protocol === "https:", `${at} goes to the try-out`, away); continue; }
   if (!say(page.status === 200 && page.type.startsWith("text/html"), `${at} opens`, `${page.status || page.why}`)) continue;
 
   const links = tags(html, "link"), sheets = links.filter((l) => l.rel === "stylesheet").map((l) => l.href);
@@ -84,7 +81,7 @@ say(doors.length > 0 && !dead.length, "every button that stays here opens", dead
 const heavy = ["/rive/rive.wasm", "/danfo-3d.glb", "/cursor.riv"];
 const early = heavy.filter((u) => shown["/"]?.includes(`href="${u}"`));
 say(!early.length, "the words do not wait for the van or the cursor", early.join(", "));
-const late = (await Promise.all([...heavy, "/brand/penny-badge.webp"].map(async (u) => ({ u, r: await get(u, { method: "HEAD" }) })))).filter(({ r }) => r.status !== 200);
+const late = (await Promise.all([...heavy, "/brand/badge.webp"].map(async (u) => ({ u, r: await get(u, { method: "HEAD" }) })))).filter(({ r }) => r.status !== 200);
 say(!late.length, "the van and the cursor are there when asked for", late.map(({ u, r }) => `${u} ${r.status || r.why}`).join(", "));
 
 // ---------- headers ----------
@@ -96,9 +93,9 @@ const wrong = Object.entries(want).filter(([k, v]) => !v.test(front.headers.get(
 say(!wrong.length, "the safety headers are there", wrong.join(", "));
 say(!front.headers.has("set-cookie"), "looking at a page leaves no cookie");
 // empty on purpose: were it let in, there would still be nothing in it to do
-const stranger = await get("/api/penny", { method: "POST", headers: { origin: "https://somewhere-else.example", "content-type": "application/json" }, body: "{}" });
-say(stranger.status === 403, "another site cannot text Penny for you", `${stranger.status || stranger.why}`);
-// the same answer whether Penny is on iMessage or not, so this does not say which. A 410 would make the real sender forget her.
+const stranger = await get("/api/account", { method: "POST", headers: { origin: "https://somewhere-else.example", "content-type": "application/json" }, body: "{}" });
+say(stranger.status === 403, "another site cannot speak for you", `${stranger.status || stranger.why}`);
+// the same answer whether we are on iMessage or not, so this does not say which. A 410 would make the real sender forget us.
 const forged = await get("/api/imessage/not-the-address", { method: "POST", headers: { "sb-signing-secret": "not-the-secret", "content-type": "application/json" }, body: "{}" });
 say(forged.status === 404, "nobody can make up an iMessage", `${forged.status || forged.why}`);
 

@@ -94,7 +94,7 @@ function covers(op: xdr.Operation, within: xdr.Operation[] = []): xdr.SorobanAut
  * and refuses a second approval that carries it. It comes from the payment's own
  * id, so the same payment can never land twice, even if two servers try.
  */
-export const onceOnly = (paymentId: string) => sha256(Buffer.from(`penny payment ${paymentId}`)).readBigInt64BE(0);
+export const onceOnly = (paymentId: string) => sha256(Buffer.from(`pennywise payment ${paymentId}`)).readBigInt64BE(0);
 
 /** What any transaction with this approval in it contains: the number, then the last ledger it is good in. */
 export function signedMark(paymentId: string, until: number) {

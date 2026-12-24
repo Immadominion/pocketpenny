@@ -3,14 +3,15 @@
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Face } from "@/components/chat/Face";
 import { nameTrouble, tidyName } from "@/lib/brain/names";
-import type { Line } from "@/lib/demo/demo";
-import type { MemberView } from "@/lib/demo/members";
-import { invitation, type Invited, type Penny } from "@/lib/demo/usePenny";
+import type { Line } from "@/lib/accounts/accounts";
+import type { MemberView } from "@/lib/accounts/members";
+import { invitation, type Invited, type Pennywise } from "@/lib/app/usePennywise";
+import { SITE_NAME } from "@/lib/site";
 import { eur, eurExact, usd, usdExact } from "@/lib/money";
 import { Sheet } from "./Sheet";
 
 type Me = MemberView["me"];
-type Act = Penny["act"];
+type Act = Pennywise["act"];
 
 const Words = ({ children }: { children: ReactNode }) => <p className="mt-1.5 text-[17px] leading-relaxed text-ink/60">{children}</p>;
 const Why = ({ children }: { children: string | null }) => (
@@ -86,7 +87,7 @@ export function InviteSheet({ open, people, act, onClose }: { open: boolean; peo
   };
   return (
     <Sheet open={open} onClose={onClose} title={made ? `Send this to ${made.name}.` : "Who do you want to pay?"}>
-      <Words>{made ? "To nobody else. Whoever opens it first is who you pay. It works once, for a week." : "They need Penny too. You pick what to call them."}</Words>
+      <Words>{made ? "To nobody else. Whoever opens it first is who you pay. It works once, for a week." : "They need Pennywise too. You pick what to call them."}</Words>
       {made ? (
         <>
           <p className="mb-6 mt-5 select-all rounded-[18px] bg-mist px-4 py-4 text-[15px] font-medium leading-snug [overflow-wrap:anywhere]">{link}</p>
@@ -165,7 +166,7 @@ const centsIn = (s: string) => {
   const m = /^(\d{1,6})(?:\.(\d{1,2}))?$/.exec(s.trim().replace(/^[$€]/, ""));
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : 0;
 };
-/** Their own money, to an address of their own. Penny reads it back in the chat, and only a face sends it. */
+/** Their own money, to an address of their own. It is read back in the chat, and only a face sends it. */
 export function OutSheet({ open, balance, euros, act, onClose }: { open: boolean; balance: number; euros: number; act: Act; onClose(): void }) {
   const [coin, setCoin] = useState<"USD" | "EUR">("USD");
   const [much, setMuch] = useState("");
@@ -221,7 +222,7 @@ export function YouSheet({ open, me, chat, act, onChat, onClose }: { open: boole
         </ul>
       )}
       <div className="mt-5 grid gap-2">
-        {chat && <Main onClick={onChat}>{`Penny on ${chat}`}</Main>}
+        {chat && <Main onClick={onChat}>{`${SITE_NAME} on ${chat}`}</Main>}
         <Quiet onClick={() => void act({ do: "sign out" })}>Sign out</Quiet>
         <button type="button" onClick={() => void act({ do: "sign out", everywhere: true })} className="press h-11 rounded-[14px] text-[15px] font-medium text-ink/60">Sign out everywhere</button>
       </div>

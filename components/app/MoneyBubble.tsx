@@ -1,7 +1,6 @@
 import { Bubble, type Tone } from "@/components/chat/Bubble";
-import { Face } from "@/components/chat/Face";
 import { eur, usd } from "@/lib/money";
-import type { Line } from "@/lib/demo/demo";
+import type { Line } from "@/lib/accounts/accounts";
 
 export type MoneyLine = Extract<Line, { kind: "money" }>;
 
@@ -13,22 +12,17 @@ const SENT: Record<MoneyLine["status"], (name: string) => string> = {
 };
 
 /** A payment is a message. Who, how much, what for, and a receipt once it is there. */
-export function MoneyBubble({ dir, name, photo, cents, eurCents, note, status, receipt, coin, outside, tone }: MoneyLine & { tone?: Tone }) {
+export function MoneyBubble({ dir, name, cents, eurCents, note, status, receipt, coin, outside, tone }: MoneyLine & { tone?: Tone }) {
   const out = dir === "out";
   const moving = status === "going" || status === "unsure";
   return (
     <Bubble side={out ? "me" : "them"} tone={tone ?? (out ? "ink" : "soft")} className="min-w-[212px] max-w-[17.5rem]">
       <div className={`p-4 ${receipt ? "pb-1" : "pb-[18px]"}`}>
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full py-1 ${photo ? "pl-1" : "pl-3"} pr-3 text-[13px] font-bold ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[13px] font-bold ${
             out ? "bg-white/[0.12] text-white/85" : "bg-ink/[0.06] text-ink/70"
           }`}
         >
-          {photo && (
-            <span className={moving ? "sending" : undefined}>
-              <Face src={photo} size={20} />
-            </span>
-          )}
           {out ? SENT[status](name) : outside ? "Money in" : `${name} sent you`}
         </span>
         <p className={`mt-2.5 text-[36px] font-bold leading-[1.05] tracking-[-0.035em] ${status === "failed" ? "line-through opacity-50" : ""}`}>

@@ -47,12 +47,12 @@ type Token =
   | { kind: "when" | "comma" | "ask"; at: number; end: number };
 
 const TOKEN =
-  /(?<money>-?\s?[$€£₦]\s?-?[\d.,]*\d(?:k\b)?)|(?<num>-?(?:\d[\d.,]*)?\d(?:k\b|st\b|nd\b|rd\b|th\b|[ap]m\b)?\s?[$€£₦]?)|(?<word>\p{L}[\p{L}\p{M}']*)|(?<comma>[,&+;])|(?<ask>\?)/giu;
+  /(?<money>-?\s?[$€£₦]\s?-?[\d.,]*\d(?:k\b)?)|(?<num>-?(?:(?<!\p{L})\.)?(?:\d[\d.,]*)?\d(?:k\b|st\b|nd\b|rd\b|th\b|[ap]m\b)?\s?[$€£₦]?)|(?<word>\p{L}[\p{L}\p{M}']*)|(?<comma>[,&+;])|(?<ask>\?)/giu;
 
 const UNITS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const COINS: Record<string, Amount["currency"] | "cents"> = {
-  dollar: "USD", dollars: "USD", buck: "USD", bucks: "USD", usd: "USD", cent: "cents", cents: "cents",
+  dollar: "USD", dollars: "USD", buck: "USD", bucks: "USD", usd: "USD", cent: "cents", cents: "cents", c: "cents",
   euro: "EUR", euros: "EUR", eur: "EUR",
   pound: "other", pounds: "other", quid: "other", gbp: "other", naira: "other", ngn: "other", yen: "other", pesos: "other",
 };
@@ -67,7 +67,7 @@ function toCents(raw: string): Cents | null {
 const currencyIn = (s: string): Amount["currency"] => (s.includes("€") ? "EUR" : /[£₦]/.test(s) ? "other" : "USD");
 
 /** Every apostrophe, dash and thumb in one form. Same length as the original, so positions still match. */
-export const flatten = (s: string) => s.replace(/[‘’ʼ`]/g, "'").replace(/[–—−]/g, "-").toLowerCase();
+export const flatten = (s: string) => s.replace(/[‘’ʼ`]/g, "'").replace(/[–—−]/g, "-").replace(/¢/g, "c").toLowerCase();
 /** Words and nothing else. With a question mark or a symbol after it, a yes is not one. Takes flattened text. */
 export const isPlain = (flat: string) => /^[a-z'\s.,!]*$/.test(flat);
 
@@ -126,6 +126,8 @@ function withCurrencies(tokens: Token[]): Token[] {
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i], next = tokens[i + 1], prev = out.at(-1);
     const before = prev?.kind === "word" ? prev.w : "", after = next?.kind === "word" ? next.w : "";
+    // "20 thousand" is not 20
+    if (t.kind === "amount" && /^(?:hundred|thousand|grand|million|billion)$/.test(after)) { out.push({ ...t, amount: null, end: next.end }); i++; continue; }
     if (t.kind === "amount" && (before === "at" || (before === "in" && /^(min|hour|day|week|month|year)/.test(after)))) {
       out.push({ kind: "when", at: t.at, end: t.end });
     } else if (t.kind === "amount" && after in COINS) {
@@ -147,7 +149,7 @@ const NO = ["no", "n", "nope", "nah", "na", "naa", "nay", "not now", "not yet", 
   "dont", "do not", "dont send", "dont send it", "dont send that", "do not send", "do not send it", "dont do it", "leave it", "leave that", "leave", "forget it", "forget that", "forget about it",
   "never mind", "nevermind", "nvm", "end", "end it", "end that", "end this", "scrap it", "scrap that", "skip it", "drop it", "changed my mind", "i changed my mind"];
 const HOLD = ["wait", "wait a sec", "wait a minute", "hold on", "hold on a sec", "hang on", "hang on a sec", "one sec", "one second", "one minute", "one moment", "give me a sec", "give me a minute"];
-const POLITE = ["please", "pls", "plz", "penny", "then", "thanks", "thank you", "thx", "ty", "now", "man", "mate", "actually", "but", "for now", "oh", "um", "hey"];
+const POLITE = ["please", "pls", "plz", "pennywise", "then", "thanks", "thank you", "thx", "ty", "now", "man", "mate", "actually", "but", "for now", "oh", "um", "hey"];
 
 const PHRASES = [["yes", YES], ["no", NO], ["hold", HOLD], ["", POLITE]] as const;
 
@@ -223,7 +225,7 @@ export function read(raw: string, people: Person[]): Reading {
     if (t.kind !== "word") return [];
     return [named[tokens.indexOf(t)] ? "NAME" : tidy(t.w)];
   });
-  const line = plain.filter((w, i) => w !== "penny" && !(i === 0 && /^(?:hey|hi|hello|yo|ok|so|and)$/.test(w) && plain.length > 2)).join(" ");
+  const line = plain.filter((w, i) => w !== "pennywise" && !(i === 0 && /^(?:hey|hi|hello|yo|ok|so|and)$/.test(w) && plain.length > 2)).join(" ");
 
   reading.later = LATER.test(words.join(" ")) || LATER_OUTSIDE_NOTE.test(line) || outside.some((t) => t.kind === "when");
   const asksPolitely = /^(?:please )?(?:can|could|will|would) (?:you|u|i|we)\b.*\b(?:send|pay|give|transfer)\b/.test(line);
@@ -344,7 +346,7 @@ function collectGroups(
   r.groups = groups.filter((g) => g.who.length || g.amount || g.note).map(({ who, amount, note }) => ({ who, amount, note }));
 }
 
-/** A word where a name should be: right after "send" or "to", and not one Penny knows. */
+/** A word where a name should be: right after "send" or "to", and not one we know. */
 function couldBeName(tokens: Token[], i: number, r: Reading) {
   const t = tokens[i] as { w: string };
   if (isKnown(t.w) || t.w.length < 2) return false;
@@ -359,17 +361,26 @@ function couldBeName(tokens: Token[], i: number, r: Reading) {
   return /^(?:send|pay|give|transfer|wire|shoot|to|and|not|meant)$/.test(tidy(before.w)) && (r.verb || tidy(before.w) === "to" || tidy(before.w) === "meant");
 }
 
+/** Anything a phone might turn into a link: a slash, or a dot of any alphabet with something on both sides. "3.5" and "a.m." are not. */
+function couldBeLink(word: string): boolean {
+  const w = word.normalize("NFKC").replace(/[。․‧・]/g, ".");
+  if (/[/\\]{2}|[\p{L}\p{N}][/\\]\S*\.|\.\S*[/\\]/u.test(w)) return true;
+  if (!/[\p{L}\p{M}\p{N}_-]\.[\p{L}\p{N}]/u.test(w)) return false;
+  const plain = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+  return !/^(?:\p{L}(?:\.\p{L})+|\d+\.\d+\p{L}{0,2})$/u.test(plain);
+}
+
 function cleanNote(s: string): string | undefined {
   const note = s
     // one line of plain words: it is shown to someone else, so no links, no hidden characters, no second sentence
     .replace(/[\p{C}\s]+/gu, " ")
     .replace(/[.!?:](?:\s.*)$/, "")
-    .replace(/\S*(?:\/\/|\b[\w-]+\.[a-z]{2,}\b)\S*/gi, "")
+    .replace(/\S+/g, (word) => (couldBeLink(word) ? "" : word))
     .replace(/[\s.!?,]+$/, "")
     .replace(/[\s,]+(?:not|instead of|rather than|every|each)\s+.*$/i, "")
-    .replace(/(?:[\s,]+(?:please|pls|plz|thanks|thank you|thx|penny|instead|ok|okay|each|now))+$/i, "")
+    .replace(/(?:[\s,]+(?:please|pls|plz|thanks|thank you|thx|pennywise|instead|ok|okay|each|now))+$/i, "")
     .replace(/[\s.!?,]+$/, "")
     .trim();
-  // shouting is for Penny, not for whoever reads the note
+  // shouting is for us, not for whoever reads the note
   return note ? (/\p{Ll}/u.test(note) ? note : note.toLowerCase()).slice(0, 80) : undefined;
 }

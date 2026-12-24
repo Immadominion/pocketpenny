@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 declare global {
   interface Window {
-    __pennyTxActive?: boolean;
+    __txActive?: boolean;
   }
 }
 
@@ -392,7 +392,7 @@ export default function ScrollTransitions() {
 
       // While a transition is mid-flight ScrollSnap stands down (see
       // ScrollSnap.tsx) so it can't fight the transition.
-      window.__pennyTxActive = midFlight;
+      window.__txActive = midFlight;
       if (backdrop) backdrop.style.opacity = showBackdrop ? "1" : "0";
 
       els.forEach((el) => {
@@ -438,7 +438,7 @@ export default function ScrollTransitions() {
       backdrop?.remove();
       backdrop = null;
       dq = [];
-      window.__pennyTxActive = false;
+      window.__txActive = false;
     };
 
     const sync = () => {

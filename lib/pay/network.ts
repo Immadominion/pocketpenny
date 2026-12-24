@@ -1,16 +1,15 @@
-/* The network this Penny is on, and where our own contracts are on it.
+/* The network we are on, and where our own contracts are on it.
 
-   The test site uses contracts that were put there once. A Penny with real people
-   puts up her own the first time she starts, from the files in contracts/wasm, so
-   their addresses follow from her secret and nobody has to copy them anywhere. */
+   They are put up the first time the server starts, from the files in contracts/wasm,
+   so their addresses follow from our secret and nobody has to copy them anywhere. */
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Address, Asset, xdr } from "@stellar/stellar-sdk";
-import { MEMBERS, REAL } from "../mode.ts";
+import { REAL } from "../mode.ts";
 import { keypair } from "./keys.ts";
 import main from "./network.main.json" with { type: "json" };
-import test from "./network.json" with { type: "json" };
+import practice from "./network.practice.json" with { type: "json" };
 import { sha256 } from "./signing.ts";
 
 type Coin = { code: string; issuer: string; contract: string };
@@ -33,33 +32,34 @@ export function contractAddress(passphrase: string, deployer: string, salt: Uint
   return Address.contract(id).toString();
 }
 
-const PARTS = { passkeyVerifier: "webauthn_verifier", keyVerifier: "ed25519_verifier", spendingLimit: "spending_limit", market: "market", account: "account" } as const;
-export type Part = keyof typeof PARTS;
-export const wasmOf = (part: Part) => readFileSync(join(process.cwd(), "contracts/wasm", `${PARTS[part]}.wasm`));
+const FILES = { passkeyVerifier: "webauthn_verifier", keyVerifier: "ed25519_verifier", spendingLimit: "spending_limit", market: "market", account: "account", practiceDesk: "desk" } as const;
+/** What the real network gets. The desk is only for practice. */
+export type Part = Exclude<keyof typeof FILES, "practiceDesk">;
+export const wasmOf = (part: keyof typeof FILES) => readFileSync(join(process.cwd(), "contracts/wasm", `${FILES[part]}.wasm`));
 /** What the market is told once, when it is put up: a payment may land at most 1% under the public price, and that price may be an hour old. */
 export const MARKET = { mostBelowBps: 100, maxAge: 3_600 };
 /** A contract that is changed, or told something else, gets a new address, because the old one cannot change. */
-const saltOf = (part: Part, told = "") => sha256(Buffer.from(`penny ${part} ${sha256(wasmOf(part)).toString("hex")}${told}`));
+const saltOf = (part: keyof typeof FILES, told = "") => sha256(Buffer.from(`pennywise ${part} ${sha256(wasmOf(part)).toString("hex")}${told}`));
 
-/** Practice has a desk and euros of its own, as many as it likes. The try-out's few euros are for visitors. */
-export const PRACTICE_DESK = { salt: sha256(Buffer.from("penny practice desk")), code: "e0242f1de42d6a812f41c5298b4a24fa068fc8c79b85bf0981715e33bd572534" };
+/** Practice has a desk and euros of its own, as many as it likes. */
+export const DESK_SALT = saltOf("practiceDesk");
 
-/** What each of our contracts is put up with. Empty on the test site, which has its own already. */
-export const SALTS: Partial<Record<Part, Buffer>> = {};
+/** What each of our contracts is put up with. */
+export const SALTS = {} as Record<Part, Buffer>;
 function ours(): Net {
-  const on = REAL ? main : test, bank = keypair("bank").publicKey();
-  const play = { code: "EURC", issuer: bank, contract: new Asset("EURC", bank).contractId(test.passphrase) };
-  const euro = REAL ? on.euro : play, practice = contractAddress(on.passphrase, bank, PRACTICE_DESK.salt);
-  const told = ` ${[on.dollar.contract, euro.contract, REAL ? main.venue : practice, on.oracle, MARKET.mostBelowBps, MARKET.maxAge].join(" ")}`;
-  for (const part of Object.keys(PARTS) as Part[]) SALTS[part] = saltOf(part, part === "market" ? told : "");
-  const at = (part: Part) => contractAddress(on.passphrase, bank, SALTS[part]!);
+  const on = REAL ? main : practice, bank = keypair("bank").publicKey();
+  const euro = REAL ? main.euro : { code: "EURC", issuer: bank, contract: new Asset("EURC", bank).contractId(on.passphrase) };
+  const practiceDesk = contractAddress(on.passphrase, bank, DESK_SALT);
+  const told = ` ${[on.dollar.contract, euro.contract, REAL ? main.venue : practiceDesk, on.oracle, MARKET.mostBelowBps, MARKET.maxAge].join(" ")}`;
+  for (const part of ["passkeyVerifier", "keyVerifier", "spendingLimit", "market", "account"] as const) SALTS[part] = saltOf(part, part === "market" ? told : "");
+  const at = (part: Part) => contractAddress(on.passphrase, bank, SALTS[part]);
   return {
     passphrase: on.passphrase, rpc: on.rpc, horizon: on.horizon, dollar: on.dollar, euro, oracle: on.oracle,
-    desk: REAL ? at("market") : practice,
+    desk: REAL ? at("market") : practiceDesk,
     spendingLimit: at("spendingLimit"), passkeyVerifier: at("passkeyVerifier"), keyVerifier: at("keyVerifier"),
     accountWasm: sha256(wasmOf("account")).toString("hex"),
   };
 }
-export const net: Net = MEMBERS ? ours() : test;
+export const net: Net = ours();
 /** Where dollars are traded, and who knows the way. Only on the real network. */
 export const { venue: VENUE, routes: ROUTES } = main;

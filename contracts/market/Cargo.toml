@@ -1,5 +1,5 @@
 [package]
-name = "penny-market"
+name = "pennywise-market"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

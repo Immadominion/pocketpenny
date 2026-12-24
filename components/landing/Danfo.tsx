@@ -16,7 +16,7 @@ import * as THREE from "three";
    ══════════════════════════════════════════════════════ */
 
 // small, so it is here before the model that wears it
-useTexture.preload("/brand/penny-badge.webp");
+useTexture.preload("/brand/badge.webp");
 
 const FAR = -6;
 const NEAR = 128;
@@ -35,12 +35,12 @@ function ContactShadow() {
 }
 
 /* The model came with a carmaker-like badge and a scrambled plate baked into its
-   texture. Both are painted out in our copy of the file. Penny's coin and a clean
+   texture. Both are painted out in our copy of the file. Our coin and a clean
    plate go in their place.
    Positions are in the model's own units, measured off the mesh.
    alphaTest, not blending: place() switches `transparent` off between fades. */
 function Badge() {
-  const coin = useTexture("/brand/penny-badge.webp", (t) => {
+  const coin = useTexture("/brand/badge.webp", (t) => {
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
   });
@@ -75,13 +75,13 @@ function Plate() {
       g.lineWidth = 8;
       g.strokeRect(8, 8, c.width - 16, c.height - 16);
       g.fillStyle = "#17181b";
-      g.font = '700 88px "Clash Display", sans-serif';
+      g.font = '700 72px "Clash Display", sans-serif';
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText("PENNY", c.width / 2, c.height / 2 + 5);
+      g.fillText("PENNYWISE", c.width / 2, c.height / 2 + 5);
       face.needsUpdate = true;
     };
-    document.fonts.load('700 88px "Clash Display"').then(draw, draw);
+    document.fonts.load('700 72px "Clash Display"').then(draw, draw);
     return () => {
       live = false;
       face.dispose();

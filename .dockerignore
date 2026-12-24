@@ -4,10 +4,8 @@ node_modules
 **/node_modules
 **/target
 .env*
-.penny-seed
-penny.db*
-stills
-spike
+.pennywise-seed
+pennywise.db*
 contracts/*
-# what the accounts are made of. Penny reads it to build and to start
+# what the accounts are made of. It is read to build and to start
 !contracts/wasm

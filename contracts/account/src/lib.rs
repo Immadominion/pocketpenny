@@ -7,8 +7,8 @@
 //! | id | applies to              | who can approve | limit             |
 //! |----|-------------------------|-----------------|-------------------|
 //! | 0  | anything                | owner (passkey) | none              |
-//! | 1  | calls to the dollar     | helper (Penny)  | `daily_limit`     |
-//! | 2  | calls to the euro desk  | helper (Penny)  | dollars, by rule 1|
+//! | 1  | calls to the dollar     | helper (ours)   | `daily_limit`     |
+//! | 2  | calls to the euro desk  | helper (ours)   | dollars, by rule 1|
 //!
 //! A payment in euros calls the desk, and the desk calls the dollar. Both calls
 //! are checked, so the payment that lands in euros is the one that counts.
@@ -49,10 +49,10 @@ pub struct Allowance {
 }
 
 #[contract]
-pub struct PennyAccount;
+pub struct PennywiseAccount;
 
 #[contractimpl]
-impl PennyAccount {
+impl PennywiseAccount {
     pub fn __constructor(e: &Env, owner: Signer, helper: Signer, allowance: Allowance) {
         let none: Map<Address, Val> = Map::new(e);
         let limit: Val = SpendingLimitAccountParams {
@@ -89,7 +89,7 @@ impl PennyAccount {
 }
 
 #[contractimpl]
-impl CustomAccountInterface for PennyAccount {
+impl CustomAccountInterface for PennywiseAccount {
     type Error = SmartAccountError;
     type Signature = AuthPayload;
 
@@ -104,7 +104,7 @@ impl CustomAccountInterface for PennyAccount {
 }
 
 #[contractimpl(contracttrait)]
-impl SmartAccount for PennyAccount {}
+impl SmartAccount for PennywiseAccount {}
 
 #[cfg(test)]
 mod test;

@@ -1,7 +1,7 @@
 /* The network itself. Nothing outside lib/pay knows it exists. */
 
 import {
-  Account, Address, Asset, Horizon, Keypair, Operation, TransactionBuilder, rpc, scValToNative, xdr, type Transaction,
+  Account, Address, Asset, Horizon, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc, scValToNative, xdr, type Transaction,
 } from "@stellar/stellar-sdk";
 import { itLeft, type Found, type Network, type Ticket } from "./courier.ts";
 import { contractAddress, net } from "./network.ts";
@@ -9,7 +9,7 @@ import {
   APPROVAL_LEDGERS, MAX_FEE, addr, assertion, call, checkFee, draftApproval, i128, ledgerNow, list, opOf, rawSignature, signedMark, signerValue,
   struct, symbol, u32, withApproval, type Agreed, type Key,
 } from "./signing.ts";
-import { MEMBERS, REAL } from "../mode.ts";
+import { REAL } from "../mode.ts";
 
 const RPC_URL = process.env.STELLAR_RPC_URL?.trim() || net.rpc;
 const HORIZON_URL = process.env.STELLAR_HORIZON_URL?.trim() || net.horizon;
@@ -122,9 +122,10 @@ function fromRpc(r: rpc.Api.GetTransactionResponse): Found {
 
 // ---------- building ----------
 
-async function build(source: string, ops: xdr.Operation[]) {
+async function build(source: string, ops: xdr.Operation[], about?: xdr.SorobanTransactionData) {
   const account = await within(15_000, server.getAccount(source));
   const b = new TransactionBuilder(account, { fee: "10000", networkPassphrase: net.passphrase });
+  if (about) b.setSorobanData(about);
   ops.forEach((op) => b.addOperation(op));
   return b.setTimeout(60).build();
 }
@@ -163,9 +164,9 @@ export async function prepare({ entry, until }: Approval, channel: Keypair): Pro
 export type Approval = { entry: xdr.SorobanAuthorizationEntry; until: number };
 
 /** Our own housekeeping, approved by whoever sends it. It gives up when its minute is over. `most` is the highest fee it may cost. */
-export async function housekeep(source: Keypair, ops: xdr.Operation[], signers: Keypair[] = [], most = MAX_FEE): Promise<string> {
-  const contractCall = ops.length === 1 && ops[0].body.type === "invokeHostFunction";
-  const tx = await build(source.publicKey(), ops);
+export async function housekeep(source: Keypair, ops: xdr.Operation[], signers: Keypair[] = [], most = MAX_FEE, about?: xdr.SorobanTransactionData): Promise<string> {
+  const contractCall = !!about || (ops.length === 1 && ops[0].body.type === "invokeHostFunction");
+  const tx = await build(source.publicKey(), ops, about);
   const ticket = seal(contractCall ? await withResources(tx) : tx, [source, ...signers], undefined, most);
   const deadline = Date.now() + 70_000;
   await network.submit(ticket).then((r) => { if (r === "rejected") throw new Error("housekeeping was refused"); });
@@ -217,14 +218,28 @@ export async function spendable(account: string): Promise<bigint> {
   const held = BigInt(2 + found.subentry_count + (found.num_sponsoring ?? 0) - (found.num_sponsored ?? 0)) * 5_000_000n;
   return native > held ? native - held : 0n;
 }
-/** Whether a contract is up, or its code is. */
-export async function isUp(what: { contract: string } | { code: Uint8Array }): Promise<boolean> {
-  const key = "contract" in what
-    ? xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
-        contract: new Address(what.contract).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent,
-      }))
-    : xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(what.code) }));
-  return (await within(15_000, server.getLedgerEntries(key))).entries.length > 0;
+export type Up = { contract: string } | { code: Uint8Array };
+const keyOf = (what: Up) => ("contract" in what
+  ? xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+      contract: new Address(what.contract).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent,
+    }))
+  : xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(what.code) })));
+/** Whether a contract is up, or its code is. One that has fallen asleep still counts. */
+export const isUp = async (what: Up) => (await within(15_000, server.getLedgerEntries(keyOf(what)))).entries.length > 0;
+
+/** A day at five seconds a ledger. */
+const DAY_OF_LEDGERS = 17_280;
+/** How many days the network still keeps this for. Nothing, or less, when it is asleep: then nobody can use it until somebody pays to wake it. */
+export async function daysAwake(what: Up): Promise<number> {
+  const { entries, latestLedger } = await within(15_000, server.getLedgerEntries(keyOf(what)));
+  if (!entries.length) throw new Error("it is not there");
+  return Math.floor(((entries[0].liveUntilLedgerSeq ?? 0) - latestLedger) / DAY_OF_LEDGERS);
+}
+/** Pays for so many days from now. What is asleep is woken first. */
+export async function keepAwake(source: Keypair, what: Up, days: number, most: bigint) {
+  const key = keyOf(what);
+  if ((await daysAwake(what)) <= 0) await housekeep(source, [Operation.restoreFootprint({})], [], most, new SorobanDataBuilder().setReadWrite([key]).build());
+  await housekeep(source, [Operation.extendFootprintTtl({ extendTo: days * DAY_OF_LEDGERS })], [], most, new SorobanDataBuilder().setReadOnly([key]).build());
 }
 export async function friendbot(account: string) {
   if (REAL) throw new Error("nothing is free on the real network");
@@ -242,7 +257,7 @@ export const toCents = (u: bigint) => Number(u / 100_000n);
 export function sendDollars(from: string, to: string, dollars: bigint, byFace: boolean): Agreed {
   return { account: from, op: call(net.dollar.contract, "transfer", addr(from), addr(to), i128(dollars)), rules: byFace ? [FACE_RULE] : [1] };
 }
-/** Euros that are already euros. Only their owner can move those: Penny's own key has no rule for them. */
+/** Euros that are already euros. Only their owner can move those: our own key has no rule for them. */
 export function moveEuros(from: string, to: string, euros: bigint): Agreed {
   return { account: from, op: call(net.euro.contract, "transfer", addr(from), addr(to), i128(euros)), rules: [FACE_RULE] };
 }
@@ -257,37 +272,29 @@ export function sendEuros(from: string, to: string, dollars: bigint, atLeast: bi
 }
 export const giveBack = (from: string, euros: bigint) => call(net.euro.contract, "transfer", addr(from), addr(net.desk), i128(euros));
 
-/** The rule a face counts under. A member's passkey is the owner their account was opened with.
-    On the test site the visitor's becomes a second owner. Rules count from 0, and three are there at the start. */
-export const FACE_RULE = MEMBERS ? 0 : 3;
-export function addPasskey(account: string, key: Key): Agreed {
-  const nothing = xdr.ScVal.scvVoid();
-  return {
-    account,
-    op: call(account, "add_context_rule", list([symbol("Default")]), xdr.ScVal.scvString("face"), nothing, list([signerValue(key)]), xdr.ScVal.scvMap([])),
-    rules: [0],
-  };
-}
-/** Whether that passkey is an owner already. */
-export async function hasPasskey(account: string, key: Key): Promise<boolean> {
-  try {
-    const rule: { signers: unknown[][] } = await readContract(call(account, "get_context_rule", u32(FACE_RULE)));
-    return rule.signers.some((s) => s.some((part) => part instanceof Uint8Array && Buffer.compare(part, key.publicKey) === 0));
-  } catch (e) {
-    if (e instanceof Refused) return false; // no such rule yet
-    throw e;
-  }
-}
+/** The rule a face counts under: the passkey is the owner the account was opened with. */
+export const FACE_RULE = 0;
+/** The rule our own key has for dollars. The limit is on this one. */
+const HELPER_RULE = 1;
 
-/** A new account with its three rules: the owner, Penny for dollars up to the limit, Penny at the desk. */
-export function openAccount(deployer: string, salt: Uint8Array, owner: Key, penny: Key, dailyLimit: bigint) {
+/** Another daily limit for our own key, kept by the network. Only the owner can approve that. */
+export async function changeLimit(account: string, limit: bigint): Promise<Agreed> {
+  const rule = (await dryRun(call(account, "get_context_rule", u32(HELPER_RULE)))).result!.retval;
+  return { account, op: call(net.spendingLimit, "set_spending_limit", i128(limit), rule, addr(account)), rules: [FACE_RULE] };
+}
+/** The limit the network has for our own key right now. */
+export const limitOn = async (account: string): Promise<bigint> =>
+  BigInt((await readContract(call(net.spendingLimit, "get_spending_limit_data", u32(HELPER_RULE), addr(account)))).spending_limit);
+
+/** A new account with its three rules: the owner, our helper key for dollars up to the limit, and the same key at the desk. */
+export function openAccount(deployer: string, salt: Uint8Array, owner: Key, helper: Key, dailyLimit: bigint) {
   const allowance = struct({
     dollar: addr(net.dollar.contract), desk: addr(net.desk), limit_policy: addr(net.spendingLimit),
-    daily_limit: i128(dailyLimit), period_ledgers: u32(17_280), valid_until: xdr.ScVal.scvVoid(),
+    daily_limit: i128(dailyLimit), period_ledgers: u32(DAY_OF_LEDGERS), valid_until: xdr.ScVal.scvVoid(),
   });
   const op = Operation.createCustomContract({
     address: new Address(deployer), wasmHash: Buffer.from(net.accountWasm, "hex"), salt: Buffer.from(salt),
-    constructorArgs: [signerValue(owner), signerValue(penny), allowance],
+    constructorArgs: [signerValue(owner), signerValue(helper), allowance],
   });
   return { op, address: contractAddress(net.passphrase, deployer, salt) };
 }

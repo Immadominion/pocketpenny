@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { MoneyBubble } from "@/components/app/MoneyBubble";
-import { TextBubble, type Tone } from "@/components/chat/Bubble";
-import type { Line, View } from "@/lib/demo/demo";
-import type { Text } from "@/lib/demo/usePenny";
+import { TextBubble } from "@/components/chat/Bubble";
+import type { Line, View } from "@/lib/accounts/accounts";
+import type { Text } from "@/lib/app/usePennywise";
+import { SITE_NAME } from "@/lib/site";
 
 type Approve = {
   waiting: View["waiting"];
-  /** Face ID is open, or being set up */
-  face: "making" | "asking" | null;
+  /** Face ID is open */
+  face: boolean;
   onTap(does: "yes" | "no", id: string): void;
   onFace(id: string): void;
 };
@@ -18,7 +19,7 @@ const sideOf = (l?: Line) => (!l ? null : l.kind === "money" ? (l.dir === "out" 
 
 /** The messages. Yes and Not now hang off the read-back they answer, and nowhere else. */
 export function Thread({
-  lines, ghost, unsent = [], onResend, typing, approve, theirs = "soft", top, className = "",
+  lines, ghost, unsent = [], onResend, typing, approve, className = "",
 }: {
   lines: Line[];
   /** a text that has just been sent and not answered yet */
@@ -28,9 +29,6 @@ export function Thread({
   onResend?(t: Text): void;
   typing?: boolean;
   approve?: Approve;
-  /** the colour of Penny's bubbles, picked for the wallpaper behind them */
-  theirs?: Tone;
-  top?: ReactNode;
   className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -66,7 +64,6 @@ export function Thread({
 
   return (
     <div ref={box} className={`no-scrollbar h-full overflow-y-auto overscroll-contain px-4 ${className}`}>
-      {top}
       <ol className="flex flex-col" aria-live="polite">
         {shown.map((line, i) => {
           const side = sideOf(line)!, prev = shown[i - 1], next = shown[i + 1];
@@ -78,9 +75,9 @@ export function Thread({
               data-side={side}
             >
               {line.kind === "money" ? (
-                <MoneyBubble {...line} tone={side === "me" ? "ink" : theirs} />
+                <MoneyBubble {...line} tone={side === "me" ? "ink" : "soft"} />
               ) : (
-                <TextBubble side={side} tone={side === "me" ? "ink" : theirs} tail={sideOf(next) !== side || next?.kind === "money"}>
+                <TextBubble side={side} tone={side === "me" ? "ink" : "soft"} tail={sideOf(next) !== side || next?.kind === "money"}>
                   {line.text}
                 </TextBubble>
               )}
@@ -100,8 +97,8 @@ export function Thread({
         })}
         {typing && (
           <li className="pop mt-3 self-start" data-side="them">
-            <TextBubble side="them" tone={theirs}>
-              <span aria-label="Penny is typing" className="typing">
+            <TextBubble side="them" tone="soft">
+              <span aria-label={`${SITE_NAME} is typing`} className="typing">
                 <i />
                 <i />
                 <i />
@@ -120,7 +117,7 @@ function Answer({ waiting, face, onTap, onFace }: Approve & { waiting: NonNullab
     <div className="pop mt-2.5 flex w-[17.5rem] max-w-full gap-2" data-side="them">
       <button
         type="button"
-        disabled={!!face}
+        disabled={face}
         onClick={() => onTap("no", waiting.id)}
         className="press h-12 flex-1 rounded-[18px] bg-mist text-[16px] font-bold text-night disabled:opacity-50"
       >
@@ -128,11 +125,11 @@ function Answer({ waiting, face, onTap, onFace }: Approve & { waiting: NonNullab
       </button>
       <button
         type="button"
-        disabled={!!face}
+        disabled={face}
         onClick={() => (byFace ? onFace(waiting.id) : onTap("yes", waiting.id))}
         className="press h-12 flex-[1.45] whitespace-nowrap rounded-[18px] bg-jade-600 text-[16px] font-bold text-white hover:bg-jade-700 disabled:opacity-70"
       >
-        {!byFace ? "Yes" : face === "making" ? "Setting up" : face === "asking" ? "Waiting" : "Use Face ID"}
+        {!byFace ? "Yes" : face ? "Waiting" : "Use Face ID"}
       </button>
     </div>
   );

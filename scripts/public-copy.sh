@@ -14,9 +14,9 @@ from=$(cd "$(dirname "$0")/.." && pwd)
 git clone -q --no-local "$from" "$to"
 cd "$to"
 git remote remove origin
-export FILTER_BRANCH_SQUELCH_WARNING=1 PENNY_MAIL="$mail"
+export FILTER_BRANCH_SQUELCH_WARNING=1 PUBLIC_MAIL="$mail"
 git filter-branch -f \
-  --env-filter 'if [ -n "$PENNY_MAIL" ]; then export GIT_AUTHOR_EMAIL="$PENNY_MAIL" GIT_COMMITTER_EMAIL="$PENNY_MAIL"; fi' \
+  --env-filter 'if [ -n "$PUBLIC_MAIL" ]; then export GIT_AUTHOR_EMAIL="$PUBLIC_MAIL" GIT_COMMITTER_EMAIL="$PUBLIC_MAIL"; fi' \
   --index-filter 'git rm -q --cached --ignore-unmatch "public/fonts/ClashDisplay-*" "public/fonts/Satoshi-*" JOEL.md ENTRY.md' \
   -- --all >/dev/null
 git for-each-ref --format='%(refname)' refs/original | while read -r ref; do git update-ref -d "$ref"; done

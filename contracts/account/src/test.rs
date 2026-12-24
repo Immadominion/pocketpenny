@@ -1,11 +1,11 @@
-//! These sign for real: ed25519 for Penny's key, P-256 WebAuthn for the owner.
+//! These sign for real: ed25519 for our own key, P-256 WebAuthn for the owner.
 extern crate std;
 use super::*;
 use ed25519_dalek::{Signer as _, SigningKey};
 use p256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey as P256Key};
-use penny_ed25519_verifier::Ed25519VerifierContract;
-use penny_spending_limit::{SpendingLimitPolicyContract, SpendingLimitPolicyContractClient};
-use penny_webauthn_verifier::WebauthnVerifierContract;
+use pennywise_ed25519_verifier::Ed25519VerifierContract;
+use pennywise_spending_limit::{SpendingLimitPolicyContract, SpendingLimitPolicyContractClient};
+use pennywise_webauthn_verifier::WebauthnVerifierContract;
 use soroban_sdk::{
     auth::ContractContext,
     testutils::{Address as _, Ledger},
@@ -67,7 +67,7 @@ fn world(valid_until: Option<u32>) -> World {
         period_ledgers: DAY,
         valid_until,
     };
-    let account = e.register(PennyAccount, (owner.clone(), helper.clone(), allowance));
+    let account = e.register(PennywiseAccount, (owner.clone(), helper.clone(), allowance));
     World { e, account, dollar, desk, policy, helper, helper_key, owner, owner_key }
 }
 
@@ -129,7 +129,7 @@ impl World {
         let mut challenge = [0u8; 43];
         stellar_accounts::verifiers::utils::base64_url_encode(&mut challenge, digest);
         let client_data = std::format!(
-            r#"{{"type":"webauthn.get","challenge":"{}","origin":"https://penny.test"}}"#,
+            r#"{{"type":"webauthn.get","challenge":"{}","origin":"https://pennywise.test"}}"#,
             std::str::from_utf8(&challenge).unwrap()
         );
         let mut authenticator_data = [0u8; 37];
@@ -157,7 +157,7 @@ const OVER: Result<(), u32> = Err(SpendingLimitError::SpendingLimitExceeded as u
 const NO_RULE: Result<(), u32> = Err(SmartAccountError::UnvalidatedContext as u32);
 
 #[test]
-fn penny_pays_up_to_the_limit_and_not_a_unit_more() {
+fn the_helper_pays_up_to_the_limit_and_not_a_unit_more() {
     let w = world(None);
     assert_eq!(w.ask(Who::Helper, &[2, 1], &w.pay(20 * ONE)), Ok(()));
     assert_eq!(w.ask(Who::Helper, &[2, 1], &w.pay(30 * ONE + 1)), OVER);
@@ -191,14 +191,14 @@ fn the_window_rolls() {
 }
 
 #[test]
-fn the_passkey_has_no_limit_and_does_not_use_up_pennys() {
+fn the_passkey_has_no_limit_and_does_not_use_up_the_helpers() {
     let w = world(None);
     assert_eq!(w.ask(Who::Owner, &[0, 0], &w.pay(5_000 * ONE)), Ok(()));
     assert_eq!(w.spent(), 0);
 }
 
 #[test]
-fn penny_cannot_reach_anything_else() {
+fn the_helper_cannot_reach_anything_else() {
     let w = world(None);
     let none = || Vec::new(&w.e);
     let other = Address::generate(&w.e);
@@ -222,7 +222,7 @@ fn penny_cannot_reach_anything_else() {
 }
 
 #[test]
-fn penny_cannot_hand_out_an_allowance() {
+fn the_helper_cannot_hand_out_an_allowance() {
     let w = world(None);
     let args = (&w.account, Address::generate(&w.e), ONE, 2_000u32).into_val(&w.e);
     let approve = w.call(&w.dollar, "approve", args);
@@ -237,7 +237,7 @@ fn a_wrong_key_is_refused() {
 }
 
 #[test]
-fn penny_stops_when_her_time_is_up_and_the_owner_does_not() {
+fn the_helper_stops_when_its_time_is_up_and_the_owner_does_not() {
     let w = world(Some(2_000));
     w.e.ledger().set_sequence_number(2_000);
     assert_eq!(w.ask(Who::Helper, &[2, 1], &w.pay(ONE)), Ok(()));

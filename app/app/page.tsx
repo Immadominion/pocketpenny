@@ -4,9 +4,9 @@ import { redirect } from "next/navigation";
 import Home from "@/components/app/Home";
 import { PhoneFrame } from "@/components/app/PhoneFrame";
 import { REAL } from "@/lib/mode";
-import { APP_URL, SITE_URL } from "@/lib/site";
+import { APP_URL, SITE_NAME, SITE_URL } from "@/lib/site";
 
-export const metadata: Metadata = { title: "Penny" };
+export const metadata: Metadata = { title: SITE_NAME };
 
 export default async function AppPage() {
   if (REAL) {

@@ -1,5 +1,5 @@
-/* Who a text is from. A phone number is somebody's private thing, so Penny works with
-   a name that stands for it, made with her own secret: the same number always gives the
+/* Who a text is from. A phone number is somebody's private thing, so we work with
+   a name that stands for it, made with our own secret: the same number always gives the
    same name, and the name does not give the number back.
 
    The number itself is needed for one thing, to write back. It is kept for that alone,

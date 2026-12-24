@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createPublicKey, sign as nodeSign, generateKeyPairSync, verify } from "node:crypto";
 import { test } from "node:test";
-import { xdr } from "@stellar/stellar-sdk";
+import { Address, xdr } from "@stellar/stellar-sdk";
 import { net } from "./network.ts";
 import { checkFee, draftApproval, ledgerNow, onceOnly, rawSignature, signedMark, type Agreed } from "./signing.ts";
 import { sendEuros } from "./stellar.ts";
@@ -17,8 +17,11 @@ const key = { verifier: net.keyVerifier, publicKey: new Uint8Array(32) };
 
 test("we write the same approval the network accepted before", () => {
   const ours = draft(pay()).signedBy(key, new Uint8Array(64));
-  const real = xdr.SorobanAuthorizationEntry.fromXdr(REAL, "base64");
-  assert.equal(ours.rootInvocation.toXdr("base64"), real.rootInvocation.toXdr("base64"));
+  const real = xdr.SorobanAuthorizationEntry.fromXdr(REAL, "base64"), { function: called } = real.rootInvocation;
+  assert.ok(called.type === "sorobanAuthorizedFunctionTypeContractFn");
+  // everybody who runs this puts up a market of their own. All the rest is the same, byte for byte
+  const theirs = Address.fromScAddress(called.contractFn.contractAddress), id = (a: Address) => Buffer.from(a.toBuffer()).toString("hex");
+  assert.equal(ours.rootInvocation.toXdr("hex").replaceAll(id(new Address(net.desk)), id(theirs)), real.rootInvocation.toXdr("hex"));
   assert.equal(ours.credentials.type, real.credentials.type);
 });
 

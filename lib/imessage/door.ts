@@ -1,4 +1,4 @@
-/* The way in for texts. Sendblue carries Penny's iMessages and calls an address of
+/* The way in for texts. Sendblue carries our iMessages and calls an address of
    ours for each one. The address ends in a long part nobody can guess, and every call
    carries our secret in a header. Both have to be right, or nothing is even read.
 
@@ -12,7 +12,7 @@ export const HEADER = "sb-signing-secret";
 /** shorter than this could be guessed */
 export const SECRET_LENGTH = 24;
 
-const part = (secret: string) => createHmac("sha256", secret).update("penny imessage address").digest("base64url");
+const part = (secret: string) => createHmac("sha256", secret).update("pennywise imessage address").digest("base64url");
 /** Where Sendblue has to call. */
 export const pathFor = (secret: string) => `/api/imessage/${part(secret)}`;
 

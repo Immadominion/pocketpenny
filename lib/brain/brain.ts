@@ -1,4 +1,4 @@
-/* What Penny does with a text. Pure: state in, state and replies out.
+/* What is done with a text. Pure: state in, state and replies out.
    Every rule about money lives here, in plain code.
 
    Three promises hold whatever is typed:
@@ -54,7 +54,7 @@ export function handleButton(account: Account, button: { does: "yes" | "no" | "f
   return draft.needs === "face" ? release(account, draft, now, true) : onYes(account, now);
 }
 
-/** The daily limit rolls: what went out on a plain yes counts for a day. A little longer than the network counts it, so Penny never promises what it refuses. */
+/** The daily limit rolls: what went out on a plain yes counts for a day. A little longer than the network counts it, so nothing is promised that it refuses. */
 const A_DAY = 24 * 3_600_000 + 15 * 60_000;
 export const today = (account: Account, now = Date.now()): Account => ({
   ...account, sentToday: total(account.sent.filter((s) => !s.face && s.status !== "failed" && now - s.at < A_DAY)),
@@ -67,13 +67,13 @@ export function settle(account: Account, results: { id: string; status: Sent["st
     const r = results.find((x) => x.id === s.id);
     if (!r || s.status === "landed" || s.status === "failed") return s;
     if (r.status === "failed") {
-      if (s.coin) euros = (euros ?? 0) + s.eurCents!;
+      if (s.coin) euros += s.eurCents!;
       balance += s.cents;
       if (!s.face) sentToday -= s.cents;
     }
     return { ...s, status: r.status, eurCents: r.eurCents ?? s.eurCents, receipt: r.receipt ?? s.receipt };
   });
-  return { ...account, balance, sentToday, sent, ...(euros != null ? { euros } : {}) };
+  return { ...account, balance, euros, sentToday, sent };
 }
 export { settled };
 
@@ -109,9 +109,9 @@ export function takeOut(account: Account, leg: Leg & { out: string }): Outcome {
 
 /** Money from somebody else. The same payment counts once, however often it is reported. */
 export function receive(account: Account, r: Received & { id: string }): Account {
-  if (account.got?.some((g) => g.id === r.id)) return account;
-  const paid = r.eurCents != null ? { euros: (account.euros ?? 0) + r.eurCents } : { balance: account.balance + r.cents };
-  return { ...account, ...paid, got: [...(account.got ?? []), r].slice(-200) };
+  if (account.got.some((g) => g.id === r.id)) return account;
+  const paid = r.eurCents != null ? { euros: account.euros + r.eurCents } : { balance: account.balance + r.cents };
+  return { ...account, ...paid, got: [...account.got, r].slice(-200) };
 }
 
 // ---------- yes and no ----------
@@ -148,7 +148,7 @@ function release(account: Account, draft: Draft, now: number, face: boolean): Ou
     account: {
       ...account, draft: null, open: null, sent: [...account.sent, ...pay],
       balance: account.balance - cents,
-      ...(pay[0].coin ? { euros: (account.euros ?? 0) - pay[0].eurCents! } : {}),
+      ...(pay[0].coin ? { euros: account.euros - pay[0].eurCents! } : {}),
       sentToday: account.sentToday + (face ? 0 : cents),
     },
     say: [],
@@ -225,7 +225,7 @@ function check(account: Account, legs: Leg[], now = Date.now()): Outcome | null 
   if (often) return say(account, often);
   if (legs[0].out) {
     const [{ coin, cents, eurCents }] = legs;
-    if (coin ? eurCents! > (account.euros ?? 0) : cents > account.balance) return say(account, `You have ${coin ? eur(account.euros ?? 0) : usd(account.balance)}.`);
+    if (coin ? eurCents! > account.euros : cents > account.balance) return say(account, `You have ${coin ? eur(account.euros) : usd(account.balance)}.`);
     return null;
   }
   const cents = total(legs);
@@ -235,9 +235,6 @@ function check(account: Account, legs: Leg[], now = Date.now()): Outcome | null 
     legs.length === 1 ? needs(account, { missing: "amount", legs: [{ person: legs[0].person, note: legs[0].note }] }, line) : say(account, line);
   if (cents > account.balance) return again(tooMuch(account, cents)!);
   if (account.most && legs.some((l) => l.cents > account.most!)) return again(`I can send up to ${usd(account.most)} at a time.`);
-  const euros = legs.reduce((sum, l) => sum + (l.eurCents ?? 0), 0);
-  if (account.euroRoom != null && euros > account.euroRoom) return again(`I only have ${eur(account.euroRoom)} in test euros.`);
-  if (account.noFace && over(account, cents)) return account.sentToday >= account.dailyLimit ? say(account, tooMuch(account, cents)!) : again(tooMuch(account, cents)!);
   return null;
 }
 
@@ -252,7 +249,7 @@ export function tooMuch(account: Account, cents: Cents): string | undefined {
   if (cents > account.balance) {
     // the euros are theirs, so not a word that sounds as if they were gone
     if (account.euros) return `You have ${usd(account.balance)} and ${eur(account.euros)}. I can only send friends dollars.`;
-    return account.member && !account.balance ? "You have $0. Add money in the app first." : `You have ${usd(account.balance)}.`;
+    return !account.balance ? "You have $0. Add money in the app first." : `You have ${usd(account.balance)}.`;
   }
   if (account.most && cents > account.most) return `I can send up to ${usd(account.most)} at a time.`;
   if (!over(account, cents)) return undefined;
@@ -337,8 +334,7 @@ function unknownPerson(account: Account, r: Reading, people: Person[], open?: Op
   const note = open?.note ?? r.groups.find((g) => g.note)?.note;
   if (guess && !others.length) return needs(account, { missing: "which", legs: [], cents, note, guess }, `I don't know ${name}.`);
   if (others.length) return say({ ...account, draft: null, open: null }, `I don't know ${name} yet. Nothing sent.`);
-  if (account.member) return say(account, `I don't know ${name} yet. Add them in the app and I will.`);
-  return needs(account, { missing: "who", legs: [], cents, note }, `I don't know ${name} yet. I know ${list(people.map((p) => p.name))}.`);
+  return say(account, `I don't know ${name} yet. Add them in the app and I will.`);
 }
 
 // ---------- changing what is waiting ----------
@@ -423,7 +419,6 @@ function onQuestion(account: Account, r: Reading, people: Person[], now: number)
     case "balance":
       return aside(account, `You have ${usd(account.balance)}${account.euros ? ` and ${eur(account.euros)}` : ""}.${going}`);
     case "limit":
-      if (account.noFace) return aside(account, room > 0 ? `${usd(room)} more today.` : `You've used your ${usd(account.dailyLimit)} for today.`);
       return aside(account, room ? `${usd(room)} more today on just a yes. Above that, Face ID.` : `You've used your ${usd(account.dailyLimit)} for today. Face ID sends more.`);
     case "landed": {
       if (draft && (!about || draft.legs.some((l) => l.person.id === about.id)) && !(last && isMoving(last))) return say(account, `Not yet. It needs your ${draft.needs === "face" ? "Face ID" : "yes"}. ${stillWaiting(draft)}`);
@@ -447,7 +442,7 @@ function onQuestion(account: Account, r: Reading, people: Person[], now: number)
       if (draft) return say(account, `Nothing has gone yet. ${stillWaiting(draft)}`);
       return say(account, last && isMoving(last) ? "Too late to stop it. It's on its way." : last?.status === "landed" ? `${last.person.name} already has it. I can't pull it back.` : "Nothing has gone out.");
     case "received":
-      return aside(account, account.got?.length ? whoPaid(account.got, now) : "Nobody has paid you here yet.");
+      return aside(account, account.got.length ? whoPaid(account.got, now) : "Nobody has paid you here yet.");
     case "request":
       return aside(account, "I can't ask people for money yet. I can send it.");
     case "thanks":

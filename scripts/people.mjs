@@ -1,21 +1,21 @@
 /* Real people, made-up phones, test network. Ada and Ben open accounts with passkeys of
    their own, Ada adds money from a wallet outside, pays Ben, and Ben takes his out again.
    In between, somebody tries what they should not be able to, the plug is pulled in the
-   middle of a payment, and Penny's list is lost. In the end the ledger has the last word.
+   middle of a payment, and our own file is lost. In the end the ledger has the last word.
 
-   NEXT_PUBLIC_PENNY_MONEY=practice npm run build
+   npm run build
    npm run people
-   npm run people -- <the folder of the last run>     faster: her contracts are up already */
+   npm run people -- <the folder of the last run>     faster: the contracts are up already */
 
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Asset, BASE_FEE, Horizon, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
-import { ownPenny, pause } from "./own-penny.mjs";
 
-process.env.NEXT_PUBLIC_PENNY_MONEY = "practice";
-const PORT = 5214, HERE = `http://localhost:${PORT}`;
+const PORT = 5214, HERE = `http://localhost:${PORT}`, SEED = ".pennywise-seed";
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const b64 = (b) => Buffer.from(b).toString("base64url"), sha = (b) => createHash("sha256").update(b).digest();
 const began = Date.now(), at = () => `${((Date.now() - began) / 1_000).toFixed(0).padStart(4)} s`;
 let bad = 0;
@@ -39,8 +39,8 @@ class Phone {
   async ask(body, { query = "", invitation } = {}) {
     for (let n = 0; ; n++) {
       try {
-        const r = await fetch(`${HERE}/api/penny${query}`, {
-          method: body ? "POST" : "GET", headers: { cookie: this.cookie, origin: HERE, "content-type": "application/json", ...(invitation ? { "x-penny-invitation": invitation } : {}) },
+        const r = await fetch(`${HERE}/api/account${query}`, {
+          method: body ? "POST" : "GET", headers: { cookie: this.cookie, origin: HERE, "content-type": "application/json", ...(invitation ? { "x-invitation": invitation } : {}) },
           ...(body ? { body: JSON.stringify({ seen: this.view?.waiting?.id, ...body }) } : {}),
         });
         this.cookie = r.headers.get("set-cookie")?.split(";")[0] ?? this.cookie;
@@ -53,7 +53,7 @@ class Phone {
   async must(body) { const a = await this.ask(body); if (a.status !== 200) throw new Error(`${this.name}: ${body?.do} got ${a.status} ${a.error}`); return a; }
   /** Makes an account, the way the page does: a passkey, and then the same passkey used once. */
   async join(from, coin, by = this) { return this.ask({ do: "come in", from, name: this.name, coin, ...this.passkey, answer: by.signs((await this.ask({ do: "question" })).question) }); }
-  text(text) { return this.must({ do: "text", from: "leo", text }); }
+  text(text) { return this.must({ do: "text", text }); }
   async until(ok, what, most = 90) {
     for (const end = Date.now() + most * 1_000; Date.now() < end; await pause(700)) { const v = await this.ask(undefined, { query: "?watch" }); if (v.status === 200 && !v.guest && ok(v)) return v; }
     throw new Error(`${this.name} waited ${most} s for ${what}`);
@@ -62,13 +62,13 @@ class Phone {
     const { id } = this.view.waiting, { face } = await this.must({ do: "face ask", id });
     return this.ask({ do: "face send", id, answers: face.challenges.map((c) => by.signs(c)) });
   }
-  get last() { return this.view.leo.findLast((l) => l.kind === "text")?.text; }
+  get last() { return this.view.lines.findLast((l) => l.kind === "text")?.text; }
 }
 
 /** A wallet somewhere else, with test money bought on the test market. */
 async function walletWith(dollars) {
-  // practice euros are Penny's own, so which ones they are follows from her secret
-  process.env.PENNY_DATA = penny.home;
+  // practice euros are our own, so which ones they are follows from the secret
+  process.env.PENNYWISE_DATA = home;
   const { net } = await import("../lib/pay/network.ts");
   const horizon = new Horizon.Server("https://horizon-testnet.stellar.org"), key = Keypair.random();
   const [usd, euro] = [net.dollar, net.euro].map((c) => new Asset(c.code, c.issuer));
@@ -88,23 +88,59 @@ async function walletWith(dollars) {
   };
 }
 
-let log = "";
-const heard = (d) => { log += d; };
-const env = { NEXT_PUBLIC_SITE_URL: HERE, PENNY_SEED: "", TELEGRAM_BOT_TOKEN: "", SENDBLUE_API_KEY: "" };
-const penny = ownPenny({ port: PORT, name: "people", env, heard, ownSeed: true });
-if (process.argv[2]) copyFileSync(join(process.argv[2], ".penny-seed"), join(penny.home, ".penny-seed"));
-const started = async () => { while (!(await fetch(`${HERE}/api/health`).catch(() => null))?.ok) await pause(200); };
-const open = async () => { for (const end = Date.now() + 170_000; !log.includes("penny: open"); await pause(300)) if (Date.now() > end) throw new Error(`not open: ${log.slice(-400)}`); };
+/** A server of our own, to be stopped and started at will: its own port, a new folder, and a secret nobody else has. */
+const home = mkdtempSync(join(tmpdir(), "pennywise-people-"));
+if (process.argv[2]) copyFileSync(join(process.argv[2], SEED), join(home, SEED));
+let log = "", server;
+process.on("exit", () => server?.kill("SIGKILL"));
+async function start(more = {}) {
+  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", `${PORT}`], {
+    env: { ...process.env, PENNYWISE_DATA: home, PENNYWISE_SEED: "", TELEGRAM_BOT_TOKEN: "", SENDBLUE_API_KEY: "", ...more }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  server.stdout.on("data", (d) => { log += d; });
+  server.stderr.on("data", (d) => { log += d; process.stdout.write(`server        ${d}`); });
+  for (const end = Date.now() + 40_000; !(await fetch(`${HERE}/api/health`).catch(() => null))?.ok; await pause(200)) if (Date.now() > end) throw new Error("it did not start");
+}
+/** The plug, not a goodbye. */
+const stop = () => new Promise((r) => { server.once("exit", r); server.kill("SIGKILL"); });
+const open = async () => { for (const end = Date.now() + 170_000; !log.includes("pennywise: open"); await pause(300)) if (Date.now() > end) throw new Error(`not open: ${log.slice(-400)}`); };
+
+/** The ledger's word against ours, for every account. How many are wrong. */
+async function compare() {
+  const { DatabaseSync } = await import("node:sqlite");
+  const [{ balanceOf }, { net }] = await Promise.all([import("../lib/pay/stellar.ts"), import("../lib/pay/network.ts")]);
+  const db = new DatabaseSync(join(home, "pennywise.db"));
+  let wrong = 0;
+  for (const row of db.prepare("SELECT value FROM kept WHERE kind = 'account'").all()) {
+    const { me, wallet, account } = JSON.parse(row.value), cents = async (coin) => Math.floor(Number(await balanceOf(coin.contract, wallet.account)) / 100_000);
+    const [holds, euros] = [await cents(net.dollar), await cents(net.euro)];
+    // each payment lands rounded down to a cent, so the ledger may be a cent ahead for each. Never behind
+    const right = [holds - account.balance, euros - account.euros].every((ahead) => ahead >= 0 && ahead <= account.got.length);
+    if (!right) wrong++;
+    console.log(`${right ? "Right" : "WRONG"}: ${me.name} has $${account.balance / 100} and €${account.euros / 100} says our file, $${holds / 100} and €${euros / 100} says the ledger. ${account.sent.length} sent, ${account.got.length} got.`);
+  }
+  db.close();
+  return wrong;
+}
+
+/** What somebody could do who has stolen our secret: the ledger's own limit, and whether it stops our key at this much. Only asked, never sent. */
+async function ourKey(from, to, cents) {
+  const [house, { limitOf }, net, { channels, helper }] = await Promise.all(["house", "send", "stellar", "channels"].map((f) => import(`../lib/pay/${f}.ts`)));
+  const [a, b] = [from, to].map((p) => house.addressFor(house.saltFor(p.passkey.credentialId)));
+  const draft = await net.askFor(net.sendDollars(a, b, net.units(cents), false), `stolen ${Math.random()}`);
+  const codes = await net.prepare({ entry: draft.signedBy(helper, await helper.sign(draft.digest)), until: draft.until }, channels[0]).then(() => [], (e) => e.codes ?? [e.message]);
+  return { limit: await limitOf({ account: a }), refused: codes.includes(net.REASON.overLimit), codes };
+}
 
 const ada = new Phone("Ada"), ben = new Phone("Ben"), eve = new Phone("Eve");
 let outside;
 try {
-  await penny.start(started);
+  await start();
   await open();
-  // only now: before Penny opens, nobody has made the euros it wants to hold
+  // only now: before we open, nobody has made the euros it wants to hold
   const wallet = walletWith(60);
   wallet.catch(() => {}); // it is waited for further down
-  check(true, "Penny put her own contracts up, and opened");
+  check(true, "our own contracts went up, and we opened");
   await pause(500);
   const first = /from=([\w-]+)/.exec(log)[1];
 
@@ -122,18 +158,21 @@ try {
   outside = await wallet;
   await outside.pay(door, 40);
   const v = await ada.until((x) => x.balance > 0, "her money");
-  check(v.balance === 4_000 && v.leo.filter((l) => l.outside).length === 1, "$40 from outside is hers, and told once", v.balance);
+  check(v.balance === 4_000 && v.lines.filter((l) => l.outside).length === 1, "$40 from outside is hers, and told once", v.balance);
 
   await ada.text("send ben 10 for dinner");
   check(/^\$10 to Ben for dinner\. They get €\d/.test(ada.last), ada.last);
   await ada.text("yes");
   await ada.until((x) => !x.moving, "the payment");
   const got = await ben.until((x) => x.me.euros > 0, "his euros", 20);
-  check(ada.view.balance === 3_000 && got.leo.at(-1).name === "Ada", `Ben got €${got.me.euros / 100} from Ada`, ada.view.balance);
+  check(ada.view.balance === 3_000 && got.lines.at(-1).name === "Ada", `Ben got €${got.me.euros / 100} from Ada`, ada.view.balance);
 
-  await ada.must({ do: "limit", cents: 1_500 });
-  const more = await ada.must({ do: "limit", cents: 5_000 });
-  check(!!more.prove && ada.view.dailyLimit === 1_500 && (await ada.ask({ do: "limit", cents: 5_000, answer: eve.signs(more.prove) })).status !== 200, "her limit only goes up with her passkey");
+  const less = await ada.must({ do: "limit", cents: 1_500 });
+  check((await ada.ask({ do: "limit", cents: 1_500, answer: eve.signs(less.prove) })).status !== 200 && ada.view.dailyLimit === 5_000, "nobody else changes her limit");
+  const { prove } = await ada.must({ do: "limit", cents: 1_500 });
+  await ada.must({ do: "limit", cents: 1_500, answer: ada.signs(prove) });
+  const said = await ourKey(ada, ben, 1_600);
+  check(ada.view.dailyLimit === 1_500 && said.limit === 1_500 && said.refused, "with her own it is $15 a day, on the ledger too: our key cannot send $16 for her, whatever our server says", JSON.stringify(said));
   await ada.text("send ben 8");
   await ada.text("yes");
   check(ada.view.waiting?.needs === "face" && !ada.view.moving, "above her limit, yes is not enough");
@@ -158,9 +197,9 @@ try {
   await ada.text("send ben 3");
   ada.text("yes").catch(() => {});
   await pause(700);
-  await penny.stop();
+  await stop();
   log = "";
-  await penny.start(started);
+  await start();
   await ada.until((x) => !x.moving && x.balance === 1_900, "the payment the stop cut in two", 120);
   check(true, "the plug was pulled in the middle of a payment, and it went out once");
 
@@ -171,26 +210,24 @@ try {
   await ada.must({ do: "sign in", credentialId: ada.passkey.credentialId, answer: ada.signs(q) });
   check(ada.view.balance === 1_900, "Ada does");
 
-  await penny.stop();
-  const { wrong, close } = await penny.compare((c) => c.me.name);
-  close();
-  check(!wrong, "Penny and the ledger agree on everybody's money");
+  await stop();
+  check(!(await compare()), "we and the ledger agree on everybody's money");
 
-  // her file is gone, and only the secret is left
-  const bare = mkdtempSync(join(tmpdir(), "penny-bare-"));
-  copyFileSync(join(penny.home, ".penny-seed"), join(bare, ".penny-seed"));
+  // our file is gone, and only the secret is left
+  const bare = mkdtempSync(join(tmpdir(), "pennywise-bare-"));
+  copyFileSync(join(home, SEED), join(bare, SEED));
   log = "";
-  await penny.start(started, { PENNY_DATA: bare });
+  await start({ PENNYWISE_DATA: bare });
   await open();
   const again = (await ada.ask({ do: "question" })).question;
   await ada.must({ do: "sign in", credentialId: ada.passkey.credentialId, answer: ada.signs(again) });
   await ada.must({ do: "name", name: "Ada" });
   await ada.until((x) => x.balance === 1_900, "her balance, from the ledger");
-  check(true, "Penny's file was lost, and Ada's passkey found her money again");
+  check(ada.view.dailyLimit === 1_500, "our file was lost, and Ada's passkey found her money and her limit again", ada.view.dailyLimit);
 } catch (e) {
   bad++;
   console.log(`${at()}  BROKE  ${e.message}`);
 }
-await penny.stop();
-console.log(bad ? `\n${bad} wrong. The end of what the server said:\n${log.slice(-1_500)}` : `\nAll of it held. Her folder: ${penny.home}`);
+await stop();
+console.log(bad ? `\n${bad} wrong. The end of what the server said:\n${log.slice(-1_500)}` : `\nAll of it held. The folder: ${home}`);
 process.exit(bad ? 1 : 0);

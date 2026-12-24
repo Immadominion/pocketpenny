@@ -4,10 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Composer } from "@/components/chat/Composer";
 import { Face } from "@/components/chat/Face";
 import { Thread } from "@/components/chat/Thread";
-import { usePenny } from "@/lib/demo/usePenny";
-import { MEMBERS } from "@/lib/mode";
+import { usePennywise } from "@/lib/app/usePennywise";
 import { usd } from "@/lib/money";
-import { ME, PEOPLE } from "@/lib/people";
+import { SITE_NAME } from "@/lib/site";
 import { Balance } from "./Balance";
 import { AskName, Door } from "./Door";
 import { PlusIcon } from "./icons";
@@ -18,14 +17,14 @@ import { LinkSheet, type There } from "./LinkSheet";
 /* One screen. The money is on top, and everything that happens to it is a
    message underneath, with one box to say what you want. */
 export default function Home() {
-  const { view, guest, act, setProblem, setWatching, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, link, unlink, setLinking } = usePenny();
+  const { view, guest, act, setProblem, setWatching, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, link, unlink, setLinking } = usePennywise();
   const [draft, setDraft] = useState("");
   const [limitOpen, setLimitOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
-  /** only where people are real */
   const [sheet, setSheet] = useState<"add" | "out" | "invite" | "you" | null>(null);
   const [accepting, setAccepting] = useState(true);
   const [limit, setShownLimit] = useState<number | null>(null);
+  const [changing, setChanging] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
 
@@ -45,13 +44,18 @@ export default function Home() {
   };
   const dailyLimit = limit ?? view?.dailyLimit ?? 5_000;
   const closeLimit = async () => {
+    if (changing) return;
+    if (limit != null && limit !== view?.dailyLimit) {
+      setChanging(true);
+      await setLimit(limit);
+      setChanging(false);
+    }
     setLimitOpen(false);
-    if (limit != null) await setLimit(limit);
     setShownLimit(null);
   };
 
   const openLink = (open: boolean) => { setLinkOpen(open); setLinking(open); };
-  // Telegram is open to everybody. Her number is only told to somebody who came with the invitation.
+  // Telegram is open to everybody. Our number is only told to somebody who came with the invitation.
   const there: There | null = view?.imessage ? { app: "iMessage", to: view.imessage } : view?.telegram ? { app: "Telegram", to: view.telegram } : null;
   const invited = !!view?.imessage;
   useEffect(() => { if (invited) { setLinkOpen(true); setLinking(true); } }, [invited, setLinking]);
@@ -65,24 +69,15 @@ export default function Home() {
   const me = view?.me;
   if (guest) return <Door guest={guest} act={act} problem={problem} setProblem={setProblem} />;
   if (me && !me.name) return <AskName act={act} problem={problem} />;
-  const people = me ? me.people.map((p) => ({ ...p, photo: "", app: undefined })) : MEMBERS ? [] : PEOPLE;
   const doneAccepting = () => { setAccepting(false); window.history.replaceState(null, "", window.location.pathname); };
 
   return (
     <div ref={root} className="app-root">
       <header className="flex h-14 shrink-0 items-center justify-between px-5">
-        {MEMBERS ? (
-          <button type="button" disabled={!me} onClick={() => setSheet("you")} aria-label="You" className="press rounded-full">
-            {me ? <Face src="" name={me.name} size={44} /> : <Face src="/brand/penny-tile.jpg" size={44} priority />}
-          </button>
-        ) : there ? (
-          <button type="button" onClick={() => openLink(true)} aria-label={`Penny on ${there.app}`} className="press rounded-full">
-            <Face src={ME.photo} size={44} app={there.app === "iMessage" ? "imessage" : "telegram"} ring="ring-[#F1F1F2]" priority />
-          </button>
-        ) : (
-          <Face src={ME.photo} size={44} priority />
-        )}
-        <h1 className="sr-only">Penny</h1>
+        <button type="button" disabled={!me} onClick={() => setSheet("you")} aria-label="You" className="press rounded-full">
+          {me ? <Face src="" name={me.name} size={44} /> : <Face src="/brand/tile.jpg" size={44} priority />}
+        </button>
+        <h1 className="sr-only">{SITE_NAME}</h1>
         <button
           type="button"
           onClick={() => setLimitOpen(true)}
@@ -93,37 +88,33 @@ export default function Home() {
       </header>
 
       <div className="app-money shrink-0">
-        <Balance cents={view?.balance ?? (MEMBERS ? 0 : 10_000)} euros={me?.euros} />
-        {MEMBERS && (
-          <div className="mt-5 flex gap-2 px-5">
-            <button type="button" disabled={!me} onClick={() => setSheet("add")} className="press h-12 flex-1 rounded-[18px] bg-night text-[16px] font-bold text-white disabled:opacity-60">
-              Add money
-            </button>
-            <button type="button" disabled={!view?.balance && !me?.euros} onClick={() => setSheet("out")} className="press h-12 flex-1 rounded-[18px] bg-white text-[16px] font-bold text-night disabled:opacity-60">
-              Take out
-            </button>
-          </div>
-        )}
+        <Balance cents={view?.balance ?? 0} euros={me?.euros} />
+        <div className="mt-5 flex gap-2 px-5">
+          <button type="button" disabled={!me} onClick={() => setSheet("add")} className="press h-12 flex-1 rounded-[18px] bg-night text-[16px] font-bold text-white disabled:opacity-60">
+            Add money
+          </button>
+          <button type="button" disabled={!view?.balance && !me?.euros} onClick={() => setSheet("out")} className="press h-12 flex-1 rounded-[18px] bg-white text-[16px] font-bold text-night disabled:opacity-60">
+            Take out
+          </button>
+        </div>
       </div>
 
       <nav aria-label="People" className="app-people shrink-0">
         <ul className="no-scrollbar flex gap-1 overflow-x-auto px-2">
-          {MEMBERS && (
-            <li>
-              <button type="button" disabled={!me} onClick={() => setSheet("invite")} className="press flex w-20 flex-col items-center gap-2 rounded-2xl py-1 text-[14px] font-medium text-night">
-                <span className="grid h-14 w-14 place-items-center rounded-full bg-white"><PlusIcon className="h-6 w-6" /></span>
-                Add friend
-              </button>
-            </li>
-          )}
-          {people.map((p) => (
+          <li>
+            <button type="button" disabled={!me} onClick={() => setSheet("invite")} className="press flex w-20 flex-col items-center gap-2 rounded-2xl py-1 text-[14px] font-medium text-night">
+              <span className="grid h-14 w-14 place-items-center rounded-full bg-white"><PlusIcon className="h-6 w-6" /></span>
+              Add friend
+            </button>
+          </li>
+          {me?.people.map((p) => (
             <li key={p.id}>
               <button
                 type="button"
                 onClick={() => pick(p.name)}
                 className="press flex w-20 flex-col items-center gap-2 rounded-2xl py-1 text-[14px] font-medium text-night"
               >
-                <Face src={p.photo} name={p.name} size={56} app={p.app} ring="ring-[#F1F1F2]" priority />
+                <Face src="" name={p.name} size={56} />
                 <span className="max-w-full truncate">{p.name}</span>
               </button>
             </li>
@@ -135,11 +126,11 @@ export default function Home() {
         <h2 className="app-recents-title">Recents</h2>
         <Thread
           className="pb-[100px] pt-16"
-          lines={view?.leo ?? []}
-          ghost={ghost?.from === "leo" ? ghost : null}
-          unsent={unsent.filter((t) => t.from === "leo")}
+          lines={view?.lines ?? []}
+          ghost={ghost}
+          unsent={unsent}
           onResend={resend}
-          typing={ghost?.from === "leo"}
+          typing={!!ghost}
           approve={{ waiting: view?.waiting ?? null, face, onTap: tap, onFace: useFace }}
         />
         <div className="app-dock">
@@ -149,9 +140,9 @@ export default function Home() {
             value={draft}
             onValue={setDraft}
             placeholder="Who are we paying?"
-            label="Text Penny"
+            label={`Text ${SITE_NAME}`}
             disabled={!view || !!ghost}
-            onSend={(t) => send("leo", t)}
+            onSend={send}
           />
         </div>
       </section>
@@ -159,15 +150,16 @@ export default function Home() {
       <LimitSheet
         open={limitOpen}
         value={dailyLimit / 100}
+        busy={changing}
         onChange={(v) => setShownLimit(v * 100)}
         onClose={closeLimit}
       />
       {there && (
-        <LinkSheet solo={MEMBERS} open={linkOpen} there={there} linked={view!.linked} link={link} unlink={unlink} onClose={() => openLink(false)} />
+        <LinkSheet open={linkOpen} there={there} linked={view!.linked} link={link} unlink={unlink} onClose={() => openLink(false)} />
       )}
       {me && (
         <>
-          <AddSheet open={sheet === "add"} lines={view!.leo} act={act} setWatching={setWatching} onClose={() => setSheet(null)} />
+          <AddSheet open={sheet === "add"} lines={view!.lines} act={act} setWatching={setWatching} onClose={() => setSheet(null)} />
           <OutSheet open={sheet === "out"} balance={view!.balance} euros={me.euros} act={act} onClose={() => setSheet(null)} />
           <InviteSheet open={sheet === "invite"} people={me.people} act={act} onClose={() => setSheet(null)} />
           <YouSheet open={sheet === "you"} me={me} chat={there?.app} act={act} onChat={() => { setSheet(null); openLink(true); }} onClose={() => setSheet(null)} />

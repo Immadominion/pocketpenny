@@ -2,7 +2,7 @@
 
 One page. If a screen disagrees with this, the screen is wrong.
 
-## Two places, one Penny
+## Two places, one Pennywise
 - **The landing is the road.** A bridge at dusk, yellow vans, one huge line of type. It is loud and has one job: text Penny.
 - **The app is quiet.** One screen: your money, your people, what happened, one box. No tab bar, no send form.
 
@@ -34,7 +34,7 @@ Every number is tabular, so it keeps its width while it changes.
 - Bubbles: 22 radius, one tail, at the bottom corner of whoever spoke. Yours on the right, dark. Theirs on the left, light.
 - Cards 28, sheets 36, buttons 20, pills full. App margins 20, touch targets 44 or more.
 - One soft shadow, on things that float: the box, the phone, the slider thumb.
-- A face always carries the small mark of the chat app it lives in. That is how you see money cross from one app to another.
+- On the landing, a face carries the small mark of the chat app it lives in. That is how you see money cross from one app to another.
 
 ## Motion
 - Press: 97%. Enter: from 95% and fade, ease-out, under 300 ms. Nothing bounces. Everything can be interrupted.
@@ -51,4 +51,4 @@ Fewest words, the way you would say it to a friend. No chain or company names, n
 Drawn mock phones, thin grey cards inside cards, icon grids, gradients on text, a tab bar, a second green button on one screen.
 
 ## Checked against
-The Plinth landing for the road, Morse for the balance block and the paper-and-white layout, Revolut for the money bubble. Compared at the same height on 23 Dec 2026. Stills are in `stills/`.
+The Plinth landing for the road, Morse for the balance block and the paper-and-white layout, Revolut for the money bubble. Compared at the same height on 23 Dec 2026.

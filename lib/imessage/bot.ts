@@ -1,4 +1,4 @@
-/* Penny on iMessage. What is the same in every chat app is in lib/chat/chats.ts. This
+/* Pennywise on iMessage. What is the same in every chat app is in lib/chat/chats.ts. This
    part knows what a text there looks like, and what can go wrong with one.
 
    There is nothing to press in a text, so a yes is typed. It approves a payment only if
@@ -8,20 +8,19 @@
      and when it got here;
    - that read-back did go out, and nothing they sent in between is still on its way here;
    - it answers no other text, when they used iMessage's own reply.
-   In any other case Penny reads the payment back once more.
+   In any other case the payment is read back once more.
 
-   A forwarded iMessage looks like one they typed, so here a yes they forward to Penny is
+   A forwarded iMessage looks like one they typed, so here a yes they forward to us is
    a yes. Only the person holding the phone can do that. */
 
 import { flatten, isPlain, read } from "../brain/read.ts";
-import { createChats, type Chat, type Said, type Way } from "../chat/chats.ts";
-import type { Demo } from "../demo/demo.ts";
+import { createChats, type Said, type Way } from "../chat/chats.ts";
+import type { Accounts } from "../accounts/accounts.ts";
 import type { Keep } from "../keep.ts";
-import { PEOPLE } from "../people.ts";
 import { SendblueSaid, type Api } from "./api.ts";
 import { lock, nameFor, sender, unlock } from "./sender.ts";
 
-/** What we use of a text, once it is known to be for Penny. */
+/** What we use of a text, once it is known to be for us. */
 type Text = { who: string; handle: string; text: string; sent: number; imessage: boolean; to?: string };
 /** A text as it is written down. What it said is gone as soon as it has been dealt with. */
 type Written = { chat: string; sent: number; at: number; text?: string; to?: string; done?: true };
@@ -44,7 +43,7 @@ const REACTION = /^(?:liked|loved|disliked|laughed at|emphasi[sz]ed|questioned|r
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** What Sendblue tells about a text, as ours, or nothing when it is not a person texting Penny alone. */
+/** What Sendblue tells about a text, as ours, or nothing when it is not a person texting us alone. */
 export function parse(b: unknown, ours: string): Text | null {
   if (!b || typeof b !== "object") return null;
   const m = b as Record<string, unknown>, who = sender(m.from_number), handle = str(m.message_handle);
@@ -58,7 +57,7 @@ export function parse(b: unknown, ours: string): Text | null {
   const to = str((m.reply_to as { message_handle?: unknown } | null)?.message_handle);
   return {
     who, handle, imessage: str(m.service).toLowerCase() === "imessage",
-    // a picture may have words with it, but Penny has not seen the picture
+    // a picture may have words with it, but we have not seen the picture
     // and anything too long is only answered with that, so the rest of it is not kept
     text: m.media_url ? "" : text.slice(0, 301),
     // without a date it could be from any time, so then it is an old one
@@ -67,15 +66,15 @@ export function parse(b: unknown, ours: string): Text | null {
   };
 }
 
-/** `ours` is Penny's number, `app` is where the app lives and `site` its address, once a phone can open them. */
-export function createBot(demo: Demo, api: Api, keep: Keep, { ours, app, site, waits = WAITS, look = 700 }: { ours: string; app?: string; site?: string; waits?: number[]; look?: number }) {
+/** `ours` is our number, `app` is where the app lives and `site` its address, once a phone can open them. */
+export function createBot(accounts: Accounts, api: Api, keep: Keep, { ours, app, site, waits = WAITS, look = 700 }: { ours: string; app?: string; site?: string; waits?: number[]; look?: number }) {
   const TEXT = "imessage text", OURS = "imessage sent", NUMBER = "imessage number", last = new Map<string, number>();
   // only our own words: anything else could quote a number
   const why = (e: unknown) => (e instanceof SendblueSaid ? e.message : e instanceof Error ? e.name : "failed");
-  const oops = (e: unknown) => console.error("penny on imessage:", why(e));
+  const oops = (e: unknown) => console.error("pennywise on imessage:", why(e));
 
   const way: Way<string> = {
-    via: "imessage", app: "iMessage", from: "im",
+    via: "imessage", app: "iMessage",
     owns: (id) => typeof id === "string",
     async send(chat, words, { link, again, money } = {}) {
       const box = keep.get<{ box: string }>(NUMBER, chat);
@@ -99,7 +98,7 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { ours, app, site, w
       const flat = flatten(text);
       // it puts somebody's money in this chat, so it is read as strictly as a yes to a payment
       if (/^\W*(?:yes\W+)?(?:it\W?s |it is )?mine\W*$/.test(flat)) return isPlain(flat) || "unsure";
-      if (/^\W*(?:it\W?s )?not mine\W*$/i.test(text) || read(text, PEOPLE).answer === "no") return false;
+      if (/^\W*(?:it\W?s )?not mine\W*$/i.test(text) || read(text, []).answer === "no") return false;
     },
     isItYours: "Is it yours? Then text: it's mine",
     notByYes: "For that one, text: it's mine",
@@ -109,9 +108,9 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { ours, app, site, w
       for (const [id] of keep.all(OURS)) if (id.startsWith(`${chat} `)) keep.drop(OURS, id);
     },
   };
-  const chats = createChats<string>(demo, keep, way, { app, kind: "imessage chat" });
+  const chats = createChats<string>(accounts, keep, way, { app, kind: "imessage chat" });
 
-  /** A receipt opens through our own address, so what is under a text is Penny's. */
+  /** A receipt opens through our own address, so what is under a text is ours. */
   function short(url: string) {
     const tx = /\/tx\/([0-9a-f]{64})$/.exec(url)?.[1];
     return site && tx ? `${site}/receipt/${tx}` : url;
@@ -128,7 +127,7 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { ours, app, site, w
     if (!sent?.text || !sent.handle || sent.owed) return;
     const fate = await api.fate(sent.handle).catch(() => "going" as const);
     if (fate === "going" && n + 1 < waits.length) return later(chat, place, n + 1);
-    if (fate === "lost") console.error(`penny on imessage: a text did not arrive${sent.again ? ", twice" : ""}.`);
+    if (fate === "lost") console.error(`pennywise on imessage: a text did not arrive${sent.again ? ", twice" : ""}.`);
     if (fate === "lost" && !sent.again) return onceMore(chat, place, sent);
     keep.put(OURS, id, (fate === "hushed" ? { ...sent, owed: true } : { handle: sent.handle }) satisfies Ours);
   }
@@ -181,11 +180,11 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { ours, app, site, w
     return deal(handle);
   }
 
-  /** Doing this twice, because we were stopped in between, can only make Penny ask again. */
+  /** Doing this twice, because we were stopped in between, can only make us ask again. */
   async function deal(handle: string) {
     const { chat, sent, at, text = "", to } = keep.get<Written>(TEXT, handle)!;
     void back(chat).catch(oops);
-    await chats.take(chat, (c) => chats.hear(c, { place: Math.min(sent, at), at: sent, text, name: "", own: true, to, does: does(c, text) }));
+    await chats.take(chat, (c) => chats.hear(c, { place: Math.min(sent, at), at: sent, text, name: "", own: true, to, does: does(text) }));
     keep.put(TEXT, handle, { chat, sent, at, done: true } satisfies Written);
   }
 
@@ -199,20 +198,15 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { ours, app, site, w
     await api.send(who, SMS).catch(oops);
   }
 
-  function does(c: Chat<string>, text: string): Said["does"] {
+  function does(text: string): Said["does"] {
     const word = text.toLowerCase().replace(/[.!\s]+$/, "");
-    if (word === "start over" || word === "/new") return "new";
-    for (const w of ["start", "help", "unlink"] as const) if (word === w || word === `/${w}`) return w;
-    // there is no start button, so the first thing somebody says is a hello, unless they want something
-    const r = read(text, PEOPLE);
-    if (!chats.where(c) && !r.groups.length && !r.unclear) return "start";
+    return (["start", "help", "unlink"] as const).find((w) => word === w || word === `/${w}`);
   }
 
   let tidied = 0;
   function tidy() {
     if (Date.now() - tidied < HOUR) return;
     tidied = Date.now();
-    demo.sweep();
     const recent = new Set<string>();
     for (const [id, t] of keep.all<Written>(TEXT)) if (Date.now() - t.at < DAY) recent.add(t.chat); else if (t.done) keep.drop(TEXT, id);
     for (const [id] of keep.all(OURS)) if (Date.now() - Number(id.split(" ")[1]) > DAY) keep.drop(OURS, id);

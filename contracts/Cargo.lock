@@ -1221,43 +1221,28 @@ dependencies = [
 ]
 
 [[package]]
-name = "penny-account"
+name = "pennywise-account"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
  "p256",
- "penny-desk",
- "penny-ed25519-verifier",
- "penny-spending-limit",
- "penny-webauthn-verifier",
+ "pennywise-desk",
+ "pennywise-ed25519-verifier",
+ "pennywise-spending-limit",
+ "pennywise-webauthn-verifier",
  "soroban-sdk",
  "stellar-accounts",
 ]
 
 [[package]]
-name = "penny-desk"
+name = "pennywise-desk"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
 ]
 
 [[package]]
-name = "penny-ed25519-verifier"
-version = "0.1.0"
-dependencies = [
- "soroban-sdk",
- "stellar-accounts",
-]
-
-[[package]]
-name = "penny-market"
-version = "0.1.0"
-dependencies = [
- "soroban-sdk",
-]
-
-[[package]]
-name = "penny-spending-limit"
+name = "pennywise-ed25519-verifier"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
@@ -1265,7 +1250,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "penny-webauthn-verifier"
+name = "pennywise-market"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
+name = "pennywise-spending-limit"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+ "stellar-accounts",
+]
+
+[[package]]
+name = "pennywise-webauthn-verifier"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",

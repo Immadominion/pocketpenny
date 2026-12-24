@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
 /* ══════════════════════════════════════════════════════
-   The chat apps Penny works in, painted ONTO the bridge's central median (world x=0): a single
+   The chat apps Pennywise works in, painted ONTO the bridge's central median (world x=0): a single
    flat strip lying on the deck, its logos a scrolling texture. Being one surface
    in the scene, it's projected exactly like the road — always glued to the median
    under any parallax, fattening toward the camera and tapering to the vanishing
@@ -13,7 +13,7 @@ import * as THREE from "three";
    they all read at the median's width; a separate two-line caption stands at the near base.
    ══════════════════════════════════════════════════════ */
 
-// Only the apps Penny connects to. The pair repeats so the strip keeps the same
+// Only the apps we connect to. The pair repeats so the strip keeps the same
 // length, and so the same stretch, as the nine logos it was tuned for.
 const MARKS = ["/chat/imessage.svg", "/chat/telegram.svg"];
 const LOGOS = [...MARKS, ...MARKS, ...MARKS];

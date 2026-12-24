@@ -34,15 +34,17 @@ const nextConfig = {
   devIndicators: false,
   poweredByHeader: false,
   // always written into the build, so that the page and the server can never be about two kinds of money
-  env: { NEXT_PUBLIC_PENNY_MONEY: process.env.NEXT_PUBLIC_PENNY_MONEY?.trim() || "test" },
+  env: { NEXT_PUBLIC_MONEY: process.env.NEXT_PUBLIC_MONEY?.trim() || "practice" },
   // runs on the server only, as it is
   serverExternalPackages: ["@stellar/stellar-sdk"],
+  // the pictures are the right size already, and a door that resizes anything for anybody is work for a stranger to give us
+  images: { unoptimized: true },
   async headers() {
     // the heavy files keep for a week. Give one a new name when it changes.
     const KEEP = [{ key: "Cache-Control", value: "public, max-age=604800" }];
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
-      { source: "/:path(fonts/.*|rive/.*|danfo-3d\\.glb|cursor\\.riv|brand/penny-badge\\.webp)", headers: KEEP },
+      { source: "/:path(fonts/.*|rive/.*|danfo-3d\\.glb|cursor\\.riv|brand/badge\\.webp)", headers: KEEP },
     ];
   },
 };

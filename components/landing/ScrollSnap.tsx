@@ -56,7 +56,7 @@ export default function ScrollSnap() {
       if (snapping) return;
       // Stand down while a section transition is mid-flight (ScrollTransitions
       // owns settling in that region; snapping there fights the transition).
-      if ((window as Window & { __pennyTxActive?: boolean }).__pennyTxActive) return;
+      if ((window as Window & { __txActive?: boolean }).__txActive) return;
       const y = window.scrollY;
       const vh = window.innerHeight;
       const maxY = document.documentElement.scrollHeight - vh;

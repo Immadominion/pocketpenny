@@ -1,19 +1,22 @@
-/* Every key the demo holds comes from one secret. It is made on first run and
-   kept in a file git ignores, or given as PENNY_SEED where the site is hosted. */
+/* Every key we hold comes from one secret. It is made on first run and kept in a
+   file git ignores, or given as PENNYWISE_SEED where the site is hosted.
 
-import { createCipheriv, createDecipheriv, createECDH, createHmac, createPrivateKey, randomBytes, sign as nodeSign } from "node:crypto";
+   The word a key grows from is part of the key. Change "bank" and the house has
+   another address, and whatever was sent to the old one stays there. */
+
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
 import { HOME } from "../keep.ts";
-import { assertion, rawSignature, sha256, type Signer } from "./signing.ts";
+import type { Signer } from "./signing.ts";
 
-const FILE = join(HOME, ".penny-seed");
+const FILE = join(HOME, ".pennywise-seed");
 
 function readSeed(): Buffer {
   // building the site loads this file but signs nothing, so it gets a secret that is good for nothing
   if (process.env.NEXT_PHASE === "phase-production-build") return randomBytes(32);
-  const given = process.env.PENNY_SEED?.trim();
+  const given = process.env.PENNYWISE_SEED?.trim();
   if (!given && !existsSync(FILE)) {
     // written whole, then moved into place, so nobody ever reads half a secret
     mkdirSync(HOME, { recursive: true });
@@ -24,7 +27,7 @@ function readSeed(): Buffer {
     finally { unlinkSync(draft); }
   }
   const hex = given || readFileSync(FILE, "utf8").trim();
-  if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error(`${given ? "PENNY_SEED" : FILE} must be 64 hex characters`);
+  if (!/^[0-9a-f]{64}$/i.test(hex)) throw new Error(`${given ? "PENNYWISE_SEED" : FILE} must be 64 hex characters`);
   return Buffer.from(hex, "hex");
 }
 let seed: Buffer | undefined;
@@ -46,36 +49,8 @@ export function unsealed(box: string): string {
 
 export const keypair = (label: string) => Keypair.fromRawEd25519Seed(derive(label));
 
-/** Penny's own key: it can move up to the daily limit, and nothing else. */
-export function pennySigner(verifier: string): Signer {
-  const kp = keypair("penny");
+/** Our own key: it can move up to the daily limit, and nothing else. */
+export function helperSigner(verifier: string): Signer {
+  const kp = keypair("helper");
   return { verifier, publicKey: kp.rawPublicKey(), sign: (d) => kp.sign(d) };
-}
-
-/**
- * The owner's key for a demo account, standing in for a phone. It only opens the
- * account and adds the visitor's real passkey when they first use Face ID.
- */
-export function ownerSigner(verifier: string, label: string): Signer {
-  const ecdh = createECDH("prime256v1");
-  ecdh.setPrivateKey(derive(`owner ${label}`));
-  const publicKey = ecdh.getPublicKey();
-  const privateKey = createPrivateKey({
-    format: "jwk",
-    key: {
-      kty: "EC", crv: "P-256", d: ecdh.getPrivateKey().toString("base64url").padStart(43, "A"),
-      x: publicKey.subarray(1, 33).toString("base64url"), y: publicKey.subarray(33).toString("base64url"),
-    },
-  });
-  return {
-    verifier, publicKey,
-    sign(digest) {
-      const clientData = Buffer.from(JSON.stringify({
-        type: "webauthn.get", challenge: Buffer.from(digest).toString("base64url"), origin: "penny-demo", crossOrigin: false,
-      }));
-      const authenticatorData = Buffer.concat([sha256(Buffer.from("penny-demo")), Buffer.from([0x05]), Buffer.alloc(4)]);
-      const der = nodeSign("sha256", Buffer.concat([authenticatorData, sha256(clientData)]), privateKey);
-      return assertion({ authenticatorData, clientData, signature: rawSignature(der) });
-    },
-  };
 }

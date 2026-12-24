@@ -78,7 +78,7 @@ test("refused at the door, or failed on the way: not a no until the approval run
   }
 });
 
-test("someone else sent the same approval: the money left, and Penny says so", async () => {
+test("someone else sent the same approval: the money left, and we say so", async () => {
   for (const plan of [{ fails: 5_000 }, { rejects: true }, {}]) {
     const w = world({ ...plan, othersLandIt: true });
     assert.deepEqual(await carry(w.net, ticket, undefined, w.pace), { status: "landed" });

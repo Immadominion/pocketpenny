@@ -1,26 +1,25 @@
-/* A private chat with Penny, whichever app it is in. It starts as its own Leo,
-   with an account of its own. With a code from the app it becomes that account
-   instead, as Leo or as Maya.
+/* A private chat with Pennywise, whichever app it is in. It has no account of its
+   own: with a code from the app it becomes that account.
    This only carries words across: what they mean, and whether money may move, is
    decided in lib/brain like everywhere else. What differs from one chat app to the
    next is in its Way: lib/telegram/bot.ts and lib/imessage/bot.ts.
 
    A yes that is typed counts only if the person typed it themselves, after the
-   read-back it is for was in their chat, and only if that was the last thing Penny
+   read-back it is for was in their chat, and only if that was the last thing
    asked. Everything in a chat has a place, a number that goes up, and a yes belongs
    to the last read-back whose place is before its own.
 
-   A code can come from somebody else, so it moves the chat only once they have been
-   told what it does and have said the account is theirs. A plain yes never does. */
+   A code can come from somebody else, so it is good for nothing in a chat that is on
+   an account already. In any other it counts once they have been told whose account
+   it is, and have said that it is theirs. A plain yes never does. */
 
 import { FORWARDED } from "../brain/brain.ts";
 import { read } from "../brain/read.ts";
-import { example, EXAMPLE, list } from "../brain/say.ts";
-import { isBusy, START, type Demo, type Line } from "../demo/demo.ts";
-import { codeIn, type Side } from "../demo/link.ts";
+import { example } from "../brain/say.ts";
+import { isBusy, type Accounts, type Line, type Member } from "../accounts/accounts.ts";
+import { codeIn } from "../accounts/link.ts";
 import type { Keep } from "../keep.ts";
 import { eur, usd } from "../money.ts";
-import { PEOPLE } from "../people.ts";
 
 /** What goes under a text, where the app has something to press. */
 export type Under = {
@@ -36,8 +35,6 @@ export type Way<Id extends string | number> = {
   via: "telegram" | "imessage";
   /** what people call it */
   app: string;
-  /** what its accounts are filed under, before the chat's id */
-  from: string;
   owns(id: string | number): id is Id;
   /** Puts a text in the chat and answers with its place there. */
   send(chat: Id, text: string, under?: Under): Promise<number>;
@@ -73,8 +70,8 @@ export type Said = {
   /** typed by them, here and now: not a forward, not an edit */
   own: boolean;
   edited?: boolean;
-  /** an order to Penny herself, like /new */
-  does?: "start" | "new" | "help" | "unlink";
+  /** an order to Pennywise itself, like /help */
+  does?: "start" | "help" | "unlink";
   /** what they were answering, when the app says */
   to?: string;
 };
@@ -85,10 +82,8 @@ export type Kept<Id, Who = unknown> = {
   id: Id;
   /** who this is, where the app says */
   who?: Who;
-  /** the account this chat opened for itself */
-  own?: string;
-  /** the account it shows now, whose side of it, and the last line it was sent */
-  at?: { session: string; side: Side; shown: number };
+  /** the account it shows now, and the last line it was sent */
+  at?: { account: string; shown: number };
   /** payments still moving: the text that shows each, by line */
   money: Record<number, { message: number; text: string }>;
   /** which payment each read-back was about, by place */
@@ -100,20 +95,20 @@ export type Kept<Id, Who = unknown> = {
   joining?: { code: string; message: number; open: boolean };
   /** when they last sent a wrong code */
   wrong: number[];
-  /** the place of the newest thing Penny put here */
+  /** the place of the newest thing we put here */
   last?: number;
 };
 export type Chat<Id, Who = unknown> = Kept<Id, Who> & {
-  /** everything in a chat happens one after another, starting over included */
+  /** everything in a chat happens one after another */
   work: Promise<void>;
   queued: number;
   /** when they last wrote, for counting how much */
   recent: number[];
-  /** when Penny last said she was away, or to slow down */
+  /** when we last said that we were away, or to slow down */
   told: number;
 };
 
-/** a text older than this was sent while Penny was away */
+/** a text older than this was sent while we were away */
 export const LATE = 5 * 60_000;
 const HOUR = 3_600_000;
 /** texts and taps a minute from one person */
@@ -123,19 +118,16 @@ const WRONG_CODES = 5;
 const OWED = 20_000;
 export const AWAY = "I was away for a bit. Say that again?";
 const SLOW = "Slow down a little. Try me again in a minute.";
-const BUSY = "A lot of people are trying me right now. Come back in a few minutes.";
 const FIRST = "Wait for this one to land first.";
 const NOBODY = "I don't know you yet. Ask a friend who has me for an invitation, open your account in the app, then text me from there.";
+const TAKEN = "This chat is on an account already. To change that, text /unlink first, then send the code again.";
 const NO_CODE = "That code doesn't work. It lasts ten minutes and works once. Get a new one in the app.";
 
-const hello = (name: string) =>
-  `Hi${name ? ` ${name}` : ""}. You have ${usd(START)} of test money. You can pay ${list(PEOPLE.map((p) => p.name))}. Like: send maya 20 for dinner.`;
-
 /** `app` is where the app lives, once it has an address a phone can open. `kind` is what its chats are filed under. */
-export function createChats<Id extends string | number, Who = unknown>(demo: Demo, keep: Keep, way: Way<Id>, { app, kind }: { app?: string; kind: string }) {
+export function createChats<Id extends string | number, Who = unknown>(accounts: Accounts, keep: Keep, way: Way<Id>, { app, kind }: { app?: string; kind: string }) {
   type C = Chat<Id, Who>;
   const chats = new Map<Id, C>();
-  const oops = (e: unknown) => console.error(`penny on ${way.via}:`, way.why(e));
+  const oops = (e: unknown) => console.error(`pennywise on ${way.via}:`, way.why(e));
 
   const live = (k: Kept<Id, Who>): C => ({ ...k, work: Promise.resolve(), queued: 0, recent: [], told: 0 });
   function chatOf(id: Id): C {
@@ -143,10 +135,10 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
     if (!c) chats.set(id, c = live(keep.get<Kept<Id, Who>>(kind, `${id}`) ?? { id, money: {}, reads: {}, wrong: [] }));
     return c;
   }
-  const save = ({ id, who, own, at, money, reads, asked, joining, wrong, last }: C) =>
-    keep.put(kind, `${id}`, { id, who, own, at, money, reads, asked, joining, wrong, last } satisfies Kept<Id, Who>);
+  const save = ({ id, who, at, money, reads, asked, joining, wrong, last }: C) =>
+    keep.put(kind, `${id}`, { id, who, at, money, reads, asked, joining, wrong, last } satisfies Kept<Id, Who>);
 
-  /** Everything Penny says goes through here. */
+  /** Everything we say goes through here. */
   async function put(c: C, text: string, under?: Under): Promise<number> {
     return c.last = await way.send(c.id, text, under);
   }
@@ -154,35 +146,23 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
   /** Forgets a chat that has no account anymore. One that is being asked about a code, or guessing at them, stays. */
   function gone(c: C): boolean {
     if (where(c)) return false;
-    if (c.queued || c.wrong.some((t) => Date.now() - t < HOUR) || (c.joining?.open && demo.codeWorks(c.joining.code))) return true;
+    if (c.queued || c.wrong.some((t) => Date.now() - t < HOUR) || (c.joining?.open && accounts.codeFor(c.joining.code))) return true;
     chats.delete(c.id);
     keep.drop(kind, `${c.id}`);
     way.forget?.(c.id);
     return true;
   }
 
-  /** The account this chat is on: the one it was linked to, or its own. */
-  function where(c: C) {
-    const linked = demo.linkedTo(c.id), own = demo.find(c.own);
-    return linked ? { ...linked, linked: true } : own ? { s: own, side: "leo" as Side, linked: false } : undefined;
-  }
+  /** The account this chat is on. */
+  const where = (c: C) => accounts.linkedTo(c.id);
 
   /** Points the chat at an account, from here on. Nothing from before can reach it: not a button, not a read-back. */
-  function face(c: C, at: Pick<NonNullable<ReturnType<typeof where>>, "s" | "side">, shown = at.s.nextLine - 1) {
-    c.at = { session: at.s.id, side: at.side, shown };
-    Object.assign(c, { money: {}, reads: {}, asked: undefined });
+  function face(c: C, s?: Member) {
+    Object.assign(c, { at: s && { account: s.id, shown: s.nextLine - 1 }, money: {}, reads: {}, asked: undefined });
   }
 
   /** Who can be paid from an account. Before there is one, only what a yes looks like matters. */
-  const known = (s?: Parameters<Demo["peopleOf"]>[0]) => (s ? demo.peopleOf(s) : PEOPLE);
-
-  /** A new account of its own. */
-  function begin(c: C, greeting?: string) {
-    const s = demo.open(`${way.from}${c.id}`, demo.find(c.own), { via: way.via, hello: greeting });
-    c.own = s.id;
-    face(c, { s, side: "leo" }, 0);
-    return s;
-  }
+  const known = (s?: Member) => (s ? accounts.peopleOf(s) : []);
 
   /** One thing at a time in each chat, in the order it came. */
   function queue(chat: C, job: () => Promise<unknown>): Promise<void> {
@@ -201,24 +181,22 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
       try { await job(chat); }
       catch (e) {
         if (!isBusy(e)) throw e;
-        await once(chat, where(chat) ? SLOW : BUSY);
+        await once(chat, SLOW);
       }
     });
   }
 
-  // ---------- what Penny says ----------
+  // ---------- what we say ----------
 
-  /** Follows the app when the account under this chat was started over, or taken away. */
+  /** Follows the app when the account under this chat was taken away. */
   async function follow(c: C) {
-    const at = where(c);
-    if (c.at && (at?.s.id !== c.at.session || at.side !== c.at.side)) {
-      const before = c.asked, was = c.at;
-      if (at) face(c, at); else Object.assign(c, { at: undefined, money: {}, reads: {}, asked: undefined });
-      await takeButtons(c.id, before);
-      if (at?.linked && at.side === "leo") await put(c, `You started over in the app. You have ${usd(at.s.account.balance)}.`);
-      else if (was.session !== c.own) await put(c, "This chat isn't on that account anymore.");
-    } else if (at && !c.at) face(c, at);
-    return at;
+    const s = where(c);
+    if (s?.id === c.at?.account) return s;
+    const before = c.asked, had = !!c.at;
+    face(c, s);
+    await takeButtons(c.id, before);
+    if (had) await put(c, "This chat isn't on that account anymore.");
+    return s;
   }
 
   /** Without an answer the text is still owed, so this stops here and starts again from the same line. */
@@ -233,17 +211,17 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
   }
 
   async function show(c: C) {
-    const at = await follow(c);
-    if (!at) return;
-    const { s, side } = at, here = c.at!;
-    for (const line of [...s[side]]) {
+    const s = await follow(c);
+    if (!s) return;
+    const here = c.at!;
+    for (const line of [...s.lines]) {
       if (line.id <= here.shown) continue;
-      await owing(c, () => tell(c, line, side === "leo" ? s.account.draft : null));
+      await owing(c, () => tell(c, line, s.account.draft));
       here.shown = line.id;
       save(c);
     }
     if (c.asked && c.asked.draft !== s.account.draft?.id) { await takeButtons(c.id, c.asked); c.asked = undefined; }
-    for (const line of s[side]) {
+    for (const line of s.lines) {
       const was = c.money[line.id];
       if (!was || line.kind !== "money") continue;
       const text = sending(line), over = isOver(line);
@@ -264,12 +242,12 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
       if (!over) c.money[line.id] = { text, message };
       return;
     }
-    if (line.from !== "penny" || line.via !== way.via) return;
+    if (line.from !== "pennywise" || line.via !== way.via) return;
     const about = line.asks && line.asks === draft?.id ? line.asks : undefined;
     // a face can only be asked for in the app
     if (about && draft?.needs === "face")
       return void await put(c, `${line.text}${app ? "" : " Face ID is in the app."}`, app ? { link: { text: "Use Face ID", url: app } } : undefined);
-    const place = await put(c, line.text, about ? { ask: "yes" } : line.hello ? { group: true } : undefined);
+    const place = await put(c, line.text, about ? { ask: "yes" } : undefined);
     if (!about) return;
     c.reads[place] = about;
     for (const old of Object.keys(c.reads).slice(0, -20)) delete c.reads[Number(old)];
@@ -322,7 +300,7 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
 
   async function hear(c: C, m: Said) {
     const { text, own } = m;
-    // sent while Penny was off: nobody expects it to count now
+    // sent while we were off: nobody expects it to count now
     if (!m.edited && Date.now() - m.at > LATE) return once(c, AWAY);
     const code = own && codeIn(text.replace(/^\/start\s+/i, ""));
     if (code) return join(c, code);
@@ -333,47 +311,33 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
       const says = c.joining!.message < m.place ? way.mine?.(text) : undefined;
       // a question that never got to them was not answered, so it is asked again
       if (says === true) return !way.counts || await way.counts(c.id, c.joining!.message, m) ? joined(c, true, m.name) : join(c, c.joining!.code);
-      if (demo.codeWorks(c.joining!.code)) {
+      if (accounts.codeFor(c.joining!.code)) {
         if (says === false) return joined(c, false, m.name);
-        if (says === "unsure" || (text.length <= 300 && read(text, known(where(c)?.s)).answer)) return void await put(c, way.notByYes);
+        if (says === "unsure" || (text.length <= 300 && read(text, known(where(c))).answer)) return void await put(c, way.notByYes);
       }
     }
 
-    let at = await follow(c);
-    if (!at && demo.byInvitation) return void await put(c, NOBODY, app ? { link: { text: "Open Penny", url: app } } : undefined);
-    const again = own && m.does === "new";
-    if (own && at?.linked && m.does === "unlink") {
-      // they still have to hear how it ended
-      if (at.side === "leo" && demo.moving(at.s)) return demo.other(at.s, FIRST, at.side, way.via);
-      return demo.unlink(at.s, at.side);
+    const s = await follow(c);
+    if (!s) return void await put(c, NOBODY, app ? { link: { text: "Open Pennywise", url: app } } : undefined);
+    const say = (line: string) => accounts.other(s, line, way.via);
+    if (own && m.does === "unlink") {
+      // what just happened is told here first, and how a payment ends has to be, too
+      await show(c);
+      if (where(c) === s) return accounts.moving(s) ? say(FIRST) : accounts.unlink(s);
+      return;
     }
-    let over = !!at && again && !at.linked && !demo.moving(at.s);
-    if (at && over) {
-      // whatever happened in this chat is told before it is left behind, and a friend's payment may have set off to it meanwhile
-      do await show(c); while (c.at?.session === at.s.id && (at.s.leo.at(-1)?.id ?? 0) > c.at.shown);
-      over = !demo.moving(at.s);
-    }
-    if (!at || over) {
-      const before = c.asked, greet = own && (m.does === "start" || again);
-      at = { s: begin(c, greet ? hello(m.name) : undefined), side: "leo", linked: false };
-      await takeButtons(c.id, before);
-      if (greet) return;
-    }
-    const { s, side, linked } = at, say = (line: string) => demo.other(s, line, side, way.via);
     if (m.edited) return say("I don't read edits. Text me again.");
     if (!own) return say(FORWARDED);
     if (!text) return say("I only read texts.");
     if (text.length > 300) return say("That's a lot. Just tell me who and how much.");
-    if (again && !demo.byInvitation) return say(linked ? "Start over in the app, and this chat comes along." : FIRST);
-    if (m.does === "unlink") return say("This chat isn't linked to the app.");
-    if (m.does) return say(side === "leo" ? (demo.byInvitation ? example(known(s)) : EXAMPLE) : "I'll text you when money lands.");
+    if (m.does) return say(example(known(s)));
     void way.typing(c.id).catch(() => {});
-    // a yes is to the last thing Penny asked. If that was not this payment, it is read back again.
+    // a yes is to the last thing we asked. If that was not this payment, it is read back again.
     const about = aboutCode ? undefined : c.reads[readBack];
     const counts = !!about && (!way.counts || !read(text, known(s)).answer || await way.counts(c.id, readBack, m));
-    // that took a moment, and the app can start the account over in one
-    if (where(c)?.s !== s) return void await follow(c);
-    await demo.text(s, side, text, (draft) => counts && draft === about, { via: way.via });
+    // that took a moment, and the app can take the account away in one
+    if (where(c) !== s) return void await follow(c);
+    await accounts.text(s, text, (draft) => counts && draft === about, { via: way.via });
   }
 
   /** A code from the app. It is only asked about here: `joined` puts the chat on that account. */
@@ -382,31 +346,29 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
     const now = Date.now();
     c.wrong = c.wrong.filter((t) => now - t < HOUR);
     if (c.wrong.length >= WRONG_CODES) return void await put(c, "That's too many tries. Give it an hour.");
-    if (!demo.codeWorks(code)) {
+    const theirs = accounts.codeFor(code), on = where(c);
+    if (!theirs) {
       c.wrong.push(now);
       return void await put(c, NO_CODE);
     }
+    if (on) return void await put(c, on === theirs ? "This chat is on that account already." : TAKEN);
     const before = c.joining;
-    const message = await put(c, `This puts an app account in this chat. Whoever has that app sees what you text here. ${way.isItYours}`, { ask: "mine" });
+    const message = await put(c, `This puts ${theirs.me.name}'s account in this chat. Money for you here goes to ${theirs.me.name}, and that app shows what you text. ${way.isItYours}`, { ask: "mine" });
     c.joining = { code, message, open: true };
     if (before?.open) await takeButtons(c.id, { buttons: before.message });
   }
 
   async function joined(c: C, mine: boolean, name: string) {
-    const { code, message } = c.joining!, at = await follow(c);
-    // they still have to hear how it ended
-    if (mine && at && !at.linked && demo.moving(at.s)) return void await put(c, FIRST);
+    const { code, message } = c.joining!, on = await follow(c);
     c.joining!.open = false;
     await takeButtons(c.id, { buttons: message });
     if (!mine) return void await put(c, "Okay, nothing changed.");
-    const before = c.asked, on = demo.link(code, c.id, name || way.app, way.app);
-    if (!on) return void await put(c, NO_CODE);
-    face(c, on);
+    if (on) return void await put(c, TAKEN);
+    const s = accounts.link(code, c.id, name || way.app, way.app);
+    if (!s) return void await put(c, NO_CODE);
+    face(c, s);
     save(c);
-    await takeButtons(c.id, before);
-    await put(c, on.side === "leo"
-      ? `Linked. You have ${usd(on.s.account.balance)}, the same money as in the app.`
-      : "Linked. You're Maya now. I'll text you when money lands.");
+    await put(c, `Linked. You have ${usd(s.account.balance)}, the same money as in the app.`, { group: true });
   }
 
   function tidy() {
@@ -416,17 +378,16 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
 
   // ---------- whatever changes on an account, its chats hear of it ----------
 
-  demo.watch((s) => {
-    const on = new Set([s.linked.leo?.chat, s.linked.maya?.chat].filter((id) => id != null && way.owns(id)) as Id[]);
+  accounts.watch((s) => {
+    const on = new Set<Id>();
     // a chat that has been quiet may not be in memory, and can still be paid
-    const own = s.from?.startsWith(way.from) ? keep.get<Kept<Id, Who>>(kind, s.from.slice(way.from.length)) : undefined;
-    if (own?.at?.session === s.id) on.add(own.id);
-    for (const c of chats.values()) if (c.at?.session === s.id) on.add(c.id);
+    if (s.linked && way.owns(s.linked.chat)) on.add(s.linked.chat);
+    for (const c of chats.values()) if (c.at?.account === s.id) on.add(c.id);
     for (const id of on) { const c = chatOf(id); void queue(c, () => show(c)); }
   });
 
   return {
-    chatOf, where, queue, take, begin, follow, hear, joined, once, lost, gone,
+    chatOf, where, take, follow, hear, joined, once, lost, gone,
     has: (id: Id) => chats.has(id) || keep.get(kind, `${id}`) != null,
     /** After a restart: says what happened while nobody could. */
     wake(each: (c: C) => void = () => {}) {
@@ -439,6 +400,6 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
       }
     },
     /** For tests. */
-    busy: () => [...chats.values()].some((c) => c.queued || (where(c) && demo.moving(where(c)!.s))),
+    busy: () => [...chats.values()].some((c) => { const s = where(c); return c.queued || (s && accounts.moving(s)); }),
   };
 }

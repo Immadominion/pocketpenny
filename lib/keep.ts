@@ -1,4 +1,4 @@
-/* What Penny must not forget, in one file on disk: chats, accounts, and every
+/* What must not be forgotten, in one file on disk: chats, accounts, and every
    payment that has been approved. Whatever is put here is on the disk when `put`
    returns, so the process can stop at any moment.
 
@@ -17,7 +17,7 @@ export type Keep = {
 };
 
 /** The folder for the file and the secret. A host that gives us a disk says where it is. */
-export const HOME = process.env.PENNY_DATA?.trim() || process.env.RAILWAY_VOLUME_MOUNT_PATH || process.cwd();
+export const HOME = process.env.PENNYWISE_DATA?.trim() || process.env.RAILWAY_VOLUME_MOUNT_PATH || process.cwd();
 
 export function onDisk(file: string): Keep {
   // asked for by name, so no bundler tries to pack it
@@ -35,7 +35,7 @@ export function onDisk(file: string): Keep {
       COMMIT;`);
   } catch (e) {
     db.close();
-    throw /locked|busy/i.test(String(e)) ? new Error(`another Penny is using ${file}. Only one can.`) : e;
+    throw /locked|busy/i.test(String(e)) ? new Error(`another Pennywise is using ${file}. Only one can.`) : e;
   }
   const get = db.prepare("SELECT value FROM kept WHERE kind = ? AND id = ?");
   const all = db.prepare("SELECT id, value FROM kept WHERE kind = ?");
@@ -63,17 +63,17 @@ export function inMemory(): Keep {
 
 function openHome(): Keep {
   if (process.env.RAILWAY_ENVIRONMENT_ID && HOME === process.cwd())
-    console.warn("penny: this service has no volume, so everything is forgotten on the next deploy. Add one, at any path.");
-  const keep = onDisk(join(HOME, "penny.db"));
+    console.warn("pennywise: this service has no volume, so everything is forgotten on the next deploy. Add one, at any path.");
+  const keep = onDisk(join(HOME, "pennywise.db"));
   sameMoney(keep, MODE);
   return keep;
 }
 /** A file belongs to one kind of money for good. A site that was built for another kind may not touch it. */
 export function sameMoney(keep: Keep, mode: Mode) {
-  const was = keep.get<{ money: Mode }>("mode", "money")?.money ?? (keep.all("chat").length || keep.all("payment").length ? "test" : undefined);
-  if (was && was !== mode) throw new Error(`${join(HOME, "penny.db")} is for ${was} money, and this Penny is built for ${mode} money. Give her a folder of her own.`);
+  const was = keep.get<{ money: Mode }>("mode", "money")?.money ;
+  if (was && was !== mode) throw new Error(`${join(HOME, "pennywise.db")} is for ${was} money, and this site is built for ${mode} money. Give it a folder of its own.`);
   if (!was) keep.put("mode", "money", { money: mode });
 }
 /** Opened when first needed, never while the site is being built, and once however many copies of this file there are. */
-const store = globalThis as typeof globalThis & { __pennyKeep?: Keep };
-export const keep = (): Keep => (store.__pennyKeep ??= openHome());
+const store = globalThis as typeof globalThis & { __keep?: Keep };
+export const keep = (): Keep => (store.__keep ??= openHome());

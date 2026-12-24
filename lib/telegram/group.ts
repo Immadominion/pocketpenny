@@ -1,32 +1,31 @@
-/* Penny in a group, where real people pay each other. Everybody pays from the
-   account in their own private chat with Penny, and gets paid into theirs.
+/* Pennywise in a group. Everybody pays from the account their own private chat is
+   linked to, and gets paid into theirs.
 
-   What she keeps to here:
+   What it keeps to here:
    - Only the person who asked can approve, by tapping Yes or by typing it as a
      reply to that read-back. Everybody else's tap gets a notice only they see.
-   - She pays an account Telegram names: whose message was replied to, who was
+   - It pays an account Telegram names: whose message was replied to, who was
      picked after an @, or whose @username it is right now. A name alone is enough
      only for somebody this sender has paid before, when nobody else here has it.
    - Nothing that says what somebody has, or may still send, is said here.
      It goes to their own chat.
    - If either of them has no account yet, nothing waits for a yes. Once they do,
      the payment is read back for the first time.
-   - She gets commands and replies to her own messages, never the group's talk. */
+   - It gets commands and replies to its own messages, never the group's talk. */
 
 import { randomUUID } from "node:crypto";
+import type { Sent } from "../brain/types.ts";
 import { read } from "../brain/read.ts";
 import { isPlain, whoIs } from "../brain/words.ts";
-import { isBusy, type Demo, type Session } from "../demo/demo.ts";
-import type { Side } from "../demo/link.ts";
+import { isBusy, type Accounts, type Member } from "../accounts/accounts.ts";
 import type { Keep } from "../keep.ts";
-import { REAL } from "../mode.ts";
 import { usd, type Cents } from "../money.ts";
 import type { Person } from "../people.ts";
 import { TelegramSaid, type Api } from "./api.ts";
 import type { Entity, Message, Update, Who } from "./bot.ts";
 
 type To = {
-  /** missing when it is a @username Penny has not met */
+  /** missing when it is a @username we have not met */
   id?: number;
   name: string; full?: string; username?: string; bot?: boolean;
   /** "here": Telegram put this very person in the sender's message. The other two are looked up, and checked. */
@@ -40,22 +39,21 @@ type Order = {
   to?: To; cents?: Cents; note?: string;
   step: /** something is missing */ "asking" | /** one of them has no account yet */ "opening" | /** read back */ "waiting" | "going";
   at: number;
-  /** the sender's message, and Penny's under it */
+  /** the sender's message, and ours under it */
   reply: number; message: number; thread?: number;
-  /** what Penny's message says now */
+  /** what our message says now */
   text: string;
   /** the account it was read back from */
-  session?: string;
+  account?: string;
 };
 type Kept = { id: number; orders: Order[] };
 type Group = Kept & {
   /** everything in a group happens one after another, so two taps at once are not */
   work: Promise<void>; queued: number;
-  /** when Penny last spoke, and last said hello or sorry */
+  /** when we last spoke, and last said hello or sorry */
   said: number[]; hello: number; sorry: number;
   clock?: NodeJS.Timeout;
 };
-type Account = { s: Session; side: Side };
 type Tap = NonNullable<Update["callback_query"]>;
 
 /** a read-back or a question nobody answered in this long is over */
@@ -64,7 +62,7 @@ const A_DAY = 24 * 3_600_000;
 const LATE = 5 * 60;
 /** Telegram allows a bot 20 messages a minute in a group. The rest is for how payments end. */
 const A_MINUTE = 14;
-/** texts, and taps, a minute from one person, in all groups together. Texts make Penny speak, so there are fewer of those. */
+/** texts, and taps, a minute from one person, in all groups together. Texts make us speak, so there are fewer of those. */
 const TEXTS = 8, TAPS = 20;
 const MOST = 100;
 /** invitations one person can have open in a group */
@@ -72,7 +70,7 @@ const INVITES = 3;
 const AWAY = "I was away for a bit. Say that again?";
 const SLOW = "Slow down a little. Try me again in a minute.";
 const OLD = "That one's old, so I left it.";
-const HELLO = `Hi, I'm Penny. Reply to someone with /pay 10 and they have $10.${REAL ? "" : " It's test money."}`;
+const HELLO = "Hi, I'm Pennywise. Reply to someone with /pay 10 and they have $10.";
 /** Stand in for the people Telegram marked, while the words around them are read. */
 const NAMES = ["quillova", "brimzeth", "dorvanik"];
 const ABOUT_THEM = ["balance", "limit", "history", "received"];
@@ -86,6 +84,8 @@ export const firstName = (w: Who) => plain(w.first_name).slice(0, 30);
 const nameOf = (w: Who) => firstName(w) || (w.username ? `@${w.username}` : "Someone");
 const person = (w: Who, by: To["by"]): To =>
   ({ id: w.id, name: nameOf(w), full: plain(`${w.first_name ?? ""} ${w.last_name ?? ""}`).slice(0, 50) || nameOf(w), username: w.username, bot: w.is_bot, by });
+/** Paid in a group, so Telegram knows who it is. A friend from the app is somebody else's kind of name. */
+const here = (x: Sent) => x.person.id.startsWith("tg");
 const NO = /^\W*(?:no|not|nah|nope|cancel|stop|wrong|oops|don['’]?t)\b/i;
 const LONG = "That's a lot. Just tell me who and how much.";
 /** Enough to tell two people with one name apart. */
@@ -96,16 +96,16 @@ const what = (o: Order) => `${usd(o.cents!)} to ${label(o.to!)}${forNote(o)}`;
 const isNotice = (m: Message) => !!m.sender_chat || Object.keys(m).some((k) => /^(new_chat|left_chat|forum_topic|general_forum|group_chat|supergroup_chat|migrate|pinned|video_chat|message_auto)/.test(k));
 
 export type Outside = {
-  demo: Demo; api: Api; keep: Keep; kind: string;
+  accounts: Accounts; api: Api; keep: Keep; kind: string;
   /** the bot's own username, once Telegram has said it */
   me(): string | undefined;
-  /** the account somebody opened in their private chat. This never opens one. */
-  account(id: number): Account | undefined;
-  /** everybody who has a private chat with Penny, as Telegram last described them */
+  /** the account somebody's private chat is on */
+  account(id: number): Member | undefined;
+  /** everybody who has a private chat with us, as Telegram last described them */
   people: Map<number, Who>;
 };
 
-export function createGroups({ demo, api, keep, kind, me, account, people }: Outside) {
+export function createGroups({ accounts, api, keep, kind, me, account, people }: Outside) {
   const groups = new Map<number, Group>();
   const recent = new Map<string, number[]>();
 
@@ -125,8 +125,8 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
     g.queued++;
     g.work = g.work.then(job).then(() => {}, async (e) => {
       if (isBusy(e)) return once(g, SLOW);
-      console.error("penny in a group:", e instanceof Error ? e.message : "failed");
-    }).then(() => { save(g); wind(g); }).catch((e) => console.error("penny in a group:", e instanceof Error ? e.message : "failed"))
+      console.error("pennywise in a group:", e instanceof Error ? e.message : "failed");
+    }).then(() => { save(g); wind(g); }).catch((e) => console.error("pennywise in a group:", e instanceof Error ? e.message : "failed"))
       .finally(() => { g.queued--; });
     return g.work;
   }
@@ -134,7 +134,7 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
   // ---------- speaking ----------
 
   type Under = { reply?: number; thread?: number; buttons?: object[][]; hint?: string; entities?: Entity[] };
-  /** One message, under the one it answers. Nothing when she has said enough for this minute. */
+  /** One message, under the one it answers. Nothing when enough was said for this minute. */
   async function say(g: Group, text: string, { reply, thread, buttons, hint, entities }: Under = {}, must = false): Promise<number | undefined> {
     const now = Date.now();
     g.said = g.said.filter((t) => now - t < 60_000);
@@ -164,9 +164,9 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
     g.hello = Date.now();
     await say(g, HELLO);
   }
-  const openPenny = (start = true) => [[{ text: "Open Penny", url: `https://t.me/${me()}${start ? "?start=group" : ""}` }]];
+  const openChat = (start = true) => [[{ text: "Open Pennywise", url: `https://t.me/${me()}${start ? "?start=group" : ""}` }]];
 
-  /** Changes what Penny's message about a payment says. False when it cannot be changed anymore. */
+  /** Changes what our message about a payment says. False when it cannot be changed anymore. */
   async function change(g: Group, o: Order, text: string): Promise<boolean> {
     if (!o.message) return false;
     if (o.text === text) return true;
@@ -196,12 +196,12 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
   }
 
   /** Whether that name could be anybody else in this group. Not knowing counts as yes. */
-  async function sharesName(g: Group, to: To, s: Session, by: number) {
+  async function sharesName(g: Group, to: To, s: Member, by: number) {
     const others = new Map<number, string | undefined>();
     for (const p of people.values()) if (same(firstName(p), to.name)) others.set(p.id, to.name);
     for (const o of g.orders) if (o.to?.id != null && same(o.to.name, to.name)) others.set(o.to.id, to.name);
     // friends of the sender may have taken the name since
-    const friends = [...new Set(s.account.sent.filter((x) => x.into).map((x) => Number(x.person.id.slice(2))).reverse())].slice(0, 10);
+    const friends = [...new Set(s.account.sent.filter(here).map((x) => Number(x.person.id.slice(2))).reverse())].slice(0, 10);
     for (const id of friends) if (!others.has(id)) others.set(id, undefined);
     others.delete(to.id!);
     others.delete(by);
@@ -213,8 +213,8 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
     return false;
   }
 
-  /** The words of a text that somebody here goes by, as far as Penny knows: friends of the sender, and people of hers in this group. */
-  async function namesIn(g: Group, text: string, s?: Session) {
+  /** The words of a text that somebody here goes by, as far as we know: friends of the sender, and people we know in this group. */
+  async function namesIn(g: Group, text: string, s?: Member) {
     const words = new Set(text.toLowerCase().match(/[\p{L}\p{M}]+/gu)), names = new Set<string>();
     for (const x of s?.account.sent ?? []) if (x.into && words.has(x.person.name.toLowerCase())) names.add(x.person.name.toLowerCase());
     let asked = 0;
@@ -228,8 +228,8 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
 
   // ---------- what was said ----------
 
-  /** Where the words for Penny start, if there are any. Everything else in the group is none of her business. */
-  function forPenny(m: Message): { command?: "pay" | "hello"; from: number } | undefined {
+  /** Where the words for us start, if there are any. Everything else in the group is none of our business. */
+  function forUs(m: Message): { command?: "pay" | "hello"; from: number } | undefined {
     const text = m.text ?? "", name = me();
     if (!text || !name || m.forward_origin || m.via_bot) return;
     const c = /^\/(\w+)(?:@(\w+))?\s*/.exec(text);
@@ -247,7 +247,7 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
 
   /** Who, how much and what for. People are the ones Telegram marks, or this sender has paid before.
       Any word that may be somebody else's name is asked about, never passed over. */
-  function understand(m: Message, { from, command }: { from: number; command?: string }, on: Order | undefined, names: Set<string>, s?: Session) {
+  function understand(m: Message, { from, command }: { from: number; command?: string }, on: Order | undefined, names: Set<string>, s?: Member) {
     const asked = on?.step === "asking";
     const text = m.text!, marked: To[] = [];
     let words = command || asked ? "pay " : "", at = from;
@@ -303,17 +303,17 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
   }
 
   /** People this sender has paid, with their name typed letter for letter, and not in the note. Two of them with one name are neither. */
-  function paidBefore(s: Session | undefined, words: string[]): Person[] {
-    const all = new Map(s?.account.sent.filter((x) => x.into && words.some((w) => same(w, x.person.name))).map((x) => [x.person.id, x.person]));
+  function paidBefore(s: Member | undefined, words: string[]): Person[] {
+    const all = new Map(s?.account.sent.filter((x) => here(x) && words.some((w) => same(w, x.person.name))).map((x) => [x.person.id, x.person]));
     // and nobody beside them whose name is nearly the same
     return [...all.values()].filter((p, _, list) => list.filter((q) => same(q.name, p.name)).length === 1 && !words.some((w) => !same(w, p.name) && whoIs(w.toLowerCase(), [p])));
   }
 
-  async function onMessage(g: Group, m: Message, said: NonNullable<ReturnType<typeof forPenny>>) {
+  async function onMessage(g: Group, m: Message, said: NonNullable<ReturnType<typeof forUs>>) {
     if (Date.now() / 1_000 - m.date > LATE) return once(g, AWAY);
     if (said.command === "hello") return hello(g);
     const by = m.from!, mine = account(by.id), { command } = said, thread = m.is_topic_message ? m.message_thread_id : undefined;
-    // their own payment, when they reply to what Penny said about it
+    // their own payment, when they reply to what we said about it
     const on = command ? undefined : g.orders.find((o) => o.message === m.reply_to_message!.message_id && o.by === by.id && o.step !== "going");
     // whatever a very long text says, it is not a payment, and not a yes to one
     if (m.text!.length > 300) {
@@ -321,8 +321,8 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
       if (on) { drop(g, on); save(g); await takeButtons(g, on); }
       return void await say(g, LONG, { reply: m.message_id, thread });
     }
-    const r = understand(m, said, on, await namesIn(g, m.text!, mine?.s), mine?.s);
-    // under one of Penny's messages people also just talk
+    const r = understand(m, said, on, await namesIn(g, m.text!, mine), mine);
+    // under one of our messages people also just talk
     const change = !!on && (!!r.to || !!r.which || r.many || r.cents != null || !!r.why || !!r.note || !!r.scale);
     const full = r.verb && !!(r.to || r.which) && r.cents != null;
     const answer = command ? undefined : read(m.text!, []).answer ?? (on && !change && NO.test(m.text!) ? "no" : undefined);
@@ -334,7 +334,7 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
       return;
     }
     if (r.asks && ABOUT_THEM.includes(r.asks) && !r.to && r.cents == null && mine) {
-      await demo.text(mine.s, mine.side, m.text!.slice(said.from), () => false, { via: "telegram" });
+      await accounts.text(mine, m.text!.slice(said.from), () => false, { via: "telegram" });
       return inTheirChat(g, m.message_id, thread);
     }
     if (!command && !change && !full) return;
@@ -349,7 +349,7 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
     }, r.why || (r.later ? "I can only send right now, not later. " : ""), r.which);
   }
 
-  const inTheirChat = (g: Group, reply: number, thread?: number) => say(g, "Answered in our chat.", { reply, thread, buttons: openPenny(false) });
+  const inTheirChat = (g: Group, reply: number, thread?: number) => say(g, "Answered in our chat.", { reply, thread, buttons: openChat(false) });
 
   // ---------- one payment, a step at a time ----------
 
@@ -370,11 +370,7 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
     const over = (text: string) => say(g, text, { reply: o.reply, thread: o.thread }).then(() => {});
 
     const mine = account(o.by);
-    if (!mine) return put("opening", "You're not on Penny yet, so nothing was sent.", { buttons: openPenny() });
-    if (mine.side === "maya") {
-      demo.other(mine.s, "This chat is Maya's, and she can only get money. Text /unlink to have your own.", "maya", "telegram");
-      return void await inTheirChat(g, o.reply, o.thread);
-    }
+    if (!mine) return put("opening", "You're not on Pennywise yet, so nothing was sent.", { buttons: openChat() });
     const whoIsIt = (name: string) => put("asking", `${lead}Which ${name}? Type @ and pick them, or reply to them with /pay ${o.cents ? usd(o.cents).slice(1) : 10}.`, { hint: "@name" });
     if (which) return whoIsIt(which);
     if (!o.to) return o.cents ? put("asking", `${lead}Who gets the ${usd(o.cents)}?`, { hint: "@name" }) : put("asking", `${lead}Who, and how much?`, { hint: "@name 10 for lunch" });
@@ -387,25 +383,21 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
     if (o.to.id === o.by) return over("That's you.");
     if (o.to.id != null) {
       const seen = await look(g, o.to.id), { by, name, username } = o.to;
-      // whoever has that @username now is not the one Penny met
+      // whoever has that @username now is not the one we met
       if (seen && by === "username" && !same(seen.user.username, username)) o.to = { username, name: `@${username}`, by };
       else if (seen && !seen.here) return over(`${label(o.to)} isn't in this group, so nothing was sent.`);
-      else if (by === "name" && (!seen || !same(firstName(seen.user), name) || await sharesName(g, o.to, mine.s, o.by))) { o.to = undefined; return whoIsIt(name); }
+      else if (by === "name" && (!seen || !same(firstName(seen.user), name) || await sharesName(g, o.to, mine, o.by))) { o.to = undefined; return whoIsIt(name); }
       else if (by === "username" && !seen) return over(`I can't tell if ${label(o.to)} is in this group. Reply to them with /pay instead.`);
       else if (seen) o.to = person(seen.user, by);
     }
     const to = o.to, theirs = to.id == null ? undefined : account(to.id);
-    if (!theirs) return put("opening", `${label(to)} isn't on Penny yet, so nothing was sent.`, { buttons: openPenny() });
-    if (theirs.side === "maya" || theirs.s === mine.s) {
-      // whose account they are on is not for the group
-      demo.other(mine.s, `${to.name} can't get money here yet.`, "leo", "telegram");
-      return void await inTheirChat(g, o.reply, o.thread);
-    }
+    if (!theirs) return put("opening", `${label(to)} isn't on Pennywise yet, so nothing was sent.`, { buttons: openChat() });
+    if (theirs === mine) return over("That's you.");
     if (!o.cents) return put("asking", `${lead}How much for ${to.name}?`, { hint: "10 for lunch" });
 
-    const why = demo.cannotSend(mine.s, o.cents);
-    if (why) return stopped(g, o, mine.s, why);
-    o.session = mine.s.id;
+    const why = accounts.cannotSend(mine, o.cents);
+    if (why) return stopped(g, o, mine, why);
+    o.account = mine.id;
     const text = `${lead}${what(o)}. Send it?`, name = label(to);
     await put("waiting", text, {
       buttons: [[{ text: "Not now", callback_data: `no ${o.id}` }, { text: "Yes", callback_data: `yes ${o.id}`, style: "success" }]],
@@ -415,8 +407,8 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
   }
 
   /** Too much for today, or more than they have: they read why in their own chat. */
-  async function stopped(g: Group, o: Order, s: Session, why: string) {
-    demo.other(s, `${why} I left the ${usd(o.cents!)} to ${o.to!.name}.`, "leo", "telegram");
+  async function stopped(g: Group, o: Order, s: Member, why: string) {
+    accounts.other(s, `${why} I left the ${usd(o.cents!)} to ${o.to!.name}.`, "telegram");
     await inTheirChat(g, o.reply, o.thread);
   }
 
@@ -434,19 +426,20 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
     // from here to the payment nothing waits, so nothing can change in between
     const mine = account(o.by), theirs = account(o.to!.id!);
     // it was read back from another account, or theirs is gone
-    if (mine?.side !== "leo" || mine.s.id !== o.session || theirs?.side !== "leo" || theirs.s === mine.s) return leave(not);
-    const { id, cents, note, to, from } = o;
-    const why = demo.give(mine.s, theirs.s, { id, cents: cents!, note, from, person: { id: `tg${to!.id}`, name: to!.name, photo: "", app: "telegram", currency: "USD", they: "They get" } });
-    if (why) { await leave(not); return stopped(g, o, mine.s, why); }
+    if (!mine || mine.id !== o.account || !theirs || theirs === mine) return leave(not);
+    const { id, cents, note, to } = o, { username } = people.get(o.by) ?? {};
+    // a @username cannot be made to read like something we would say. A first name can
+    const why = accounts.give(mine, theirs, { id, cents: cents!, note, from: username ? `@${username}` : "Someone", person: { id: `tg${to!.id}`, name: to!.name, currency: "USD" } });
+    if (why) { await leave(not); return stopped(g, o, mine, why); }
     o.step = "going";
     save(g);
     await follow(g, o);
   }
 
-  /** Keeps Penny's message in step with the money, until it has ended and the group has heard. */
+  /** Keeps our message in step with the money, until it has ended and the group has heard. */
   async function follow(g: Group, o: Order): Promise<void> {
     if (!g.orders.includes(o)) return;
-    const s = demo.find(o.session), p = s?.account.sent.find((x) => x.id === o.id);
+    const s = accounts.find(o.account), p = s?.account.sent.find((x) => x.id === o.id);
     if (!p && o.step !== "going") return;
     o.step = "going";
     const end = !p || p.status === "landed" || p.status === "failed";
@@ -456,13 +449,13 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
       : p.status === "landed" ? `${o.from} sent ${o.to!.name} ${usd(o.cents!)}${forNote(o)}.`
       : `${p.status === "unsure" ? "Still on its way" : "Sending"}: ${what(o)}.`;
     try {
-      // somebody deleted Penny's message, or the group is a new one: how it ended is told anyway
+      // somebody deleted our message, or the group is a new one: how it ended is told anyway
       if (!(await change(g, o, text)) && end) await say(g, text, { reply: o.reply, thread: o.thread }, true);
     } catch (e) {
       const lost = !(e instanceof TelegramSaid) || e.code === 0 || e.code === 429 || e.code >= 500;
       if (end && lost) setTimeout(() => void queue(g, () => follow(g, o)), 20_000).unref();
       if (lost || !end) throw e;
-      console.error("penny in a group:", (e as Error).message);
+      console.error("pennywise in a group:", (e as Error).message);
     }
     if (end) drop(g, o);
   }
@@ -515,7 +508,7 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
     const now = Date.now();
     if (recent.size > 2_000) for (const [who, times] of recent) if (now - times.at(-1)! > 60_000) recent.delete(who);
     if (groups.size > 1_000) for (const [at, g] of groups) if (!g.orders.length && !g.queued && now - Math.max(g.hello, g.said.at(-1) ?? 0) > 60_000) groups.delete(at);
-    // what she turned away does not count, so a minute's rest is always enough
+    // what was turned away does not count, so a minute's rest is always enough
     const times = (recent.get(key) ?? []).filter((t) => now - t < 60_000);
     if (times.length >= each) return true;
     recent.set(key, [...times, now]);
@@ -532,7 +525,7 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
       const old = groupOf(m.migrate_from_chat_id ?? place.id), id = m.migrate_to_chat_id ?? place.id;
       return queue(old, async () => move(old, id));
     }
-    const from = tap?.from ?? m?.from, said = m && forPenny(m);
+    const from = tap?.from ?? m?.from, said = m && forUs(m);
     // an anonymous admin or a channel is not anybody, so it has no money
     if (!from || from.is_bot || m?.sender_chat || (!tap && !said)) return done;
     if (people.has(from.id)) people.set(from.id, from);
@@ -566,8 +559,8 @@ export function createGroups({ demo, api, keep, kind, me, account, people }: Out
   return {
     receive, opened,
     /** Something changed on an account: the groups waiting for its payments hear of it. */
-    changed(s: Session) {
-      for (const g of groups.values()) for (const o of g.orders) if (o.session === s.id && o.step === "going") void queue(g, () => follow(g, o));
+    changed(s: Member) {
+      for (const g of groups.values()) for (const o of g.orders) if (o.account === s.id && o.step === "going") void queue(g, () => follow(g, o));
     },
     busy: () => [...groups.values()].some((g) => g.queued),
   };

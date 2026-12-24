@@ -1,4 +1,4 @@
-/** Money is always whole cents. Nothing in Penny adds or compares floats. */
+/** Money is always whole cents. Nothing here adds or compares floats. */
 export type Cents = number;
 
 const fmt = (cents: Cents, sign: string, forceCents: boolean) => {

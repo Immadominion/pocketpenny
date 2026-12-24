@@ -1,4 +1,4 @@
-/* Talking to Sendblue, who carry Penny's iMessages. A phone number is in most of what
+/* Talking to Sendblue, who carry our iMessages. A phone number is in most of what
    is sent and in much of what comes back, so an error here only ever holds a status and
    one of their own fixed words, never anything they wrote out. */
 

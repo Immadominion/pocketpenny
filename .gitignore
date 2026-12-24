@@ -5,7 +5,7 @@ next-env.d.ts
 *.tsbuildinfo
 target/
 
-# fetched from Fontshare when Penny is built. Their licence does not let us pass them on
+# fetched from Fontshare when the site is built. Their licence does not let us pass them on
 public/fonts/ClashDisplay-*
 public/fonts/Satoshi-*
 
@@ -17,6 +17,6 @@ public/fonts/Satoshi-*
 
 .DS_Store
 
-# the demo's one secret, and everything it must not forget. Both are made on first run
-.penny-seed
-penny.db*
+# the one secret, and everything it must not forget. Both are made on first run
+.pennywise-seed
+pennywise.db*

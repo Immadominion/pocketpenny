@@ -5,7 +5,7 @@ import homeShot from "@/public/brand/home.png";
 import { useState } from "react";
 import { Bubble } from "@/components/chat/Bubble";
 import { LimitDial } from "@/components/LimitDial";
-import { APP_URL, SAMPLE_EUROS, TRY_URL } from "@/lib/site";
+import { APP_URL, SAMPLE_EUROS, SITE_NAME } from "@/lib/site";
 import { ArrowUpIcon } from "@/components/app/icons";
 import { ArrowRight } from "./icons";
 import { Reveal } from "./Reveal";
@@ -38,7 +38,7 @@ export default function Money() {
           <Reveal delay={70} className="col-span-2 md:row-span-2">
             <a
               href={APP_URL}
-              aria-label="Open Penny"
+              aria-label={`Open ${SITE_NAME}`}
               className="press relative block h-full min-h-[320px] overflow-hidden rounded-[28px] bg-[linear-gradient(180deg,#84bde3,#c4dbe1_62%,#ece3cf)]"
             >
               <div className="absolute left-1/2 top-[58px] w-[270px] -translate-x-1/2 overflow-hidden rounded-t-[36px] border-[7px] border-b-0 border-night bg-[#F1F1F1] shadow-[0_24px_60px_-24px_rgba(20,24,28,0.45)]">
@@ -56,7 +56,7 @@ export default function Money() {
                   Just say yes.
                 </h2>
                 <p className="mt-2 max-w-[36ch] text-[17px] leading-relaxed text-ink/65">
-                  Up to this much a day. Above it, Penny asks for Face ID.
+                  Up to this much a day. Above it, {SITE_NAME} asks for Face ID.
                 </p>
               </div>
             </div>
@@ -77,13 +77,13 @@ export default function Money() {
 
           <Reveal delay={280} className="col-span-1">
             <div className="grid h-full min-h-[152px] place-items-center rounded-[28px] bg-[linear-gradient(180deg,#5c9fd6,#b9d9ee)]">
-              <Image src="/brand/penny.png" alt="" width={236} height={236} className="w-[118px]" />
+              <Image src="/brand/coin.webp" alt="" width={236} height={236} className="w-[118px]" />
             </div>
           </Reveal>
 
           <Reveal delay={350} className="col-span-1">
             <a
-              href={TRY_URL}
+              href={APP_URL}
               className="press group flex h-full min-h-[152px] flex-col justify-between rounded-[28px] border border-ink/10 bg-white p-5"
             >
               <span aria-hidden className="flex h-[52px] items-center justify-between gap-2 rounded-full bg-mist pl-5 pr-1.5 text-[17px] text-ink">
@@ -93,7 +93,7 @@ export default function Money() {
                 </span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-[17px] font-bold text-jade-600">
-                Try it here
+                Open the app
                 <ArrowRight className="arrow-slide h-4 w-4" />
               </span>
             </a>

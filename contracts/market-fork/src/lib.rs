@@ -1,11 +1,10 @@
 //! Runs our market contract against the real thing: Aquarius' router and pools,
 //! Reflector, and both coins, with their own code and the state they had when
 //! `scripts/fork-market.mjs` copied them. Only our contract and the dollars in
-//! Leo's account are made up. It uses the very file that would be put on the
-//! network, so build that first:
+//! Leo's account are made up. It uses the very file that is put on the network,
+//! the one in contracts/wasm:
 //!
-//!     stellar contract build --package penny-market
-//!     cd market-fork && cargo test
+//!     cd contracts/market-fork && cargo test
 #![cfg(test)]
 use soroban_sdk::{
     testutils::{
@@ -19,7 +18,7 @@ use soroban_sdk::{
 use std::{collections::BTreeMap, rc::Rc, vec::Vec as List};
 
 mod ours {
-    soroban_sdk::contractimport!(file = "../target/wasm32v1-none/release/penny_market.wasm");
+    soroban_sdk::contractimport!(file = "../wasm/market.wasm");
 }
 use ours::{Client as MarketClient, Config, Error};
 

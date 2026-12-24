@@ -19,7 +19,7 @@ export type Draft = {
   needs: "yes" | "face";
 };
 
-/** The one thing Penny still has to know before reading anything back. */
+/** The one thing still missing before anything can be read back. */
 export type Open = {
   missing: "amount" | "who" | "split" | "which";
   legs: { person: Person; cents?: Cents; note?: string }[];
@@ -50,36 +50,30 @@ export type Account = {
   sentToday: Cents;
   /** euros per dollar, in millionths, after the desk's cut */
   rateMicros: number;
-  /** the most test euros that could land right now */
-  euroRoom?: Cents;
   draft: Draft | null;
   open: Open | null;
   sent: Sent[];
-  /** somebody with money of their own: they can add to it, and they pick who they pay */
-  member?: boolean;
   /** euros they were paid. They can only be taken out. */
-  euros?: Cents;
+  euros: Cents;
   /** the most one person can get at once */
   most?: Cents;
   /** the least one person can get at once, and how many payments go out in a day. Each one costs us a fee. */
   least?: Cents;
   aDay?: number;
   /** what other people paid in here */
-  got?: Received[];
-  /** this chat has nowhere to ask for a face, so the daily limit is the most it can send */
-  noFace?: boolean;
+  got: Received[];
   /** counts up, so every read-back gets its own id */
   seq: number;
 };
 
 export type Outcome = {
   account: Account;
-  /** what Penny says, in order. If a payment is waiting, the last line is the one that asks about it. */
+  /** the answer, in order. If a payment is waiting, the last line is the one that asks about it. */
   say: string[];
   /** approved just now: these go out */
   pay?: Sent[];
 };
 
-export const newAccount = (a: Pick<Account, "balance" | "rateMicros"> & Partial<Account>): Account => ({
-  dailyLimit: 5_000, sentToday: 0, draft: null, open: null, sent: [], seq: 0, ...a,
+export const newAccount = (a: Partial<Account> = {}): Account => ({
+  balance: 0, euros: 0, dailyLimit: 5_000, sentToday: 0, rateMicros: 0, draft: null, open: null, sent: [], got: [], seq: 0, ...a,
 });

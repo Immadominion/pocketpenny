@@ -13,13 +13,13 @@ export class TelegramSaid extends Error {
 export type Api = <T = unknown>(method: string, params?: object, seconds?: number) => Promise<T>;
 
 /** Tries again when the line is bad or Telegram asks for a break. Any other no is final. */
-export function createApi(token: string, base = "https://api.telegram.org", tries = 5): Api {
+export function createApi(token: string, tries = 5): Api {
   return async <T>(method: string, params: object = {}, seconds = 15): Promise<T> => {
     for (let n = 1; ; n++) {
       let wait = Math.min(2 ** (n - 1), 15);
       let no = new TelegramSaid(0, `${method}: no answer`);
       try {
-        const res = await fetch(`${base}/bot${token}/${method}`, {
+        const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(params), signal: AbortSignal.timeout(seconds * 1_000),
         });
         const said = await res.json() as { ok: boolean; result: T; description?: string; parameters?: { retry_after?: number; migrate_to_chat_id?: number } };

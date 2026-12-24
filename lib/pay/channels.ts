@@ -1,17 +1,16 @@
-/* What every Penny needs to send anything: patience, and a few accounts to send
+/* What it takes to send anything: patience, and a few accounts to send
    from. An account can have one transaction in the air at a time, so payments
    share a handful of them. */
 
 import type { Keypair } from "@stellar/stellar-sdk";
 import { keep } from "../keep.ts";
-import { MEMBERS } from "../mode.ts";
-import { keypair, pennySigner } from "./keys.ts";
+import { helperSigner, keypair } from "./keys.ts";
 import { net } from "./network.ts";
 import { openBook, type Book } from "./once.ts";
 
-export const channels = Array.from({ length: MEMBERS ? 3 : 5 }, (_, i) => keypair(`channel ${i}`));
-/** Penny's own key. The accounts let it move so many dollars a day, and nothing else. */
-export const penny = pennySigner(net.keyVerifier);
+export const channels = Array.from({ length: 3 }, (_, i) => keypair(`channel ${i}`));
+/** Our own key. The accounts let it move so many dollars a day, and nothing else. */
+export const helper = helperSigner(net.keyVerifier);
 
 export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Keeps at it for as long as a bad line may last. Only for things that are safe to do twice. */
@@ -21,7 +20,7 @@ export async function retry<T>(what: string, seconds: number, fn: () => Promise<
     try { return await fn(); }
     catch (e) {
       if (isFinal(e) || Date.now() > giveUp) throw e;
-      console.warn(`penny: ${what}, try ${i}: ${(e as Error).message}`);
+      console.warn(`pennywise: ${what}, try ${i}: ${(e as Error).message}`);
       await pause(Math.min(1_000 * i, 5_000));
     }
   }

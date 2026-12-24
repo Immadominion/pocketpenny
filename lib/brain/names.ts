@@ -1,5 +1,5 @@
 /* What somebody may be called. Money hangs on it, so a name that could be taken for
-   one of Penny's words, or for somebody else, is not one. Pure, because the page asks too. */
+   one of our words, or for somebody else, is not one. Pure, because the page asks too. */
 
 import type { Person } from "../people.ts";
 import { read } from "./read.ts";

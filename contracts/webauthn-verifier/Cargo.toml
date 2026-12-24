@@ -1,5 +1,5 @@
 [package]
-name = "penny-webauthn-verifier"
+name = "pennywise-webauthn-verifier"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

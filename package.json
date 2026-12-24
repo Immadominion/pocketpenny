@@ -1,5 +1,5 @@
 {
-  "name": "penny",
+  "name": "pennywise",
   "private": true,
   "version": "0.1.0",
   "description": "A contact you text to send money.",
@@ -11,9 +11,7 @@
     "build": "next build",
     "start": "next start -p ${PORT:-5210}",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-timeout=30000 'lib/**/*.test.ts'",
-    "crowd": "node scripts/crowd.mjs",
-    "kill": "node scripts/kill.mjs",
+    "test": "node --test --test-force-exit --test-timeout=15000 'lib/**/*.test.ts'",
     "people": "node scripts/people.mjs",
     "check": "node scripts/check.mjs"
   },
