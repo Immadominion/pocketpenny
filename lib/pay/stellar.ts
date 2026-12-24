@@ -68,8 +68,8 @@ export const network: Network = {
   async moneyLeft({ before, until }) {
     if (!before) return false;
     const token = before.coin === "EUR" ? net.euro.contract : net.dollar.contract;
-    const listed = await transfersFrom(before.account, token, until, signedMark(before.payment, until));
-    return itLeft(before.dollars, await balanceOf(token, before.account), listed);
+    const { listed, latest } = await transfersFrom(before.account, token, until, signedMark(before.payment, until));
+    return itLeft(before.dollars, await balanceOf(token, before.account), listed, latest - until < CATCHES_UP);
   },
   async ledger() {
     const [a, b] = await Promise.all([within(8_000, server.getLatestLedger()), horizonJson("/ledgers?order=desc&limit=1")]);
@@ -79,32 +79,38 @@ export const network: Network = {
 
 /** What left this account in this coin until the approval ran out, and whether it carried this payment's mark.
     It looks back some ten minutes before the approval too: a payment from then may explain a balance that was counted late.
-    Undefined when the server was off for days, because nobody lists transfers that old. */
-const LOOKS_BACK = 120, MOST_LISTED = 200;
-async function transfersFrom(account: string, token: string, until: number, mark: Buffer): Promise<{ amount: bigint; mine: boolean }[] | undefined> {
+    No list when the server was off for days, because nobody has transfers that old. */
+const LOOKS_BACK = 120, A_PAGE = 200;
+/** ledgers after which a server that answers has everything, about two minutes */
+const CATCHES_UP = 24;
+type Transfer = { amount: bigint; mine: boolean };
+async function transfersFrom(account: string, token: string, until: number, mark: Buffer): Promise<{ listed?: Transfer[]; latest: number }> {
   const sent = [symbol("transfer"), addr(account)].map((t) => t.toXdr("base64"));
   // the approval was made about this long before it ran out, and two servers may be three ledgers apart
   const signedAt = until - APPROVAL_LEDGERS - 3;
-  const { oldestLedger } = await within(8_000, server.getHealth());
-  if (signedAt < oldestLedger) return undefined;
-  const { events, latestLedger } = await within(8_000, server.getEvents({
-    startLedger: Math.max(oldestLedger + 1, signedAt - LOOKS_BACK), endLedger: until + 1, limit: MOST_LISTED,
-    filters: [{ type: "contract", contractIds: [token], topics: [[...sent, "*", "*"]] }],
-  }));
-  if (latestLedger <= until) throw new Error("that server is behind");
-  if (events.length >= MOST_LISTED) throw new Error("more transfers than fit on one page");
-  const marked = new Map<string, boolean>();
-  for (const { txHash, ledger } of events) {
-    if (marked.has(txHash)) continue;
-    if (ledger < signedAt) { marked.set(txHash, false); continue; }
-    const tx = await within(8_000, server.getTransaction(txHash));
-    if (tx.status !== "SUCCESS") throw new Error("a transfer without its transaction");
-    marked.set(txHash, Buffer.from(tx.envelopeXdr.toXdr()).includes(mark));
+  const { oldestLedger, latestLedger: latest } = await within(8_000, server.getHealth());
+  if (signedAt < oldestLedger) return { latest };
+  const filters = [{ type: "contract" as const, contractIds: [token], topics: [[...sent, "*", "*"]] }];
+  const listed: Transfer[] = [], looked = new Set<string>();
+  let page = await within(8_000, server.getEvents({ startLedger: Math.max(oldestLedger + 1, signedAt - LOOKS_BACK), endLedger: until + 1, limit: A_PAGE, filters }));
+  if (page.latestLedger <= until) throw new Error("that server is behind");
+  for (;;) {
+    for (const { txHash, ledger, value } of page.events) {
+      if (ledger > until) return { listed, latest };
+      const said = scValToNative(value), amount = BigInt(typeof said === "bigint" ? said : said.amount);
+      // moving nothing explains nothing, and is no payment
+      if (!amount) continue;
+      if (ledger >= signedAt && !looked.has(txHash)) {
+        looked.add(txHash);
+        const tx = await within(8_000, server.getTransaction(txHash));
+        if (tx.status !== "SUCCESS") throw new Error("a transfer without its transaction");
+        if (Buffer.from(tx.envelopeXdr.toXdr()).includes(mark)) return { listed: [{ amount, mine: true }], latest };
+      }
+      listed.push({ amount, mine: false });
+    }
+    if (page.events.length < A_PAGE) return { listed, latest };
+    page = await within(8_000, server.getEvents({ cursor: page.cursor, limit: A_PAGE, filters }));
   }
-  return events.map((e) => {
-    const said = scValToNative(e.value);
-    return { amount: BigInt(typeof said === "bigint" ? said : said.amount), mine: marked.get(e.txHash)! };
-  });
 }
 
 function fromRpc(r: rpc.Api.GetTransactionResponse): Found {

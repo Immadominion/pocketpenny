@@ -82,13 +82,15 @@ export async function carry(net: Network, ticket: Ticket, onSlow: () => void = (
 
 /** Whether a payment left after its approval ran out without a transaction of ours.
     `listed` is what the network says left the account around then. Its own mark is the proof. A smaller balance is not:
-    the count before it may have come from a server that had not heard of the payment before that. */
-export function itLeft(before: bigint, has: bigint, listed?: { amount: bigint; mine: boolean }[]): boolean {
+    the count before it may have come from a server that had not heard of the payment before that.
+    `early` is while a server may still be catching up. */
+export function itLeft(before: bigint, has: bigint, listed?: { amount: bigint; mine: boolean }[], early = false): boolean {
   // too long ago for a list, so the balance is all there is
   if (!listed) return has < before;
   if (listed.some((t) => t.mine)) return true;
-  // money is gone that nothing on the list explains, so the list is not whole yet. Better to ask again than to say it stayed
-  if (has < before - listed.reduce((sum, t) => sum + t.amount, 0n)) throw new Error("something left that is not on the list");
+  // money is gone that nothing on the list explains, so the list may not be whole yet. Better to ask again than to say it stayed.
+  // Not for ever: owners can move their own money without us, and nobody else's payment may wait for that
+  if (early && has < before - listed.reduce((sum, t) => sum + t.amount, 0n)) throw new Error("something left that is not on the list");
   return false;
 }
 

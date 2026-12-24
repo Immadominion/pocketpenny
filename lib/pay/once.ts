@@ -68,7 +68,7 @@ export async function payOnce(id: string, book: Book, network: Network, steps: S
     return end;
   };
 
-  return steps.withChannel(async (channel) => {
+  const end = await steps.withChannel(async (channel): Promise<Result | { notSent: unknown }> => {
     let sealed = before;
     // after a restart it may be there already
     const found = sealed && (await network.lookEverywhere(sealed.hash).catch(() => undefined));
@@ -77,13 +77,14 @@ export async function payOnce(id: string, book: Book, network: Network, steps: S
       try {
         sealed = { ...(await steps.seal(signed, channel)), channel };
         book.put(id, { signed, sealed });
-      } catch (e) {
-        // it was never sent, but a server has seen the approval. Only once it has run out is the money sure to stay.
-        return finish((await outlive(network, pending, pace)) ? steps.landed({}) : { status: "failed", why: steps.whyNot(e) });
-      }
+      } catch (e) { return { notSent: e }; }
     }
     tell.leaving();
     const end = await carry(network, { ...sealed, ...pending }, tell.slow, pace);
     return finish(end.status === "landed" ? steps.landed(end) : { status: "failed", why: "refused" });
   }, before?.channel);
+  if (!("notSent" in end)) return end;
+  // it was never sent, but a server has seen the approval. Only once it has run out is the money sure to stay.
+  // Nobody else has to wait for that, so the channel is free again
+  return finish((await outlive(network, pending, pace)) ? steps.landed({}) : { status: "failed", why: steps.whyNot(end.notSent) });
 }

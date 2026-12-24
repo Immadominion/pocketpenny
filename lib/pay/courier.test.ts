@@ -109,7 +109,8 @@ test("a smaller balance is no proof that this payment left, only its own mark is
   assert.equal(itLeft(100n, 180n, [{ amount: 20n, mine: true }]), true, "paid themselves meanwhile");
   assert.equal(itLeft(100n, 80n, [{ amount: 20n, mine: false }]), false, "the one before it, counted late");
   assert.equal(itLeft(100n, 100n, []), false);
-  assert.throws(() => itLeft(100n, 80n, []), "gone, and nothing says where: no verdict yet");
-  assert.throws(() => itLeft(100n, 70n, [{ amount: 20n, mine: false }]));
+  assert.throws(() => itLeft(100n, 80n, [], true), "gone, and nothing says where: no verdict yet");
+  assert.throws(() => itLeft(100n, 70n, [{ amount: 20n, mine: false }], true));
+  assert.equal(itLeft(100n, 80n, []), false, "but an owner who moves money without us cannot keep everybody waiting");
   assert.deepEqual([itLeft(100n, 80n), itLeft(100n, 100n)], [true, false], "too long ago for a list");
 });
