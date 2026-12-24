@@ -81,6 +81,14 @@ function covers(op: xdr.Operation, within: xdr.Operation[] = []): xdr.SorobanAut
  */
 export const onceOnly = (paymentId: string) => sha256(Buffer.from(`penny payment ${paymentId}`)).readBigInt64BE(0);
 
+/** What any transaction with this approval in it contains: the number, then the last ledger it is good in. */
+export function signedMark(paymentId: string, until: number) {
+  const mark = Buffer.alloc(12);
+  mark.writeBigInt64BE(onceOnly(paymentId));
+  mark.writeUInt32BE(until, 8);
+  return mark;
+}
+
 /** An approval waiting for its signature, and the 32 bytes to sign. */
 export function draftApproval(a: Agreed, paymentId: string, until: number, passphrase: string) {
   const entry = new xdr.SorobanAuthorizationEntry({

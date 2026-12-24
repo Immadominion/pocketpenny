@@ -61,6 +61,8 @@ export function plainWord(word: string): string {
 }
 
 export const isKnown = (word: string) => KNOWN.has(tidy(word));
+/** Spelled exactly like one of Penny's words. Anything else may be somebody. */
+export const isPlain = (word: string) => KNOWN.has(word.replaceAll("'", ""));
 
 /** Who a word names, allowing a slip. Short names allow less, because Dad and Dan are two people. */
 export function whoIs(word: string, people: Person[]): Person | undefined {

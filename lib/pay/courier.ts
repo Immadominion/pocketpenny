@@ -5,8 +5,8 @@
      signed for it; the same signed copy may be sent again, which is always safe.
    - "landed" is said only when the network shows it landed.
    - "it never left" is said only once the approval has run out, two servers have
-     no record of it landing, and the money is still in the account. A refusal is
-     not enough: whoever saw the approval could still send it until then. */
+     no record of it landing, and nobody else's transaction carried it either. A
+     refusal is not enough: whoever saw the approval could still send it until then. */
 
 export type Ticket = {
   hash: string;
@@ -14,8 +14,8 @@ export type Ticket = {
   envelope: string;
   /** the last ledger it can land in */
   until: number;
-  /** what the account held just before. Nothing else is sent from it until this one has ended. */
-  before?: { account: string; dollars: bigint };
+  /** which payment it is, and what the account held just before. Nothing else is sent from it until this one has ended. */
+  before?: { payment: string; account: string; dollars: bigint };
 };
 
 export type Found =
@@ -32,8 +32,8 @@ export type Network = {
   lookEverywhere(hash: string): Promise<Found>;
   /** The newest closed ledger, when both servers agree. */
   ledger(): Promise<number>;
-  /** True when the account holds less than before, whoever's transaction did it. */
-  moneyLeft(ticket: Pick<Ticket, "before">): Promise<boolean>;
+  /** True when the payment was made after all, whoever's transaction did it. Asked once the approval has run out. */
+  moneyLeft(ticket: Pick<Ticket, "before" | "until">): Promise<boolean>;
 };
 
 export type Outcome =

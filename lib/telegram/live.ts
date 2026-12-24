@@ -23,27 +23,30 @@ export function startTelegram() {
 /** `ask` tries once, because this loop does its own waiting. */
 async function listen(api: Api, ask: Api, id: string) {
   const NEXT = "telegram", UNREAD = `telegram ${id} unread`;
-  const bot = createBot(demo(), api, keep(), { kind: `telegram ${id} chat`, app: SITE_URL.startsWith("https://") ? SITE_URL + APP_URL : undefined });
+  const bot = createBot(demo(), api, keep(), { me: telegramName, kind: `telegram ${id} chat`, app: SITE_URL.startsWith("https://") ? SITE_URL + APP_URL : undefined });
   const read = (u: Update) => bot.receive(u).catch((e) => console.error("penny on telegram:", e instanceof Error ? e.message : "failed"));
   let ready = false, after = keep().get<number>(NEXT, id), trouble = 0;
-
-  // texts Telegram had handed over when the last server stopped. Reading one twice can only make Penny ask again.
-  for (const [n, u] of keep().all<Update>(UNREAD).sort(([a], [b]) => Number(a) - Number(b))) {
-    keep().drop(UNREAD, n);
-    void read(u);
-  }
 
   for (;;) {
     try {
       if (!ready) {
-        const me = await ask<{ username: string }>("getMe");
+        const me = await ask<{ username: string; can_join_groups?: boolean; can_read_all_group_messages?: boolean }>("getMe");
         await ask("setMyCommands", { commands: [
-          { command: "new", description: "Start over with $100" }, { command: "help", description: "How to pay someone" }, { command: "unlink", description: "Leave the app's account" },
+          { command: "new", description: "Start over with $100" }, { command: "help", description: "How to pay someone" },
+          { command: "group", description: "Pay people in a group" }, { command: "unlink", description: "Leave the app's account" },
         ] });
+        await ask("setMyCommands", { commands: [{ command: "pay", description: "Pay someone here" }], scope: { type: "all_group_chats" } });
+        if (me.can_join_groups === false) console.warn("penny on telegram: this bot may not join groups. @BotFather can change that with /setjoingroups.");
+        if (me.can_read_all_group_messages) console.warn("penny on telegram: this bot is sent everything people say in its groups. @BotFather can stop that with /setprivacy.");
         console.log(`penny on telegram: https://t.me/${me.username}`);
         store.__pennyTelegram!.name = me.username;
         demo().warmUp();
         ready = true;
+        // texts Telegram had handed over when the last server stopped. Reading one twice can only make Penny ask again.
+        for (const [n, u] of keep().all<Update>(UNREAD).sort(([a], [b]) => Number(a) - Number(b))) {
+          keep().drop(UNREAD, n);
+          void read(u);
+        }
       }
       const updates = await ask<Update[]>("getUpdates", { offset: after, timeout: 50, allowed_updates: WANTED }, 65);
       trouble = 0;

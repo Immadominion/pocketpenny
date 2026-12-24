@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PEOPLE } from "../people.ts";
-import { handleButton, handleText, newAccount, settle, type Account, type Outcome } from "./brain.ts";
+import { handleButton, handleText, newAccount, receive, settle, type Account, type Outcome } from "./brain.ts";
 import { handleReceiver } from "./receive.ts";
 
 const NOW = Date.UTC(2026, 11, 24, 12);
@@ -349,4 +349,11 @@ test("the person who got it can ask too", () => {
   assert.equal(handleReceiver(got, "how much do i have", NOW), "You have €18.69.");
   assert.equal(handleReceiver(got, "who paid me?", NOW), "Leo sent you €18.69 for dinner just now.");
   assert.equal(handleReceiver([], "who paid me?", NOW), "Nobody has sent you anything yet.");
+});
+
+test("money from somebody else counts once, however often it is reported", () => {
+  const lunch = { id: "one", from: "Joel", cents: 1_000, note: "lunch", at: NOW };
+  const once = receive(start, lunch), twice = receive(once, lunch);
+  assert.deepEqual([once.balance, twice.balance, twice.got?.length], [11_000, 11_000, 1]);
+  assert.equal(receive(twice, { ...lunch, id: "two" }).balance, 12_000);
 });

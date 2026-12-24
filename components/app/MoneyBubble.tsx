@@ -20,13 +20,15 @@ export function MoneyBubble({ dir, name, photo, cents, eurCents, note, status, r
     <Bubble side={out ? "me" : "them"} tone={tone ?? (out ? "ink" : "soft")} className="min-w-[212px] max-w-[17.5rem]">
       <div className={`p-4 ${receipt ? "pb-1" : "pb-[18px]"}`}>
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-[13px] font-bold ${
+          className={`inline-flex items-center gap-1.5 rounded-full py-1 ${photo ? "pl-1" : "pl-3"} pr-3 text-[13px] font-bold ${
             out ? "bg-white/[0.12] text-white/85" : "bg-ink/[0.06] text-ink/70"
           }`}
         >
-          <span className={moving ? "sending" : undefined}>
-            <Face src={photo} size={20} />
-          </span>
+          {photo && (
+            <span className={moving ? "sending" : undefined}>
+              <Face src={photo} size={20} />
+            </span>
+          )}
           {out ? SENT[status](name) : `${name} sent you`}
         </span>
         <p className={`mt-2.5 text-[36px] font-bold leading-[1.05] tracking-[-0.035em] ${status === "failed" ? "line-through opacity-50" : ""}`}>

@@ -7,7 +7,7 @@ import { openBook, payOnce, type Result, type Steps } from "./once.ts";
 const ID = "leo.1.0", UNTIL = 12, NEVER = new Promise<never>(() => {});
 
 /** A network that takes an approval's number once, and forgets it when the approval runs out, like the real one. */
-function world({ thief = false, refuses = false } = {}) {
+function world({ thief = false, refuses = false, paidMeanwhile = false } = {}) {
   const w = {
     ledger: 100, dollars: 100n, paid: 0, signed: 0,
     used: new Map<string, number>(), landed: new Set<string>(), air: new Map<string, { number: string; until: number }>(),
@@ -22,6 +22,8 @@ function world({ thief = false, refuses = false } = {}) {
     stolen: undefined as { number: string; until: number } | undefined,
     tick() {
       w.ledger++;
+      // somebody else pays this account while its own payment is in doubt
+      if (paidMeanwhile) w.dollars += 50n;
       if (thief && w.stolen && w.ledger === w.stolen.until - 1) w.land(w.stolen.number, w.stolen.until);
       for (const [hash, t] of w.air) { w.air.delete(hash); if (w.land(t.number, t.until)) w.landed.add(hash); }
     },
@@ -60,7 +62,7 @@ function server(w: World, keep: Keep, at = Infinity, side: "before" | "after" = 
     look: (hash) => step(() => ({ status: w.landed.has(hash) ? "landed" as const : "unknown" as const })),
     lookEverywhere: (hash) => step(() => ({ status: w.landed.has(hash) ? "landed" as const : "unknown" as const })),
     ledger: () => step(() => w.ledger),
-    moneyLeft: (t) => step(() => w.dollars < t.before!.dollars),
+    moneyLeft: (t) => step(() => w.dollars < t.before!.dollars || w.used.get(t.before!.payment) === t.until),
   };
   let clock = 0;
   const pace: Pace = { every: 400, slowAfter: 15_000, resendEvery: 6_000, now: () => clock, sleep: (ms) => step(() => { clock += Math.max(ms, 2_500); w.tick(); }) };
@@ -68,7 +70,8 @@ function server(w: World, keep: Keep, at = Infinity, side: "before" | "after" = 
   return { run: () => Promise.race([payOnce(ID, openBook(keep), network, steps, { leaving() {}, slow() { slow++; } }, pace), stopped]), alive: () => !dead, slow: () => slow };
 }
 
-for (const [name, kind] of [["on a good day", {}], ["when somebody else sends the approval on", { thief: true }], ["when the network says no", { refuses: true }], ["when it says no and somebody sends it on anyway", { thief: true, refuses: true }]] as const) {
+for (const [name, kind] of [["on a good day", {}], ["when somebody else sends the approval on", { thief: true }], ["when the network says no", { refuses: true }], ["when it says no and somebody sends it on anyway", { thief: true, refuses: true }],
+  ["when they are paid themselves in the middle of that", { thief: true, refuses: true, paidMeanwhile: true }]] as const) {
   test(`stopped at any step, it pays at most once and tells the truth: ${name}`, async () => {
     let stops = 0;
     for (const down of [0, 3, 11, 12, 13, 40]) for (const side of ["before", "after"] as const) for (let at = 1; ; at++) {

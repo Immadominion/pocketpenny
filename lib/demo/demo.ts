@@ -6,7 +6,9 @@
    on from the same chat, the same account and the same payment. */
 
 import { randomUUID } from "node:crypto";
-import { handleButton, handleOther, handleText, newAccount, readBack, settle, settled, today, type Account, type Leg, type Outcome, type Sent } from "../brain/brain.ts";
+import {
+  handleButton, handleOther, handleText, newAccount, readBack, receive, sendApart, settle, settled, today, tooMuch, type Account, type Leg, type Outcome, type Sent,
+} from "../brain/brain.ts";
 import { handleReceiver, type Received } from "../brain/receive.ts";
 import { total } from "../brain/say.ts";
 import type { Keep } from "../keep.ts";
@@ -25,15 +27,19 @@ export type Line =
       asks?: string;
       /** said in the linked chat, not here */
       via?: Via;
+      /** the first hello, which also shows the way into a group */
+      hello?: true;
       /** the page's own name for this text, so sending it again never says it twice */
       key?: string;
     }
   | {
+      /** no photo for a real person: we never ask for one */
       id: number; kind: "money"; dir: "out" | "in"; name: string; photo: string; cents: Cents; eurCents?: Cents; note?: string;
       status: Sent["status"]; receipt?: string;
     };
 
-export type Via = "telegram";
+/** "group": it was asked for in a group, so the group hears how it ends. */
+export type Via = "telegram" | "group";
 export type View = {
   balance: Cents;
   dailyLimit: Cents;
@@ -63,7 +69,7 @@ export type Money = {
 };
 
 /** Payments approved together. Kept until the chat has heard how every one of them ended. */
-type Job = { pay: { id: string; line: number }[]; face: boolean; via?: Via; why?: Why; said?: boolean };
+type Job = { pay: { id: string; line: number }[]; face: boolean; via?: Via; why?: Why; said?: boolean; /** the chat it is going to */ into?: string };
 type Passkey = { credentialId: string; publicKey: string };
 
 /** A chat as it is written down. */
@@ -182,12 +188,15 @@ export function createDemo(money: Money, keep: Keep) {
       id: randomUUID(), ref: randomUUID(), seen: now, from, texts: instead?.texts ?? [], account: newAccount({ balance: START, rateMicros: 0 }),
       leo: [], maya: [], got: [], nextLine: 1, jobs: [], work: Promise.resolve(),
       // starting over keeps the same person's Telegram
-      linked: instead?.linked ?? {}, used: !!instead && isLinked(instead),
+      linked: instead?.linked ?? {},
+      // nobody opens a chat on Telegram by loading a page, and from then on a friend may want to pay them
+      used: !!outside || (!!instead && isLinked(instead)),
     };
     sessions.set(s.id, s);
+    touch(s);
     if (outside) {
       s.account.noFace = true;
-      if (outside.hello) penny(s, "leo", outside.hello, "telegram");
+      if (outside.hello) add(s, "leo", { id: s.nextLine++, kind: "text", from: "penny", text: outside.hello, via: "telegram", hello: true });
     } else {
       penny(s, "leo", `Hi ${ME.name}. You have ${usd(START)} to try me with. Who are we paying?`);
       penny(s, "maya", "Hi Maya. I'll text you when money lands.");
@@ -288,7 +297,7 @@ export function createDemo(money: Money, keep: Keep) {
   type ByFace = { challenges: Challenge[]; answers: FaceAnswer[] };
   function release(s: Session, pay: Sent[], via?: Via, byFace?: ByFace) {
     const job: Job = {
-      face: !!byFace, via,
+      face: !!byFace, via, into: pay[0].into?.chat,
       pay: pay.map((p) => {
         const line = s.nextLine++;
         add(s, "leo", {
@@ -317,9 +326,15 @@ export function createDemo(money: Money, keep: Keep) {
 
   /** The payment itself. One that was signed is carried on, never signed again. */
   async function pay(s: Session, p: Sent, i: number, tell: Tell, byFace?: ByFace, again = false): Promise<Result> {
-    const order: Order = { id: `${s.ref}.${p.id}`, person: p.person, cents: p.cents, eurCents: p.eurCents };
     const visitor = await visitorOf(s)?.catch(() => undefined);
     if (!visitor) return { status: "failed", why: "no line" };
+    if (p.into && !p.into.account) {
+      const them = find(p.into.chat), theirs = them && (await visitorOf(them)?.catch(() => undefined));
+      if (!theirs) return { status: "failed", why: "no line" };
+      save(them!);
+      p.into.account = theirs.account;
+    }
+    const order: Order = { id: `${s.ref}.${p.id}`, person: p.person, to: p.into?.account, cents: p.cents, eurCents: p.eurCents };
     // whose money it is, and that it may go, are on disk before anything is signed
     save(s);
     if (money.begun(order.id)) return money.carryOn(visitor, order, p.face, tell);
@@ -337,7 +352,7 @@ export function createDemo(money: Money, keep: Keep) {
       s.account = settle(s.account, [{ id, status, eurCents: r?.eurCents, receipt: r?.receipt }]);
       touch(s);
     };
-    const patience = setTimeout(() => penny(s, "leo", "One moment.", via), 9_000);
+    const patience = setTimeout(() => penny(s, "leo", "One moment.", via), 9_000).unref();
     let late: NodeJS.Timeout | undefined;
     try {
       for (const [i, part] of job.pay.entries()) {
@@ -345,7 +360,7 @@ export function createDemo(money: Money, keep: Keep) {
         // they heard about this one before a restart
         if (p.status === "landed" || p.status === "failed") continue;
         late = setTimeout(() =>
-          penny(s, "leo", `This is taking a while. The ${usd(p.cents)} to ${p.person.name} hasn't left yet. I'm still trying.`, via), 25_000);
+          penny(s, "leo", `This is taking a while. The ${usd(p.cents)} to ${p.person.name} hasn't left yet. I'm still trying.`, via), 25_000).unref();
         const tell: Tell = {
           leaving: () => clearTimeout(late),
           slow() {
@@ -357,6 +372,8 @@ export function createDemo(money: Money, keep: Keep) {
         const result = await pay(s, p, i, tell, byFace, again);
         clearTimeout(late);
         if (result.status === "failed") { job.why = result.why; mark(part, "failed"); continue; }
+        // theirs first: stopped between the two, this one is looked up again, and they still get it once
+        if (p.into) credit(p);
         mark(part, "landed", result);
         if (p.person.id === "maya") arrive(s, p, result);
       }
@@ -368,7 +385,8 @@ export function createDemo(money: Money, keep: Keep) {
       if (!failed.length || failed.length < done.length) penny(s, "leo", settled(done), via);
       else penny(s, "leo", `${WHY[job.why ?? "refused"]} Your ${usd(total(failed))} never left.`, via);
     }
-    if (failed.length) await offerAgain(s, failed, via);
+    // a group asks for a new yes in the group
+    if (failed.length && via !== "group") await offerAgain(s, failed, via);
   }
 
   /** What did not go is read back once more, at today's rate, unless they have moved on. */
@@ -385,6 +403,34 @@ export function createDemo(money: Money, keep: Keep) {
       id: s.nextLine++, kind: "money", dir: "in", name: ME.name, photo: ME.photo, cents: p.cents, eurCents: r.eurCents, note: p.note,
       status: "landed", receipt: r.receipt,
     });
+  }
+
+  // ---------- from one person here to another ----------
+
+  /** Why this much cannot go from here on a yes. Only its owner may read that. */
+  const cannotSend = (s: Session, cents: Cents) => tooMuch(today(s.account), cents);
+
+  /** A payment its owner approved in a group. The same id again changes nothing.
+      Whatever stops it comes back in words that only its owner may read. */
+  function give(s: Session, to: Session, { id, from, ...leg }: Omit<Leg, "eurCents"> & { id: string; from: string }): string | undefined {
+    if (s.account.sent.some((x) => x.id === id)) return;
+    hear(s);
+    const o = sendApart(s.account, leg, id, { chat: to.id, from });
+    if ("why" in o) return o.why;
+    s.account = o.account;
+    Object.assign(to, { used: true, seen: Date.now() });
+    void visitorOf(to);
+    touch(to);
+    release(s, [o.pay], "group");
+  }
+
+  /** No receipt on their side: it would lead to the sender's account, and to what is in it. */
+  function credit(p: Sent) {
+    const to = find(p.into!.chat);
+    if (!to || to.account.got?.some((g) => g.id === p.id)) return;
+    to.account = receive(to.account, { id: p.id, from: p.into!.from, cents: p.cents, note: p.note, at: Date.now() });
+    add(to, "leo", { id: to.nextLine++, kind: "money", dir: "in", name: p.into!.from, photo: "", cents: p.cents, note: p.note, status: "landed" });
+    save(to);
   }
 
   // ---------- Face ID ----------
@@ -442,7 +488,8 @@ export function createDemo(money: Money, keep: Keep) {
     touch(s);
   }
 
-  const moving = (s: Session) => s.jobs.length > 0;
+  /** Money on its way from here, or to here. */
+  const moving = (s: Session) => s.jobs.length > 0 || [...sessions.values()].some((x) => x.jobs.some((j) => j.into === s.id));
   const view = (s: Session): View => ({
     balance: s.account.balance,
     dailyLimit: s.account.dailyLimit,
@@ -492,7 +539,7 @@ export function createDemo(money: Money, keep: Keep) {
   }
 
   return {
-    open, find, text, other, button, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, codeWorks, link, unlink, linkedTo, warmUp: money.warmUp,
+    open, find, text, other, button, give, cannotSend, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, codeWorks, link, unlink, linkedTo, warmUp: money.warmUp,
     /** Called with a chat after anything in it changed, once that is on disk. */
     watch: (tell: (s: Session) => void) => void watchers.push(tell),
   };

@@ -1,4 +1,5 @@
-/* Penny in Telegram. A private chat starts as its own Leo, with an account of its
+/* Penny in Telegram, in a private chat. What she does in a group is in group.ts.
+   A private chat starts as its own Leo, with an account of its
    own. With a code from the app it becomes that account instead, as Leo or as Maya.
    This only carries words and taps across: what they mean, and whether money may
    move, is decided in lib/brain like everywhere else.
@@ -6,7 +7,8 @@
    What can approve a payment here:
    - Yes, tapped under the read-back it belongs to, found by that message's number;
    - a yes the person typed themselves, after the read-back was in their chat.
-   A forward, an edit, a picture, a group or an old text never can.
+   A forward, an edit, a picture or an old text never can, and neither can anything
+   said in a group: a payment asked for there is approved there.
 
    A code can come from a link somebody else sent, so it moves the chat only once
    they have been told what it does and have pressed "It's mine". Typing never does. */
@@ -20,22 +22,37 @@ import type { Keep } from "../keep.ts";
 import { eur, usd } from "../money.ts";
 import { PEOPLE } from "../people.ts";
 import { TelegramSaid, type Api } from "./api.ts";
+import { createGroups, firstName } from "./group.ts";
 
-type Who = { id: number; is_bot: boolean; first_name?: string };
+export type Who = { id: number; is_bot: boolean; first_name?: string; last_name?: string; username?: string };
 type Where = { id: number; type: string };
-export type Message = { message_id: number; date: number; chat: Where; from?: Who; text?: string; forward_origin?: object; via_bot?: object };
+/** A marked piece of a text. "mention" is a @username, "text_mention" is somebody picked by name. */
+export type Entity = { type: string; offset: number; length: number; user?: Who };
+export type Message = {
+  message_id: number; date: number; chat: Where; from?: Who; text?: string; entities?: Entity[]; forward_origin?: object; via_bot?: object;
+  reply_to_message?: Message;
+  /** a channel, or an admin who stays anonymous */
+  sender_chat?: object;
+  message_thread_id?: number; is_topic_message?: boolean;
+  /** the group has a new id, or had an old one */
+  migrate_to_chat_id?: number; migrate_from_chat_id?: number;
+};
 export type Update = {
   update_id: number;
   message?: Message;
   edited_message?: Message;
   callback_query?: { id: string; from: Who; data?: string; message?: { message_id: number; chat: Where } };
+  /** Penny was added somewhere, or taken out */
+  my_chat_member?: { chat: Where; old_chat_member: { status: string }; new_chat_member: { status: string } };
 };
-export const WANTED = ["message", "edited_message", "callback_query"];
+export const WANTED = ["message", "edited_message", "callback_query", "my_chat_member"];
 
 type MoneyLine = Extract<Line, { kind: "money" }>;
 /** What is written down about a chat. Message numbers matter: they say which payment a tap or a yes belongs to. */
 type Kept = {
   id: number;
+  /** who this is, as Telegram last said, so somebody in a group can pay their @username */
+  who?: Who;
   /** the account this chat opened for itself */
   own?: string;
   /** the account it shows now, whose side of it, and the last line it was sent */
@@ -71,9 +88,10 @@ const AWAY = "I was away for a bit. Say that again?";
 const SLOW = "Slow down a little. Try me again in a minute.";
 const BUSY = "A lot of people are trying me right now. Come back in a few minutes.";
 
-/** `app` is where the app lives, once it has an address a phone can open. `kind` keeps two bots' chats apart. */
-export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "telegram chat" }: { app?: string; kind?: string } = {}) {
-  const chats = new Map<number, Chat>();
+/** `app` is where the app lives, once it has an address a phone can open. `kind` keeps two bots' chats apart.
+    `me` is the bot's own username, once Telegram has said it. */
+export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "telegram chat", me = () => undefined }: { app?: string; kind?: string; me?: () => string | undefined } = {}) {
+  const chats = new Map<number, Chat>(), people = new Map<number, Who>();
   const send = (chat: number, text: string, buttons?: object[][]) =>
     api<{ message_id: number }>("sendMessage", {
       chat_id: chat, text, link_preview_options: { is_disabled: true }, ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
@@ -88,14 +106,20 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     if (!c) chats.set(id, c = live(keep.get<Kept>(kind, `${id}`) ?? { id, money: {}, reads: {}, wrong: [] }));
     return c;
   }
-  const save = ({ id, own, at, money, reads, asked, joining, wrong }: Chat) =>
-    keep.put(kind, `${id}`, { id, own, at, money, reads, asked, joining, wrong } satisfies Kept);
+  const save = ({ id, who, own, at, money, reads, asked, joining, wrong }: Chat) =>
+    keep.put(kind, `${id}`, { id, who, own, at, money, reads, asked, joining, wrong } satisfies Kept);
 
   /** The account this chat is on: the one it was linked to, or its own. */
   function where(c: Chat) {
     const linked = demo.linkedTo(c.id), own = demo.find(c.own);
     return linked ? { ...linked, linked: true } : own ? { s: own, side: "leo" as Side, linked: false } : undefined;
   }
+
+  const groups = createGroups({
+    demo, api, keep, kind: `${kind} group`, me, people,
+    account: (id) => (chats.has(id) || keep.get(kind, `${id}`) ? where(chatOf(id)) : undefined),
+  });
+  const intoGroup = () => (me() ? [[{ text: "Add me to a group", url: `https://t.me/${me()}?startgroup=hi` }]] : undefined);
 
   /** Points the chat at an account, from here on. Nothing from before can reach it: not a button, not a read-back. */
   function face(c: Chat, at: Pick<NonNullable<ReturnType<typeof where>>, "s" | "side">, shown = at.s.nextLine - 1) {
@@ -173,7 +197,8 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     // a face can only be asked for in the app
     if (about && draft?.needs === "face")
       return void await send(c.id, `${line.text}${app ? "" : " Face ID is in the app."}`, app ? [[{ text: "Use Face ID", url: app }]] : undefined);
-    const { message_id } = await send(c.id, line.text, about ? [[{ text: "Not now", callback_data: "no" }, { text: "Yes", callback_data: "yes", style: "success" }]] : undefined);
+    const { message_id } = await send(c.id, line.text,
+      about ? [[{ text: "Not now", callback_data: "no" }, { text: "Yes", callback_data: "yes", style: "success" }]] : line.hello ? intoGroup() : undefined);
     if (!about) return;
     c.reads[message_id] = about;
     for (const old of Object.keys(c.reads).slice(0, -20)) delete c.reads[Number(old)];
@@ -200,7 +225,8 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
   /** Settles once whatever they sent has been dealt with. */
   function receive(u: Update): Promise<void> {
     const tap = u.callback_query, message = u.message ?? u.edited_message, done = Promise.resolve();
-    const from = tap?.from ?? message?.from, place = tap?.message?.chat ?? message?.chat;
+    const from = tap?.from ?? message?.from, place = tap?.message?.chat ?? message?.chat ?? u.my_chat_member?.chat;
+    if (place?.type === "group" || place?.type === "supergroup") return groups.receive(u);
     // only a person, alone with Penny
     if (!from || from.is_bot || place?.type !== "private" || place.id !== from.id) return done;
     const text = message?.text?.trim() ?? "";
@@ -211,11 +237,16 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     chat.recent = [...chat.recent.filter((t) => now - t < 60_000), now].slice(-A_MINUTE - 1);
     if (chat.recent.length > A_MINUTE || chat.queued > 60) return once(chat, SLOW).catch(() => {});
     return queue(chat, async () => {
+      const had = where(chat), was = chat.who;
+      chat.who = from;
+      people.set(from.id, from);
       try { await (tap ? onTap(chat, tap) : onMessage(chat, message!, text, !!u.edited_message)); }
       catch (e) {
         if (!isBusy(e)) throw e;
         await once(chat, where(chat) ? SLOW : BUSY);
       }
+      // somebody in a group may have been waiting for this
+      if (where(chat)?.side === "leo" && (had?.side !== "leo" || was?.username !== from.username)) groups.opened(from);
     });
   }
 
@@ -248,9 +279,14 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     let at = await follow(c);
     const again = own && /^\/new\b/i.test(text);
     if (own && at?.linked && /^\/unlink\b/i.test(text)) { demo.unlink(at.s, at.side); return; }
-    if (!at || (again && !at.linked && !demo.moving(at.s))) {
-      // how the last payment ended is told before its chat is left behind
-      if (at) await show(c);
+    if (own && /^\/group\b/i.test(text)) return void await send(c.id, "Add me to a group and pay anyone there. Reply to them with /pay 10.", intoGroup());
+    let over = !!at && again && !at.linked && !demo.moving(at.s);
+    if (at && over) {
+      // whatever happened in this chat is told before it is left behind, and a friend's payment may have set off to it meanwhile
+      do await show(c); while (c.at?.session === at.s.id && (at.s.leo.at(-1)?.id ?? 0) > c.at.shown);
+      over = !demo.moving(at.s);
+    }
+    if (!at || over) {
       const before = c.asked, greet = own && /^\/(start|new)\b/i.test(text);
       at = { s: begin(c, greet ? hello(name) : undefined), side: "leo", linked: false };
       await takeButtons(c.id, before);
@@ -319,13 +355,18 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
   // ---------- whatever changes on an account, its chats hear of it ----------
 
   demo.watch((s) => {
+    groups.changed(s);
     const on = new Set([s.linked.leo?.chat, s.linked.maya?.chat]);
+    // a chat that has been quiet may not be in memory, and can still be paid
+    const own = /^tg(\d+)$/.exec(s.from ?? "")?.[1];
+    if (own && keep.get<Kept>(kind, own)?.at?.session === s.id) on.add(Number(own));
     for (const c of chats.values()) if (c.at?.session === s.id) on.add(c.id);
     for (const id of on) if (id != null) { const c = chatOf(id); void queue(c, () => show(c)); }
   });
   // after a restart: say what happened while nobody could
   for (const [id, k] of keep.all<Kept>(kind)) {
     const c = live(k);
+    if (c.who) people.set(c.id, c.who);
     if (!where(c)) {
       // no account, but still being asked about a code, or guessing at them
       if (!c.wrong.some((t) => Date.now() - t < HOUR) && !(c.joining?.open && demo.codeWorks(c.joining.code))) keep.drop(kind, id);
@@ -338,8 +379,6 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
   return {
     receive,
     /** For tests: until nothing is left to do. */
-    quiet: async () => { do await new Promise((r) => setTimeout(r, 1)); while ([...chats.values()].some((c) => c.queued || (where(c) && demo.moving(where(c)!.s)))); },
+    quiet: async () => { do await new Promise((r) => setTimeout(r, 1)); while (groups.busy() || [...chats.values()].some((c) => c.queued || (where(c) && demo.moving(where(c)!.s)))); },
   };
 }
-
-const firstName = (w: Who) => (w.first_name ?? "").replace(/[^\p{L}\p{M}\p{N} '’-]/gu, "").trim().slice(0, 30);

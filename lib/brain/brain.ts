@@ -9,6 +9,7 @@
 import { toEurCents, usd, eur, type Cents } from "../money.ts";
 import type { Person } from "../people.ts";
 import { read, type Amount, type Reading } from "./read.ts";
+import { whoPaid, type Received } from "./receive.ts";
 import { EXAMPLE, ago, ask, list, settled, stillWaiting, total } from "./say.ts";
 import type { Account, Draft, Leg, Open, Outcome, Sent } from "./types.ts";
 import { mightBe } from "./words.ts";
@@ -84,6 +85,23 @@ const say = (account: Account, ...lines: string[]): Outcome => ({ account, say: 
 /** Answers something else, then says what is still waiting so the buttons sit under the right words. */
 const aside = (account: Account, line: string): Outcome =>
   say(account, line, ...(account.draft ? [stillWaiting(account.draft)] : []));
+
+// ---------- between two people who both have an account here ----------
+
+/** A payment that was read back and approved in a group. Whatever is waiting in this chat goes on waiting.
+    `why` is for the owner's eyes only, because it says what they have. */
+export function sendApart(account: Account, leg: Leg, id: string, into: NonNullable<Sent["into"]>, now = Date.now()): { account: Account; pay: Sent } | { why: string } {
+  const why = tooMuch(account, leg.cents);
+  if (why) return { why };
+  const pay: Sent = { ...leg, id, at: now, status: "going", face: false, into };
+  return { pay, account: { ...account, sent: [...account.sent, pay], balance: account.balance - leg.cents, sentToday: account.sentToday + leg.cents } };
+}
+
+/** Money from somebody else. The same payment counts once, however often it is reported. */
+export function receive(account: Account, r: Received & { id: string }): Account {
+  if (account.got?.some((g) => g.id === r.id)) return account;
+  return { ...account, balance: account.balance + r.cents, got: [...(account.got ?? []), r].slice(-200) };
+}
 
 // ---------- yes and no ----------
 
@@ -196,15 +214,20 @@ function check(account: Account, legs: Leg[]): Outcome | null {
   if (moving) return say(account, `${usd(moving.cents)} to ${moving.person.name} is still on its way. I won't send it twice.`);
   const again = (line: string) =>
     legs.length === 1 ? needs(account, { missing: "amount", legs: [{ person: legs[0].person, note: legs[0].note }] }, line) : say(account, line);
-  if (cents > account.balance) return again(`You have ${usd(account.balance)}.`);
+  if (cents > account.balance) return again(tooMuch(account, cents)!);
   const euros = legs.reduce((sum, l) => sum + (l.eurCents ?? 0), 0);
   if (account.euroRoom != null && euros > account.euroRoom) return again(`I only have ${eur(account.euroRoom)} in test euros.`);
-  if (account.noFace && over(account, cents)) {
-    const room = account.dailyLimit - account.sentToday;
-    if (room <= 0) return say(account, `That's your ${usd(account.dailyLimit)} for today. Try me tomorrow.`);
-    return again(`That's over your ${usd(account.dailyLimit)} a day. You can send ${usd(room)}${account.sentToday ? " more" : ""} today.`);
-  }
+  if (account.noFace && over(account, cents)) return account.sentToday >= account.dailyLimit ? say(account, tooMuch(account, cents)!) : again(tooMuch(account, cents)!);
   return null;
+}
+
+/** Why this much cannot go on a plain yes. */
+export function tooMuch(account: Account, cents: Cents): string | undefined {
+  if (cents > account.balance) return `You have ${usd(account.balance)}.`;
+  if (!over(account, cents)) return undefined;
+  const room = account.dailyLimit - account.sentToday;
+  if (room <= 0) return `That's your ${usd(account.dailyLimit)} for today. Try me tomorrow.`;
+  return `That's over your ${usd(account.dailyLimit)} a day. You can send ${usd(room)}${account.sentToday ? " more" : ""} today.`;
 }
 
 const over = (a: Account, cents: Cents) => a.sentToday + cents > a.dailyLimit;
@@ -392,7 +415,7 @@ function onQuestion(account: Account, r: Reading, now: number): Outcome {
       if (draft) return say(account, `Nothing has gone yet. ${stillWaiting(draft)}`);
       return say(account, last && isMoving(last) ? "Too late to stop it. It's on its way." : last?.status === "landed" ? `${last.person.name} already has it. I can't pull it back.` : "Nothing has gone out.");
     case "received":
-      return aside(account, "Nobody has paid you here yet.");
+      return aside(account, account.got?.length ? whoPaid(account.got, now) : "Nobody has paid you here yet.");
     case "request":
       return aside(account, "I can't ask people for money yet. I can send it.");
     case "thanks":

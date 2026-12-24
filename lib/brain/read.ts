@@ -36,6 +36,9 @@ export type Reading = {
   unclear: boolean;
   /** a name nobody has */
   stranger?: string;
+  /** Every other word outside a note, as typed, with whether it came after the amount or after "to".
+      A group looks through them for names. */
+  others: { word: string; after: boolean; to: boolean }[];
 };
 
 type Token =
@@ -195,7 +198,7 @@ export function read(raw: string, people: Person[]): Reading {
   const tokens = tokenize(text);
   const reading: Reading = {
     forwarded: /^\s*(?:fwd?|fw|forwarded(?: message)?)\b\s*:?|^\s*>|\bwrote:/.test(text),
-    later: false, verb: false, adds: false, drops: [], keeps: false, groups: [], unclear: false,
+    later: false, verb: false, adds: false, drops: [], keeps: false, groups: [], unclear: false, others: [],
   };
   if (reading.forwarded) return reading;
 
@@ -316,7 +319,11 @@ function collectGroups(
       else if (group.amount) { r.unclear = true; return; }
       group.amountFirst = !group.who.length;
       group.amount = t.amount;
-    } else if (t.kind === "word" && !r.stranger && couldBeName(tokens, i, r)) r.stranger = t.raw;
+    } else if (t.kind === "word") {
+      const before = tokens[i - 1];
+      r.others.push({ word: t.raw, after: tokens.slice(0, i).some((x) => x.kind === "amount"), to: before?.kind === "word" && before.w === "to" });
+      if (!r.stranger && couldBeName(tokens, i, r)) r.stranger = t.raw;
+    }
   });
 
   // "10 to dad and sam" gives both of them the 10

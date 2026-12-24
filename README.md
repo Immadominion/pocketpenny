@@ -28,7 +28,11 @@ npm run crowd     # two people paying at the same moment, with test money, while
 npm run kill      # kills its own server in the middle of eight payments, then counts them on the ledger
 ```
 
-`npm run kill` needs `npm run build` first, and your own Penny stopped.
+`npm run kill` needs `npm run build` first, and your own Penny stopped. So does this one, where three friends pay each other in a pretend Telegram group, with test money and the server killed three times on the way:
+
+```bash
+node scripts/pretend-telegram.mjs group
+```
 
 The first run fetches five font files from Fontshare, because their licence does not let us keep them here. Without a connection Penny still works, in your system's letters. `npm run fonts` tries again.
 
@@ -58,17 +62,19 @@ It checks that every page has its stylesheet, scripts, fonts and pictures, the s
 - **A restart.** Chats, accounts and payments on their way are in one file, `penny.db`. Stop the server at any moment, and the next one finishes the same payment, once. On the live site, the chat and the balance were still there after a restart.
 - **The app.** The same account and the same Penny, as one screen.
 - **One account, more than one chat.** A code from the app puts Telegram on that same account, as Leo or as Maya. It works once, for ten minutes, and Penny asks whether the account is yours before anything moves.
+- **Paying friends in a group chat.** Add Penny to a Telegram group, reply to somebody with `/pay 10`, tap Yes, and they have $10 in their own account. Only the sender can approve. Balances and limits stay in the private chat. A friend who is not on Penny yet gets nothing until they open it, and then the sender is asked again.
 
 Plain code reads the texts and decides, in `lib/brain`. No model is involved.
 
 ## What is not done, or is pretend for now
 
 - **It is test money.** Each visitor gets an account with $100 in test dollars. The euros come from a small stock we put there, and go back to it after each payment so the next person can use them.
-- **Leo and Maya are made up, and so are their chat apps.** The Telegram bot, and linking it to the app, have only met a stand-in for Telegram (`scripts/pretend-telegram.mjs`), because it needs a token. Penny is not on iMessage. "Text Penny" opens the two chats until there is a bot.
+- **Leo and Maya are made up, and so are their chat apps.** The Telegram bot, its group chats, and linking it to the app have only met a stand-in for Telegram (`scripts/pretend-telegram.mjs`), because it needs a token. Penny is not on iMessage. "Text Penny" opens the two chats until there is a bot.
 - **Our server opens each demo account and keeps an owner key to it**, even after a visitor adds their own passkey. In a real product the passkey would be the only owner from the start.
 - Face ID has been tried with a stand-in key in the browser, not yet with a real face on a real phone.
 - A demo account that nobody uses for a week is forgotten.
 - Raising the limit above $50 works on the network but is not in the app.
+- In a group, Penny pays one person at a time, in dollars, up to the daily limit.
 - Splitting a bill, monthly payments, sending to a bank and "Keep it" are not built.
 
 How it was decided, what was tried, and the transactions: `DECISIONS.md`. The contracts are in `contracts/`, and the first experiments in `spike/`.

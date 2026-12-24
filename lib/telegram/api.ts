@@ -5,7 +5,9 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class TelegramSaid extends Error {
   code: number;
-  constructor(code: number, what: string) { super(what); this.code = code; }
+  /** the group is called this now */
+  movedTo?: number;
+  constructor(code: number, what: string, movedTo?: number) { super(what); this.code = code; this.movedTo = movedTo; }
 }
 
 export type Api = <T = unknown>(method: string, params?: object, seconds?: number) => Promise<T>;
@@ -20,9 +22,9 @@ export function createApi(token: string, base = "https://api.telegram.org", trie
         const res = await fetch(`${base}/bot${token}/${method}`, {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(params), signal: AbortSignal.timeout(seconds * 1_000),
         });
-        const said = await res.json() as { ok: boolean; result: T; description?: string; parameters?: { retry_after?: number } };
+        const said = await res.json() as { ok: boolean; result: T; description?: string; parameters?: { retry_after?: number; migrate_to_chat_id?: number } };
         if (said.ok) return said.result;
-        no = new TelegramSaid(res.status, `${method}: ${res.status} ${said.description ?? ""}`);
+        no = new TelegramSaid(res.status, `${method}: ${res.status} ${said.description ?? ""}`, said.parameters?.migrate_to_chat_id);
         if (res.status === 429) wait = Math.min(said.parameters?.retry_after ?? wait, 60);
         else if (res.status < 500) throw no;
       } catch (e) {

@@ -17,15 +17,17 @@ export type Order = {
   /** never used for another payment: the network refuses a second one that carries it */
   id: string;
   person: Person;
+  /** their account, when it is a real person's. Without it, it is one of the made-up friends. */
+  to?: string;
   cents: Cents;
   /** what the read-back promised. They get this much or more, or the payment does not happen. */
   eurCents?: Cents;
 };
 
-const agreedFor = (v: Visitor, o: Order, byFace: boolean): Agreed =>
-  o.eurCents != null
-    ? sendEuros(v.account, addressOf(o.person.id), units(o.cents), units(o.eurCents), byFace)
-    : sendDollars(v.account, addressOf(o.person.id), units(o.cents), byFace);
+const agreedFor = (v: Visitor, { to, person, cents, eurCents }: Order, byFace: boolean): Agreed =>
+  eurCents != null
+    ? sendEuros(v.account, to ?? addressOf(person.id), units(cents), units(eurCents), byFace)
+    : sendDollars(v.account, to ?? addressOf(person.id), units(cents), byFace);
 
 const isRefusal = (e: unknown) => e instanceof Refused;
 

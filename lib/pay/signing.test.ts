@@ -4,7 +4,7 @@ import { createPublicKey, sign as nodeSign, generateKeyPairSync, verify } from "
 import { test } from "node:test";
 import { xdr } from "@stellar/stellar-sdk";
 import net from "./network.json" with { type: "json" };
-import { checkFee, draftApproval, ledgerNow, onceOnly, rawSignature, type Agreed } from "./signing.ts";
+import { checkFee, draftApproval, ledgerNow, onceOnly, rawSignature, signedMark, type Agreed } from "./signing.ts";
 import { sendEuros } from "./stellar.ts";
 
 const REAL = "AAAAAgAAAAFmPkNcfoLfFo2rt+WtULDnmOdOhWcq0hISy4JU/dPKGTfDkEJyKahLAGHCCwAAABEAAAABAAAAAgAAAA8AAAAQY29udGV4dF9ydWxlX2lkcwAAABAAAAABAAAAAgAAAAMAAAACAAAAAwAAAAEAAAAPAAAAB3NpZ25lcnMAAAAAEQAAAAEAAAABAAAAEAAAAAEAAAADAAAADwAAAAhFeHRlcm5hbAAAABIAAAAB6D0AcjnOmCjEnjKyQDkA95z28uCz/EVLvIRIKc80DgkAAAANAAAAICwMnAqQ77D0pzuiuYxPdhN949YhMo2/p9N09u6HFIrVAAAADQAAAEAokpDExBkO1Xb4GCG/EVH8/0SddK8qjq8IhUZOTJp1pPAsfhXNtZUHmf2LDg/pu3mIV9UlbborKjpGISLvUOoKAAAAAAAAAAHjDQWoOVZC83D+TNnKd0z3dqws5T7QsnD7wT42uYuwVwAAAANwYXkAAAAABAAAABIAAAABZj5DXH6C3xaNq7flrVCw55jnToVnKtISEsuCVP3TyhkAAAASAAAAAfrj+nYIx7sfqHiiIJdDmNQaYOYSYHcEhX67/n50QMqqAAAACgAAAAAAAAAAAAAAAAvrwgAAAAAKAAAAAAAAAAAAAAAACxYCTgAAAAEAAAAAAAAAAVBFzV7Acpp2j9WtAlBYUt9PAo3Ogw5axSIJukhIOy8BAAAACHRyYW5zZmVyAAAAAwAAABIAAAABZj5DXH6C3xaNq7flrVCw55jnToVnKtISEsuCVP3TyhkAAAASAAAAAeMNBag5VkLzcP5M2cp3TPd2rCzlPtCycPvBPja5i7BXAAAACgAAAAAAAAAAAAAAAAvrwgAAAAAA";
@@ -32,6 +32,13 @@ test("a signature is good for one amount, one person, one minimum, one payment, 
 test("the lock belongs to the payment", () => {
   assert.equal(onceOnly("a.1.0"), onceOnly("a.1.0"));
   assert.notEqual(onceOnly("a.1.0"), onceOnly("a.1.1"));
+});
+
+test("a payment can be found inside whatever transaction carried it, and nobody else's can", () => {
+  const signed = Buffer.from(draft(pay()).signedBy(key, new Uint8Array(64)).toXdr());
+  assert.ok(signed.includes(signedMark("p1", 100)));
+  assert.ok(!signed.includes(signedMark("p2", 100)));
+  assert.ok(!signed.includes(signedMark("p1", 101)), "a later try of the same payment is another one");
 });
 
 test("a browser's signature becomes the form the network takes", () => {

@@ -1,5 +1,6 @@
 import type { Cents } from "../money.ts";
 import type { Person } from "../people.ts";
+import type { Received } from "./receive.ts";
 
 /** One person's part of a payment. */
 export type Leg = { person: Person; cents: Cents; eurCents?: Cents; note?: string };
@@ -31,6 +32,9 @@ export type Sent = Leg & {
   /** approved with Face ID, so it does not use up the daily limit */
   face: boolean;
   receipt?: string;
+  /** when it goes to a real person: the chat on this server that gets it, who they hear it is from,
+      and their account, written down before anything is signed */
+  into?: { chat: string; from: string; account?: string };
 };
 
 export type Account = {
@@ -45,6 +49,8 @@ export type Account = {
   draft: Draft | null;
   open: Open | null;
   sent: Sent[];
+  /** what other people paid in here */
+  got?: Received[];
   /** this chat has nowhere to ask for a face, so the daily limit is the most it can send */
   noFace?: boolean;
   /** counts up, so every read-back gets its own id */

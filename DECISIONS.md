@@ -72,7 +72,7 @@ The seven that did not go were told that their money never left, and it had not.
 - **The number.** Every approval carries a number made from the payment's id, and an end about a minute away. The network accepts a number once. Sending the same payment again was refused: `Error(Auth, ExistingValue)`.
 - **One signature.** Penny signs a payment once. If a server does not answer, the same signed copy is sent again, never a new one.
 - **While it is moving**, asking for the same payment again gets "I won't send it twice."
-- **When Penny says the money never left**, three things are true: the approval has run out, two separate servers have no record of it landing, and the account still holds the money.
+- **When Penny says the money never left**, three things are true: the approval has run out, two separate servers have no record of it landing, and nothing on the ledger took money out of that account with this payment's number on it. The balance alone stopped being proof once friends could pay each other: money coming in can hide money going out.
 - **The rate is checked before anything is signed**, so "the rate just moved" comes at once and nobody has an approval to misuse. If the network turns a payment down after that, Penny waits out the minute before saying so.
 
 **Across a restart.** The same three steps are written to disk before each can matter:
@@ -97,7 +97,7 @@ The bot is written and tested against a stand-in, `scripts/pretend-telegram.mjs`
 
 - **It runs inside the same server** and asks Telegram for new texts, so it needs no public address and works from a laptop. Only one server may use a token at a time.
 - **Every private chat starts as its own Leo**, with its own $100. The people to pay are the same made-up ones.
-- **What can approve:** Yes, tapped under the read-back it belongs to, or a yes typed after that read-back was in the chat. A forward, an edit, a picture, an inline bot, a group, a text more than five minutes old, or a tap Telegram calls too old cannot.
+- **What can approve:** Yes, tapped under the read-back it belongs to, or a yes typed after that read-back was in the chat. A forward, an edit, a picture, an inline bot, anything said in a group, a text more than five minutes old, or a tap Telegram calls too old cannot.
 - **No Face ID there yet.** Over the limit, Penny says how much is left today and asks for a smaller amount. A face needs a page of ours on an https address. A linked chat gets a button to the app once the site has one.
 
 **One account, more than one chat.** The app shows a code. Texted to Penny on Telegram, it puts that chat on the app's account, as Leo or as Maya.
@@ -108,6 +108,45 @@ The bot is written and tested against a stand-in, `scripts/pretend-telegram.mjs`
 - **A chat linked as Maya can only receive.**
 
 Through the stand-in, on the test network: [$10 to Maya](https://stellar.expert/explorer/testnet/tx/c547e7af5499dd8b385740b398b3ccddb826e3615df69f1c3c423c5adf016805) and [$5 to Dad](https://stellar.expert/explorer/testnet/tx/56ec62ca9a08c4733b0d7184ab8f6d9454bb1eee6a403c93ac6cba7e9ecf0dce). Linked: [Leo in the app, Maya on Telegram, $20](https://stellar.expert/explorer/testnet/tx/35424668cf79f10611e4197499ad8a6d09cce90f17ae976280ed73a3b07f766c) and [$5 to Dad from Telegram, on the app's account](https://stellar.expert/explorer/testnet/tx/44cf9908d032638d55662a70678ba8651cfa364de5d7d358de703bae26cc010e).
+
+### In a group
+
+Friends add Penny to the chat they already have. Somebody replies to Ada with `/pay 10`, Penny says it back, they tap Yes, and Ada has $10 in her own Penny account. These are the first payments between real people.
+
+**What Penny hears.** Telegram's privacy mode stays on, so she is sent commands, replies to her own messages, and nothing else people say. Telegram's documents do not list "@penny send ada 10" among the things that get through, so the way in is one command, `/pay`.
+
+**Who gets the money.** Always an account that Telegram names, never one guessed from words.
+
+- Reply to somebody with `/pay 10`, or type @ and pick them.
+- A @username counts only if that person has opened Penny, has that @username right now, and is in the group. If Telegram will not say, Penny asks for a reply instead.
+- A name alone counts only for somebody this sender has paid before, spelled the same, and only while nobody else Penny knows there has that name. Otherwise she asks which one.
+- Any other word that could be a name is asked about, never passed over. Reply to Ben with `/pay kim 10` and Penny asks which Kim.
+- The read-back shows the @username, or the full name with a link to the profile. So a member who takes a friend's name is still not the friend.
+
+**Who can say yes.** The sender, by tapping Yes or by typing it as a reply to that read-back. Anybody else's tap gets a notice only they see. A read-back is good for ten minutes, and a new one from the same sender replaces it. As soon as the sender asks for a change, the old read-back is over, even if Penny did not follow the change. At the yes, Penny looks again: is the friend still in the group, is it still the same account, is there still enough.
+
+**Somebody who is not on Penny yet.** Nothing is sent, and nothing waits for a yes. The group gets a button that opens the private chat. Once they are in, Penny reads the payment back for the first time, and the sender has to say yes to that. A yes given before does nothing. One person can have three of these open in a group.
+
+**What stays private.** Balances, limits, history, "that's more than you have" and why a friend cannot be paid go to the private chat. The group sees "Answered in our chat." There is no receipt button in the group or on the friend's side, because a receipt leads to both accounts and what is in them. The sender has it, in their own chat.
+
+**Not chosen: Telegram's messages that only one person sees.** A bot that is not an admin can send one only within 15 seconds of what somebody did, and Telegram does not promise it arrives or stays. The private chat does both.
+
+**Kept small.**
+
+- One line when added, one for the read-back, and that same message is changed for the result. At most 14 new messages a minute in a group, under Telegram's limit of 20. Eight texts and twenty taps a minute from one person. A text over 300 characters is never a payment, and never a yes.
+- One person at a time, in dollars, up to the plain daily limit. Face ID does not work from a group.
+- Penny writes down only what is still open in a group. From private chats she keeps the first and last name and the @username, to match them.
+- When a group gets a new id, its read-backs are void. Payments already on their way are finished and told in the new one.
+
+**Tested** with a stand-in for Telegram that keeps its privacy rule, not with Telegram itself. We broke 63 of the rules in the code, one at a time, and a test caught each one. Two reviews that tried to attack it found 15 things to fix. Each has a test now.
+
+Then three friends made seven payments with real test money, and the server was killed after three of the yeses. Each payment landed once, and all three balances matched the ledger at the end.
+
+- [$10 for lunch](https://stellar.expert/explorer/testnet/tx/6c5a8851dd95d03fa662faf2a9b39be21877231186c19e773da593769eb67995), after a stranger tapped Yes and a third friend typed it. Neither did anything.
+- [$3 back](https://stellar.expert/explorer/testnet/tx/be980c883aa11b80386f19e6ae584baa2ccc8dea6ec193ed7800bc69ab36d219), killed after 60 ms. [$4 for coffee](https://stellar.expert/explorer/testnet/tx/6ee7b45e5afd945bcfc144c084cbd077769aeb1d912277a696d4b847ff4d1fb6), killed after 2.6 seconds.
+- [$5 to somebody who had just joined Penny](https://stellar.expert/explorer/testnet/tx/3cf8296c8c786d0fded04602c34e66762fa14b8b4b4801b1cdbe264964291fa9). The yes typed before they joined did nothing.
+- [$2](https://stellar.expert/explorer/testnet/tx/f20740191771741e1351a33d79d42fe97844dccd4d70d82ecae1b902b8830272) and [$6](https://stellar.expert/explorer/testnet/tx/98c50442d30c37784f1caae1f296e06a6d7deedd6fd2c73ffc226a2f4736c71b), said yes to at the same moment.
+- [$1](https://stellar.expert/explorer/testnet/tx/93d90c4d733f0cad1aa84f471ffeb49c4b01813687cbd4feb96f6f3186b67b27), after the group got a new id, killed after 1.2 seconds. The yes from before the move did nothing.
 
 ## 9. One file, one server
 

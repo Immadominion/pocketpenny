@@ -419,3 +419,58 @@ test("full: a chat with an account or a Telegram on it is not thrown out for a n
   for (let i = 0; i < 2_100; i++) demo.open(`visitor ${i}`);
   assert.deepEqual([paid, linked, empty].map((s) => !!demo.find(s.id)), [true, true, false]);
 });
+
+const ADA = { id: "tg2", name: "Ada", photo: "", app: "telegram", currency: "USD", they: "They get" } as const;
+
+test("one person pays another: once, whatever is said twice, and only the sender has the receipt", async () => {
+  const to: (string | undefined)[] = [];
+  const { demo } = pretend({ sendOnYes: async (_v, o) => { to.push(o.to); return { status: "landed", receipt: "r" }; } });
+  const [a, b] = [demo.open("tg1", undefined, {}), demo.open("tg2", undefined, {})];
+  const lunch = { id: "one", from: "Joel", person: ADA, cents: 1_000, note: "lunch" };
+  assert.equal(demo.give(a, b, lunch), undefined);
+  assert.equal(demo.give(a, b, lunch), undefined);
+  assert.equal(demo.view(b).moving, true, "she cannot start over under it");
+  await settledDown(demo, a);
+  assert.equal(demo.give(a, b, lunch), undefined);
+  await settledDown(demo, a);
+  assert.deepEqual([demo.view(a).balance, demo.view(b).balance], [9_000, 11_000]);
+  assert.deepEqual(to, [b.visitor!.account], "to her account, not one made up from her name");
+  const [out, got] = [money(a.leo)[0], money(b.leo)[0]];
+  assert.ok(out.kind === "money" && out.receipt === "r" && got.kind === "money" && got.name === "Joel" && got.dir === "in" && !got.receipt);
+  // what she got can be sent on, and her day's limit is hers
+  await texts(demo, b, "leo", "who paid me");
+  assert.equal(last(b.leo), "Joel sent you $10 for lunch just now.");
+  assert.equal(demo.give(a, b, { ...lunch, id: "two", cents: 4_500 }), "That's over your $50 a day. You can send $40 more today.");
+  assert.equal(demo.cannotSend(a, 4_500), "That's over your $50 a day. You can send $40 more today.");
+  assert.equal(demo.cannotSend(a, 4_000), undefined);
+  assert.equal(demo.cannotSend(b, 5_000), undefined);
+});
+
+test("one person pays another and it does not go: the money is back, and nothing waits for a yes", async () => {
+  const { demo } = pretend({ sendOnYes: async () => ({ status: "failed", why: "no line" }) });
+  const [a, b] = [demo.open("tg1", undefined, {}), demo.open("tg2", undefined, {})];
+  demo.give(a, b, { id: "one", from: "Joel", person: ADA, cents: 1_000 });
+  await settledDown(demo, a);
+  assert.deepEqual([demo.view(a).balance, demo.view(b).balance, a.account.draft ?? null, money(b.leo).length], [10_000, 10_000, null, 0]);
+});
+
+test("stopped after the friend was credited and before the sender's side was written: she has it once", async () => {
+  const disk = inMemory();
+  let off = false;
+  // the server is gone the moment her side is on disk
+  const keep: Keep = { ...disk, put(kind, id, v) {
+    if (off) return;
+    disk.put(kind, id, v);
+    off = !!(v as { account?: { got?: unknown[] } }).account?.got?.length;
+  } };
+  const first = pretend({}, keep).demo;
+  const [a, b] = [first.open("tg1", undefined, {}), first.open("tg2", undefined, {})];
+  first.give(a, b, { id: "one", from: "Joel", person: ADA, cents: 1_000 });
+  await settledDown(first, a);
+  assert.equal(off, true);
+  const { demo, orders } = pretend({ begun: () => true, carryOn: async () => ({ status: "landed", receipt: "r" }) }, disk);
+  const [a2, b2] = [demo.find(a.id)!, demo.find(b.id)!];
+  assert.equal(demo.view(a2).moving, true);
+  await settledDown(demo, a2);
+  assert.deepEqual([demo.view(a2).balance, demo.view(b2).balance, money(b2.leo).length, orders.length], [9_000, 11_000, 1, 0]);
+});

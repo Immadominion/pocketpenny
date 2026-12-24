@@ -6,7 +6,7 @@ import {
 import type { Found, Network, Ticket } from "./courier.ts";
 import net from "./network.json" with { type: "json" };
 import {
-  APPROVAL_LEDGERS, addr, assertion, call, checkFee, draftApproval, i128, ledgerNow, list, rawSignature, sha256, signerValue,
+  APPROVAL_LEDGERS, addr, assertion, call, checkFee, draftApproval, i128, ledgerNow, list, rawSignature, sha256, signedMark, signerValue,
   struct, symbol, u32, withApproval, type Agreed, type Key,
 } from "./signing.ts";
 
@@ -65,14 +65,38 @@ export const network: Network = {
     if (a.status === "rejected" || b.status === "rejected") throw new Error("a server did not answer");
     return { status: "unknown" };
   },
-  async moneyLeft({ before }) {
-    return !!before && (await balanceOf(net.dollar.contract, before.account)) < before.dollars;
+  async moneyLeft({ before, until }) {
+    if (!before) return false;
+    if ((await balanceOf(net.dollar.contract, before.account)) < before.dollars) return true;
+    // the account can also be paid, which would hide what left it, so the transfers themselves are looked at
+    return carriedBySomeone(before.payment, before.account, until);
   },
   async ledger() {
     const [a, b] = await Promise.all([within(8_000, server.getLatestLedger()), horizonJson("/ledgers?order=desc&limit=1")]);
     return ledgerNow(a.sequence, b._embedded.records[0].sequence);
   },
 };
+
+/** Whether any transaction that took dollars from this account carried this payment's number. */
+async function carriedBySomeone(payment: string, account: string, until: number): Promise<boolean> {
+  const sent = [symbol("transfer"), addr(account)].map((t) => t.toXdr("base64"));
+  // the approval was made about this long before it ran out, and two servers may be three ledgers apart
+  const startLedger = until - APPROVAL_LEDGERS - 3;
+  const { oldestLedger } = await within(8_000, server.getHealth());
+  // the server was off for a week, and nobody lists transfers that old. The balance was the last word.
+  if (startLedger < oldestLedger) return false;
+  const { events, latestLedger } = await within(8_000, server.getEvents({
+    startLedger, endLedger: until + 1, limit: 100, filters: [{ type: "contract", contractIds: [net.dollar.contract], topics: [[...sent, "*", "*"]] }],
+  }));
+  if (latestLedger <= until) throw new Error("that server is behind");
+  const mark = signedMark(payment, until);
+  for (const hash of new Set(events.map((e) => e.txHash))) {
+    const tx = await within(8_000, server.getTransaction(hash));
+    if (tx.status !== "SUCCESS") throw new Error("a transfer without its transaction");
+    if (Buffer.from(tx.envelopeXdr.toXdr()).includes(mark)) return true;
+  }
+  return false;
+}
 
 function fromRpc(r: rpc.Api.GetTransactionResponse): Found {
   if (r.status === "FAILED") return { status: "failed" };
