@@ -15,6 +15,7 @@ export const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest()
 export const addr = (a: string) => new Address(a).toScVal();
 export const i128 = (n: bigint) => nativeToScVal(n, { type: "i128" });
 export const u32 = (n: number) => nativeToScVal(n, { type: "u32" });
+export const u64 = (n: number) => nativeToScVal(n, { type: "u64" });
 export const symbol = (s: string) => xdr.ScVal.scvSymbol(s);
 export const bytes = (b: Uint8Array) => xdr.ScVal.scvBytes(b);
 export const list = (v: xdr.ScVal[]) => xdr.ScVal.scvVec(v);
@@ -126,6 +127,13 @@ export function withApproval(op: xdr.Operation, auth: xdr.SorobanAuthorizationEn
   return Operation.invokeHostFunction({ func: op.body.invokeHostFunctionOp.hostFunction, auth });
 }
 
+/** The call an approval is for, read back from the approval itself, so what is sent is always what was signed. */
+export function opOf(entry: xdr.SorobanAuthorizationEntry) {
+  const f = entry.rootInvocation.function;
+  if (f.type !== "sorobanAuthorizedFunctionTypeContractFn") throw new Error("not a contract call");
+  return Operation.invokeHostFunction({ func: xdr.HostFunction.hostFunctionTypeInvokeContract(f.contractFn), auth: [] });
+}
+
 // ---------- numbers we do not take on trust ----------
 
 /** About a minute at five seconds a ledger. */
@@ -142,6 +150,6 @@ export function ledgerNow(rpcSays: number, horizonSays: number) {
 
 /** A payment costs about 0.005 XLM. Opening an account has cost up to 0.1. */
 export const MAX_FEE = 50_000_000n;
-export function checkFee(fee: string) {
-  if (BigInt(fee) > MAX_FEE) throw new Error(`asked to pay a fee of ${Number(fee) / 1e7} XLM`);
+export function checkFee(fee: string, most = MAX_FEE) {
+  if (BigInt(fee) > most) throw new Error(`asked to pay a fee of ${Number(fee) / 1e7} XLM`);
 }

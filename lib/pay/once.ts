@@ -18,8 +18,9 @@ export type Result =
 /** What the chat wants to hear about on the way. Until `leaving`, nothing has been sent. */
 export type Tell = { leaving(): void; slow(): void };
 
-/** An approval nobody else has seen yet. `dollars` is what the account held before it, as text because it is a big number. */
-export type Signed = { entry: string; until: number; account: string; dollars: string };
+/** An approval nobody else has seen yet. `dollars` is what the account held before it, as text because it is a big number.
+    With `coin` it is euros that move, and `dollars` counts those. */
+export type Signed = { entry: string; until: number; account: string; dollars: string; coin?: "EUR" };
 type Sealed = { hash: string; envelope: string; channel: string };
 type Written = { signed: Signed; sealed?: Sealed } | { end: Result; at: number };
 
@@ -61,7 +62,7 @@ export async function payOnce(id: string, book: Book, network: Network, steps: S
     try { book.put(id, known = { signed }); } catch (e) { console.error("penny: could not write a payment down:", e); return { status: "failed", why: "no line" }; }
   }
   const { signed, sealed: before } = known;
-  const pending = { until: signed.until, before: { payment: id, account: signed.account, dollars: BigInt(signed.dollars) } };
+  const pending = { until: signed.until, before: { payment: id, account: signed.account, dollars: BigInt(signed.dollars), ...(signed.coin ? { coin: signed.coin } : {}) } };
   const finish = (end: Result): Result => {
     try { book.put(id, { end, at: Date.now() }); } catch (e) { console.error("penny: could not write an ending down:", e); }
     return end;

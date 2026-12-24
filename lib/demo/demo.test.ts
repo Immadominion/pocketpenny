@@ -310,12 +310,12 @@ test("stopped after it was signed: the same payment is carried on, however late,
   const carried: string[] = [];
   const back = pretend({
     begun: (id) => id.endsWith(".1"), sendOnYes: async () => { throw new Error("never signed again"); },
-    carryOn: async (v, o, byFace, tell) => { carried.push(`${v.account} ${o.person.id} ${byFace}`); tell.slow(); return LANDED; },
+    carryOn: async (v, o, tell) => { carried.push(`${v.account} ${o.person.id}`); tell.slow(); return LANDED; },
   }, keep);
   const again = back.demo.find(s.id)!;
   await settledDown(back.demo, again);
   // Dad's was over before the stop, so nobody touches it
-  assert.deepEqual(carried, ["C1 maya false"]);
+  assert.deepEqual(carried, ["C1 maya"]);
   assert.equal(last(again.leo), "Sent. Dad and Maya have it.");
   assert.equal(again.leo.filter((l) => l.kind === "text" && /network is slow/.test(l.text)).length, 1);
   assert.deepEqual([money(again.maya).length, back.demo.view(again).balance], [1, 8_000]);

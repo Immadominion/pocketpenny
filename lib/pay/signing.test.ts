@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createPublicKey, sign as nodeSign, generateKeyPairSync, verify } from "node:crypto";
 import { test } from "node:test";
 import { xdr } from "@stellar/stellar-sdk";
-import net from "./network.json" with { type: "json" };
+import { net } from "./network.ts";
 import { checkFee, draftApproval, ledgerNow, onceOnly, rawSignature, signedMark, type Agreed } from "./signing.ts";
 import { sendEuros } from "./stellar.ts";
 

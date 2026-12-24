@@ -69,11 +69,13 @@ export function whoIs(word: string, people: Person[]): Person | undefined {
   const w = word.replace(/'s$/, "").replaceAll("'", "");
   const exact = people.find((p) => p.name.toLowerCase() === w);
   if (exact || KNOWN.has(w)) return exact;
-  return people.find(({ name }) => {
+  const near = people.filter(({ name }) => {
     const n = name.toLowerCase();
     if (squeeze(w) === squeeze(n)) return true;
     return isSlip(w, n) && (n.length >= 4 ? w.length >= 3 : w.length === n.length);
   });
+  // close to two people is close to nobody
+  return near.length === 1 ? near[0] : undefined;
 }
 
 /** Someone the word might have meant. Only ever used to ask, never to pay. */

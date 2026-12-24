@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["account", "desk", "spending-limit", "webauthn-verifier", "ed25519-verifier"]
+members = ["account", "desk", "market", "spending-limit", "webauthn-verifier", "ed25519-verifier"]
+exclude = ["market-fork"]
 
 [workspace.package]
 edition = "2021"

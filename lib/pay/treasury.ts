@@ -9,79 +9,27 @@ import { Asset, Keypair, Operation } from "@stellar/stellar-sdk";
 import { keep } from "../keep.ts";
 import type { Cents } from "../money.ts";
 import { PEOPLE } from "../people.ts";
-import { keypair, ownerSigner, pennySigner } from "./keys.ts";
+import { channels, pause, penny, queue, retry, withChannel } from "./channels.ts";
+import { keypair, ownerSigner } from "./keys.ts";
+import { net } from "./network.ts";
 import {
-  DOLLAR, EURO, balanceOf, exists, friendbot, giveBack, housekeep, net, openAccount, quote, sendDollars, toCents, units,
+  DOLLAR, EURO, balanceOf, exists, friendbot, giveBack, housekeep, openAccount, quote, sendDollars, toCents, units,
 } from "./stellar.ts";
-import { openBook, type Book } from "./once.ts";
 import type { Signer } from "./signing.ts";
 
 export const START_CENTS: Cents = 10_000;
 export const DAILY_LIMIT: Cents = 5_000;
-const CHANNELS = 5;
 const READY_AHEAD = 3;
 const NEW_PER_HOUR = 200;
 
 /** An account and the salt it was made with. The owner's key grows from the salt and our secret, so these two are all we write down. */
 export type Opened = { account: string; salt: string };
-export type Visitor = Opened & { owner: Signer };
+export type Visitor = Opened & { owner?: Signer };
 export const visitorFrom = ({ account, salt }: Opened): Visitor => ({ account, salt, owner: ownerSigner(net.passkeyVerifier, salt) });
 
 const bank = keypair("bank");
-const channels = Array.from({ length: CHANNELS }, (_, i) => keypair(`channel ${i}`));
 const friends = new Map(PEOPLE.map((p) => [p.id, keypair(`friend ${p.id}`)]));
-export const penny = pennySigner(net.keyVerifier);
 export const addressOf = (personId: string) => friends.get(personId)!.publicKey();
-
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Keeps at it for as long as a bad line may last. Only for things that are safe to do twice. */
-export async function retry<T>(what: string, seconds: number, fn: () => Promise<T>, isFinal: (e: unknown) => boolean = () => false): Promise<T> {
-  const giveUp = Date.now() + seconds * 1_000;
-  for (let i = 1; ; i++) {
-    try { return await fn(); }
-    catch (e) {
-      if (isFinal(e) || Date.now() > giveUp) throw e;
-      console.warn(`penny: ${what}, try ${i}: ${(e as Error).message}`);
-      await pause(Math.min(1_000 * i, 5_000));
-    }
-  }
-}
-
-/** One at a time, in the order they came. */
-function queue() {
-  let last: Promise<unknown> = Promise.resolve();
-  return <T>(fn: () => Promise<T>): Promise<T> => {
-    const run = last.then(fn, fn);
-    last = run.catch(() => {});
-    return run;
-  };
-}
-
-// ---------- channels: an account can have one transaction in the air at a time, so payments share five ----------
-
-const waitingForChannel: ((k: Keypair) => void)[] = [];
-let written: { book: Book; free: Keypair[] } | undefined;
-/** The payments signed so far. Read once, before any channel is handed out: some may still be in use from before a restart. */
-function lanes() {
-  if (!written) {
-    const book = openBook(keep()), busy = new Set(book.channels());
-    written = { book, free: channels.filter((k) => !busy.has(k.publicKey())) };
-  }
-  return written;
-}
-export const book = () => lanes().book;
-export const channelOf = (address: string) => channels.find((k) => k.publicKey() === address)!;
-
-/** `held` is the channel a payment was using when the server stopped. It was kept back for it. */
-export async function withChannel<T>(fn: (channel: Keypair) => Promise<T>, held?: string): Promise<T> {
-  const { free } = lanes();
-  const channel = (held ? channelOf(held) : free.shift()) ?? (await new Promise<Keypair>((r) => waitingForChannel.push(r)));
-  try { return await fn(channel); }
-  finally {
-    const next = waitingForChannel.shift();
-    if (next) next(channel); else free.push(channel);
-  }
-}
 
 // ---------- the bank: test dollars, bought with free test coins ----------
 
@@ -119,7 +67,7 @@ async function topUpDollars() {
 let ready: Promise<void> | undefined;
 const start = () => (ready ??= setUp().catch((e) => { ready = undefined; throw e; }));
 
-const openOne = () => retry("opening an account", 180, async (): Promise<Visitor> => {
+const openOne = () => retry("opening an account", 180, async () => {
   await start();
   const bytes = randomBytes(32), salt = bytes.toString("hex");
   const owner = ownerSigner(net.passkeyVerifier, salt);

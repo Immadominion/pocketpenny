@@ -4,14 +4,15 @@ import {
   Account, Address, Asset, Horizon, Keypair, Operation, TransactionBuilder, rpc, scValToNative, xdr, type Transaction,
 } from "@stellar/stellar-sdk";
 import type { Found, Network, Ticket } from "./courier.ts";
-import net from "./network.json" with { type: "json" };
+import { contractAddress, net } from "./network.ts";
 import {
-  APPROVAL_LEDGERS, addr, assertion, call, checkFee, draftApproval, i128, ledgerNow, list, rawSignature, sha256, signedMark, signerValue,
+  APPROVAL_LEDGERS, MAX_FEE, addr, assertion, call, checkFee, draftApproval, i128, ledgerNow, list, opOf, rawSignature, signedMark, signerValue,
   struct, symbol, u32, withApproval, type Agreed, type Key,
 } from "./signing.ts";
+import { MEMBERS, REAL } from "../mode.ts";
 
-const RPC_URL = process.env.STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
-const HORIZON_URL = process.env.STELLAR_HORIZON_URL || "https://horizon-testnet.stellar.org";
+const RPC_URL = process.env.STELLAR_RPC_URL?.trim() || net.rpc;
+const HORIZON_URL = process.env.STELLAR_HORIZON_URL?.trim() || net.horizon;
 const local = (url: string) => /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url);
 
 const server = new rpc.Server(RPC_URL, { allowHttp: local(RPC_URL), timeout: 15_000 });
@@ -19,14 +20,13 @@ const horizon = new Horizon.Server(HORIZON_URL, { allowHttp: local(HORIZON_URL) 
 
 export const DOLLAR = new Asset(net.dollar.code, net.dollar.issuer);
 export const EURO = new Asset(net.euro.code, net.euro.issuer);
-export { net };
 
 /** The network or a contract said no before anything was sent. `codes` are the contract's own numbers. */
 export class Refused extends Error {
   codes: number[];
   constructor(message: string, codes: number[]) { super(message); this.codes = codes; }
 }
-export const REASON = { overLimit: 3221, stalePrice: 4, belowMinimum: 5, outOfEuros: 6 } as const;
+export const REASON = { overLimit: 3221, noPrice: 3, stalePrice: 4, belowMinimum: 5, outOfEuros: 6, belowPublicPrice: 8 } as const;
 
 function within<T>(ms: number, p: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout;
@@ -67,9 +67,10 @@ export const network: Network = {
   },
   async moneyLeft({ before, until }) {
     if (!before) return false;
-    if ((await balanceOf(net.dollar.contract, before.account)) < before.dollars) return true;
+    const token = before.coin === "EUR" ? net.euro.contract : net.dollar.contract;
+    if ((await balanceOf(token, before.account)) < before.dollars) return true;
     // the account can also be paid, which would hide what left it, so the transfers themselves are looked at
-    return carriedBySomeone(before.payment, before.account, until);
+    return carriedBySomeone(before.payment, before.account, token, until);
   },
   async ledger() {
     const [a, b] = await Promise.all([within(8_000, server.getLatestLedger()), horizonJson("/ledgers?order=desc&limit=1")]);
@@ -77,8 +78,8 @@ export const network: Network = {
   },
 };
 
-/** Whether any transaction that took dollars from this account carried this payment's number. */
-async function carriedBySomeone(payment: string, account: string, until: number): Promise<boolean> {
+/** Whether any transaction that took this coin from this account carried this payment's number. */
+async function carriedBySomeone(payment: string, account: string, token: string, until: number): Promise<boolean> {
   const sent = [symbol("transfer"), addr(account)].map((t) => t.toXdr("base64"));
   // the approval was made about this long before it ran out, and two servers may be three ledgers apart
   const startLedger = until - APPROVAL_LEDGERS - 3;
@@ -86,7 +87,7 @@ async function carriedBySomeone(payment: string, account: string, until: number)
   // the server was off for a week, and nobody lists transfers that old. The balance was the last word.
   if (startLedger < oldestLedger) return false;
   const { events, latestLedger } = await within(8_000, server.getEvents({
-    startLedger, endLedger: until + 1, limit: 100, filters: [{ type: "contract", contractIds: [net.dollar.contract], topics: [[...sent, "*", "*"]] }],
+    startLedger, endLedger: until + 1, limit: 100, filters: [{ type: "contract", contractIds: [token], topics: [[...sent, "*", "*"]] }],
   }));
   if (latestLedger <= until) throw new Error("that server is behind");
   const mark = signedMark(payment, until);
@@ -126,8 +127,8 @@ function contractErrors(sim: rpc.Api.SimulateTransactionErrorResponse): number[]
   return codes.length ? [...new Set(codes)] : [...sim.error.matchAll(/Error\(Contract, #(\d+)\)/g)].map((m) => Number(m[1])).slice(0, 1);
 }
 
-function seal(tx: Transaction, signers: Keypair[], until = Infinity): Ticket {
-  checkFee(tx.fee);
+function seal(tx: Transaction, signers: Keypair[], until = Infinity, most = MAX_FEE): Ticket {
+  checkFee(tx.fee, most);
   signers.forEach((s) => tx.sign(s));
   return { hash: Buffer.from(tx.hash()).toString("hex"), envelope: tx.toEnvelope().toXdr("base64"), until };
 }
@@ -138,20 +139,20 @@ export async function askFor(agreed: Agreed, paymentId: string) {
   return draftApproval(agreed, paymentId, until, net.passphrase);
 }
 
-/** Puts the approval on the call and has the network check it. Nothing is sent yet. */
-export async function prepare(agreed: Agreed, { entry, until }: Approval, channel: Keypair): Promise<Ticket> {
-  const tx = await withResources(await build(channel.publicKey(), [withApproval(agreed.op, [entry])]));
+/** Puts the approval on the call it is for and has the network check it. Nothing is sent yet. */
+export async function prepare({ entry, until }: Approval, channel: Keypair): Promise<Ticket> {
+  const tx = await withResources(await build(channel.publicKey(), [withApproval(opOf(entry), [entry])]));
   return seal(tx, [channel], until);
 }
 
 /** A signed approval and the last ledger it is good in. */
 export type Approval = { entry: xdr.SorobanAuthorizationEntry; until: number };
 
-/** Our own housekeeping, approved by whoever sends it. It gives up when its minute is over. */
-export async function housekeep(source: Keypair, ops: xdr.Operation[], signers: Keypair[] = []): Promise<string> {
+/** Our own housekeeping, approved by whoever sends it. It gives up when its minute is over. `most` is the highest fee it may cost. */
+export async function housekeep(source: Keypair, ops: xdr.Operation[], signers: Keypair[] = [], most = MAX_FEE): Promise<string> {
   const contractCall = ops.length === 1 && ops[0].body.type === "invokeHostFunction";
   const tx = await build(source.publicKey(), ops);
-  const ticket = seal(contractCall ? await withResources(tx) : tx, [source, ...signers]);
+  const ticket = seal(contractCall ? await withResources(tx) : tx, [source, ...signers], undefined, most);
   const deadline = Date.now() + 70_000;
   await network.submit(ticket).then((r) => { if (r === "rejected") throw new Error("housekeeping was refused"); });
   while (Date.now() < deadline) {
@@ -167,17 +168,36 @@ export async function housekeep(source: Keypair, ops: xdr.Operation[], signers: 
 
 /** Any well-formed account will do to ask a question; nothing is charged. */
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
-export async function readContract(op: xdr.Operation) {
+export const readContract = async (op: xdr.Operation) => scValToNative((await dryRun(op)).result!.retval);
+/** What would come of a call. Nothing is sent, so nobody has to have approved it. */
+export async function dryRun(op: xdr.Operation) {
   const tx = new TransactionBuilder(new Account(NOBODY, "0"), { fee: "100", networkPassphrase: net.passphrase }).addOperation(op).setTimeout(30).build();
   const sim = await within(15_000, server.simulateTransaction(tx));
   if (rpc.Api.isSimulationError(sim)) throw new Refused(sim.error.split("\n")[0], contractErrors(sim));
-  return scValToNative(sim.result!.retval);
+  return sim;
 }
 export const balanceOf = (token: string, who: string): Promise<bigint> => readContract(call(token, "balance", addr(who)));
 export const quote = async (dollars: bigint): Promise<bigint> => (await readContract(call(net.desk, "quote", i128(dollars)))).euros_out;
 
 export const exists = async (account: string) => (await horizonJson(`/accounts/${account}`)) != null;
+/** What an ordinary account holds of a coin, or of the network's own when none is named. Null when there is no such account. */
+export async function heldBy(account: string, coin?: { code: string; issuer: string }): Promise<bigint | null> {
+  const found = await horizonJson(`/accounts/${account}`);
+  if (!found) return null;
+  const b = found.balances.find((x: any) => (coin ? x.asset_code === coin.code && x.asset_issuer === coin.issuer : x.asset_type === "native"));
+  return b ? BigInt(b.balance.replace(".", "")) : 0n;
+}
+/** Whether a contract is up, or its code is. */
+export async function isUp(what: { contract: string } | { code: Uint8Array }): Promise<boolean> {
+  const key = "contract" in what
+    ? xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+        contract: new Address(what.contract).toScAddress(), key: xdr.ScVal.scvLedgerKeyContractInstance(), durability: xdr.ContractDataDurability.persistent,
+      }))
+    : xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(what.code) }));
+  return (await within(15_000, server.getLedgerEntries(key))).entries.length > 0;
+}
 export async function friendbot(account: string) {
+  if (REAL) throw new Error("nothing is free on the real network");
   const r = await fetch(`https://friendbot.stellar.org/?addr=${account}`, { signal: AbortSignal.timeout(20_000) });
   if (!r.ok && r.status !== 400) throw new Error(`friendbot ${r.status}`);
 }
@@ -192,19 +212,24 @@ export const toCents = (u: bigint) => Number(u / 100_000n);
 export function sendDollars(from: string, to: string, dollars: bigint, byFace: boolean): Agreed {
   return { account: from, op: call(net.dollar.contract, "transfer", addr(from), addr(to), i128(dollars)), rules: byFace ? [FACE_RULE] : [1] };
 }
-/** Dollars from a smart account that land as euros, in one step or not at all. */
-export function sendEuros(from: string, to: string, dollars: bigint, atLeast: bigint, byFace: boolean): Agreed {
+/** Euros that are already euros. Only their owner can move those: Penny's own key has no rule for them. */
+export function moveEuros(from: string, to: string, euros: bigint): Agreed {
+  return { account: from, op: call(net.euro.contract, "transfer", addr(from), addr(to), i128(euros)), rules: [FACE_RULE] };
+}
+/** Dollars from a smart account that land as euros, in one step or not at all. On the open market it takes a `route`. */
+export function sendEuros(from: string, to: string, dollars: bigint, atLeast: bigint, byFace: boolean, route?: xdr.ScVal): Agreed {
   return {
     account: from,
-    op: call(net.desk, "pay", addr(from), addr(to), i128(dollars), i128(atLeast)),
+    op: call(net.desk, "pay", addr(from), addr(to), i128(dollars), i128(atLeast), ...(route ? [route] : [])),
     within: [call(net.dollar.contract, "transfer", addr(from), addr(net.desk), i128(dollars))],
     rules: byFace ? [FACE_RULE, FACE_RULE] : [2, 1],
   };
 }
 export const giveBack = (from: string, euros: bigint) => call(net.euro.contract, "transfer", addr(from), addr(net.desk), i128(euros));
 
-/** The visitor's own passkey becomes a second owner of their account. Rules count from 0, and three are there at the start. */
-export const FACE_RULE = 3;
+/** The rule a face counts under. A member's passkey is the owner their account was opened with.
+    On the test site the visitor's becomes a second owner. Rules count from 0, and three are there at the start. */
+export const FACE_RULE = MEMBERS ? 0 : 3;
 export function addPasskey(account: string, key: Key): Agreed {
   const nothing = xdr.ScVal.scvVoid();
   return {
@@ -234,12 +259,7 @@ export function openAccount(deployer: string, salt: Uint8Array, owner: Key, penn
     address: new Address(deployer), wasmHash: Buffer.from(net.accountWasm, "hex"), salt: Buffer.from(salt),
     constructorArgs: [signerValue(owner), signerValue(penny), allowance],
   });
-  const id = sha256(xdr.HashIdPreimage.envelopeTypeContractId(new xdr.HashIdPreimageContractId({
-    networkId: sha256(Buffer.from(net.passphrase)),
-    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
-      new xdr.ContractIdPreimageFromAddress({ address: new Address(deployer).toScAddress(), salt: Buffer.from(salt) })),
-  })).toXdr());
-  return { op, address: Address.contract(id).toString() };
+  return { op, address: contractAddress(net.passphrase, deployer, salt) };
 }
 
 /** What the visitor's browser hands back, checked by the network against the passkey they added. */

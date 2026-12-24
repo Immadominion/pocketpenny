@@ -15,7 +15,7 @@ export type Ticket = {
   /** the last ledger it can land in */
   until: number;
   /** which payment it is, and what the account held just before. Nothing else is sent from it until this one has ended. */
-  before?: { payment: string; account: string; dollars: bigint };
+  before?: { payment: string; account: string; dollars: bigint; coin?: "EUR" };
 };
 
 export type Found =

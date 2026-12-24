@@ -3,7 +3,13 @@ import type { Person } from "../people.ts";
 import type { Received } from "./receive.ts";
 
 /** One person's part of a payment. */
-export type Leg = { person: Person; cents: Cents; eurCents?: Cents; note?: string };
+export type Leg = {
+  person: Person; cents: Cents; eurCents?: Cents; note?: string;
+  /** Their own money, on its way out to this address, which they typed themselves. It always takes a face. */
+  out?: string;
+  /** euros they already have. `eurCents` is what leaves, and `cents` is nothing. */
+  coin?: "EUR";
+};
 
 /** The payment that was just read back and is waiting for an answer. There is only ever one. */
 export type Draft = {
@@ -49,6 +55,12 @@ export type Account = {
   draft: Draft | null;
   open: Open | null;
   sent: Sent[];
+  /** somebody with money of their own: they can add to it, and they pick who they pay */
+  member?: boolean;
+  /** euros they were paid. They can only be taken out. */
+  euros?: Cents;
+  /** the most one person can get at once */
+  most?: Cents;
   /** what other people paid in here */
   got?: Received[];
   /** this chat has nowhere to ask for a face, so the daily limit is the most it can send */

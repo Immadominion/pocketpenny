@@ -4,6 +4,9 @@ import { eur, usd, type Cents } from "../money.ts";
 import type { Account, Draft, Leg, Sent } from "./types.ts";
 
 export const EXAMPLE = "Tell me who and how much. Like: send maya 20 for dinner.";
+/** The same with somebody they know in it. Without anybody, it says where people come from. */
+export const example = (people: { name: string }[]) =>
+  people.length ? EXAMPLE.replace("maya", people[0].name.toLowerCase()) : "Add someone in the app first. Then tell me who and how much.";
 
 export const list = (items: string[]) =>
   items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
@@ -14,7 +17,8 @@ const forNote = (note?: string) => (note ? ` for ${note}` : "");
 /** "$20 to Maya for dinner. She gets €18.69." */
 export function payment(legs: Leg[]): string {
   if (legs.length === 1) {
-    const [{ person, cents, eurCents, note }] = legs;
+    const [{ person, cents, eurCents, note, coin }] = legs;
+    if (coin) return `${eur(eurCents!)} to ${person.name}.`;
     return `${usd(cents)} to ${person.name}${forNote(note)}.${eurCents != null ? ` ${person.they} ${eur(eurCents)}.` : ""}`;
   }
   const same = legs.every((l) => l.cents === legs[0].cents && l.note === legs[0].note);
@@ -26,6 +30,7 @@ export function payment(legs: Leg[]): string {
 }
 
 export function ask(d: Draft, a: Account): string {
+  if (d.legs[0].out) return `${payment(d.legs)} It can't come back. Use Face ID.`;
   if (d.needs === "yes") return `${payment(d.legs)} Send it?`;
   const room = a.dailyLimit - a.sentToday;
   return `${payment(d.legs)} That's over your ${usd(a.dailyLimit)} a day. Use Face ID${room > 0 ? `, or make it ${usd(room)} or less` : ""}.`;
@@ -39,11 +44,14 @@ export function landed(sent: Sent[]): string {
   return sent.length === 1 ? `Sent. ${sent[0].person.name} has it.` : `Sent. ${names(sent)} have it.`;
 }
 
+/** Dollars together, or the euros one person takes out. */
+export const much = (legs: Pick<Leg, "cents" | "eurCents" | "coin">[]) => (legs[0]?.coin ? eur(legs[0].eurCents!) : usd(total(legs)));
+
 /** When not everything arrived. Says who has money and where the rest is. */
 export function settled(sent: Sent[]): string {
   const ok = sent.filter((s) => s.status === "landed"), bad = sent.filter((s) => s.status === "failed");
   if (!bad.length) return landed(ok);
-  if (!ok.length) return `That didn't go through. Your ${usd(total(bad))} never left.`;
+  if (!ok.length) return `That didn't go through. Your ${much(bad)} never left.`;
   return `${names(ok)} ${ok.length > 1 ? "have" : "has"} it. The ${usd(total(bad))} to ${names(bad)} didn't go through, and it never left.`;
 }
 

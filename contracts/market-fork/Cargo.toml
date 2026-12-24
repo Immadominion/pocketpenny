@@ -1,0 +1,16 @@
+[package]
+name = "penny-market-fork"
+edition = "2021"
+license = "MIT"
+version = "0.1.0"
+publish = false
+
+# apart from the others: the real network's contracts need a newer SDK to run than the one ours are built with
+[workspace]
+
+[lib]
+doctest = false
+
+[dev-dependencies]
+soroban-sdk = { version = "=30.1.0", features = ["testutils"] }
+serde_json = "1"
