@@ -8,4 +8,6 @@ node_modules
 penny.db*
 stills
 spike
-contracts
+contracts/*
+# what the accounts are made of. Penny reads it to build and to start
+!contracts/wasm
