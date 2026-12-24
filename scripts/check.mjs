@@ -71,6 +71,12 @@ const fonts = [...new Set([...css.matchAll(/url\(["']?([^"')]+\.woff2)/g)].map((
 const noFont = (await Promise.all(fonts.map(async (u) => ({ u, r: await once(u) })))).filter(({ r }) => r.status !== 200 || r.bytes.subarray(0, 4).toString() !== "wOF2");
 say(fonts.length > 0 && !noFont.length, "every font in it comes", noFont.map(({ u, r }) => `${u} ${r.status || r.why}`).join(", ") || `${fonts.length}`);
 
+// ---------- do the buttons go somewhere ----------
+// A chat link pasted without its https once became a page of ours that was not there.
+const doors = [...new Set(PAGES.flatMap((at) => tags(shown[at] ?? "", "a").map((a) => a.href).filter((u) => u && !u.startsWith("#") && URL.canParse(u, here + at)).map((u) => new URL(u, here + at))).filter((u) => u.origin === here).map((u) => u.pathname + u.search))];
+const dead = (await Promise.all(doors.map(async (u) => ({ u, r: await once(u) })))).filter(({ r }) => r.status !== 200);
+say(doors.length > 0 && !dead.length, "every button that stays here opens", dead.map(({ u, r }) => `${u} ${r.status || r.why}`).join(", ") || `${doors.length}`);
+
 // ---------- what a slow line gets first ----------
 const heavy = ["/rive/rive.wasm", "/danfo-3d.glb", "/cursor.riv"];
 const early = heavy.filter((u) => shown["/"]?.includes(`href="${u}"`));

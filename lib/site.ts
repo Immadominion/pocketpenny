@@ -14,7 +14,13 @@ export const EXPLORER_URL = "https://stellar.expert/explorer/testnet/tx/";
 
 /** Opens a chat with Penny once a bot exists. Until then it opens the two chats,
     so the button is never dead. */
-export const TEXT_PENNY_URL = process.env.NEXT_PUBLIC_TEXT_PENNY_URL || TRY_URL;
+export const TEXT_PENNY_URL = whole(process.env.NEXT_PUBLIC_TEXT_PENNY_URL) || TRY_URL;
+
+/** Without its https a browser takes "t.me/penny" for a page of ours, and the button is dead. */
+export function whole(link = "") {
+  const said = link.trim();
+  return !said || /^([a-z]+:|\/)/i.test(said) ? said : `https://${said}`;
+}
 
 /** What $20 came to on 23 December 2026. The chats use today's rate instead. */
 export const SAMPLE_EUROS = "€18.69";
