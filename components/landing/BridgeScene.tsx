@@ -452,7 +452,8 @@ function Rig({ reduce }: { reduce: boolean }) {
   }, [gl, reduce]);
 
   useFrame(() => {
-    if (reduce) return;
+    // held still, but aimed the same way
+    if (reduce) return camera.lookAt(0, 28, 0);
     const cam = camera as THREE.PerspectiveCamera;
     const b = base.current;
     const p = ptr.current;
@@ -505,7 +506,10 @@ export default function BridgeScene({ reduce = false }: { reduce?: boolean }) {
           <Cables />
           <RoadSurface />
           <RoadLogos reduce={reduce} />
-          <Danfo reduce={reduce} />
+          {/* on its own, so the bridge never waits for the van, which weighs more than the rest of the page */}
+          <Suspense fallback={null}>
+            <Danfo reduce={reduce} />
+          </Suspense>
           <Barriers />
           <Lamps />
           <Rig reduce={reduce} />

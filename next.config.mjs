@@ -15,6 +15,8 @@ const CSP = [
 
 const SECURITY_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
+  // only counts on https, so it does nothing on localhost
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
   // Production only: the dev server needs eval, and we frame it to check phone sizes.
@@ -30,10 +32,16 @@ const SECURITY_HEADERS = [
 const nextConfig = {
   reactStrictMode: true,
   devIndicators: false,
+  poweredByHeader: false,
   // runs on the server only, as it is
   serverExternalPackages: ["@stellar/stellar-sdk"],
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    // the heavy files keep for a week. Give one a new name when it changes.
+    const KEEP = [{ key: "Cache-Control", value: "public, max-age=604800" }];
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      { source: "/:path(fonts/.*|rive/.*|danfo-3d\\.glb|cursor\\.riv|brand/penny-badge\\.webp)", headers: KEEP },
+    ];
   },
 };
 

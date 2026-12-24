@@ -6,7 +6,9 @@ You text Penny "send maya 20 for dinner". Penny says it back, you say yes, and M
 
 It is for people who send money to friends and family in other countries, and already talk to them in a chat.
 
-Built for Stellar Hacks: Full Orbit. Test money only.
+**Try it: https://textpenny.up.railway.app/try**
+
+Built for Stellar Hacks: Full Orbit. Test money only. A payment made on the live site: [`27e615e1…44fd`](https://stellar.expert/explorer/testnet/tx/27e615e166cafc29ce79b4016aabcf43ea6d2b28cba950e5955d9e96ed8144fd), $20 from Leo, €18.69 to Maya.
 
 ## How to run
 
@@ -28,11 +30,23 @@ npm run kill      # kills its own server in the middle of eight payments, then c
 
 `npm run kill` needs `npm run build` first, and your own Penny stopped.
 
+The first run fetches five font files from Fontshare, because their licence does not let us keep them here. Without a connection Penny still works, in your system's letters. `npm run fonts` tries again.
+
 No environment variables are needed. They are all listed in `.env.example`. To put Penny on Telegram, set `TELEGRAM_BOT_TOKEN` and start it again.
 
 ## Put it online
 
-It needs one server that stays on, with a disk. On Railway, `railway.json` has the build, the start command and the health check (`/api/health`). Add a volume, and Penny keeps everything on it.
+It is online at https://textpenny.up.railway.app, on Railway.
+
+Penny needs one server that stays on, with a disk. The `Dockerfile` builds and starts it. `railway.json` points Railway at it, with the health check (`/api/health`) and one copy. Add a volume, and Penny keeps everything on it. Set `NEXT_PUBLIC_SITE_URL` to the address before the build.
+
+After each deploy, look at it from outside:
+
+```bash
+npm run check -- https://textpenny.up.railway.app
+```
+
+It checks that every page has its stylesheet, scripts, fonts and pictures, the safety headers, and what a chat shows when somebody sends the link. It changes nothing.
 
 ## What works
 
@@ -41,7 +55,7 @@ It needs one server that stays on, with a disk. On Railway, `railway.json` has t
 - **The daily limit.** A plain yes covers $50 a day, and the network enforces it, not our server. Above it, Penny asks for Face ID.
 - **No double payments.** Each approval carries a number made from the payment, and the network accepts it once.
 - **A bad network.** Penny says it does not know, keeps looking, and only says the money stayed when it can no longer leave. A text that did not go stays on the screen until you send it again.
-- **A restart.** Chats, accounts and payments on their way are in one file, `penny.db`. Stop the server at any moment, and the next one finishes the same payment, once.
+- **A restart.** Chats, accounts and payments on their way are in one file, `penny.db`. Stop the server at any moment, and the next one finishes the same payment, once. On the live site, the chat and the balance were still there after a restart.
 - **The app.** The same account and the same Penny, as one screen.
 - **One account, more than one chat.** A code from the app puts Telegram on that same account, as Leo or as Maya. It works once, for ten minutes, and Penny asks whether the account is yours before anything moves.
 
@@ -68,7 +82,8 @@ How it was decided, what was tried, and the transactions: `DECISIONS.md`. The co
 
 ## Credits
 
-- Clash Display and Satoshi by Indian Type Foundry, under the ITF Free Font License. JetBrains Mono, under the SIL Open Font License.
-- Icons from Phosphor, MIT.
+- Clash Display and Satoshi by Indian Type Foundry, under the [ITF Free Font License](https://www.fontshare.com/licenses/itf-ffl). The files are not in this repository: get them from Fontshare, which `npm run fonts` does.
+- JetBrains Mono, under the SIL Open Font License. Icons from Phosphor, MIT. The hand cursor runs on Rive, MIT, and its drawing came with Plinth.
+- Those licences, and OpenZeppelin's, are in `licenses/`.
 - The coin, the closing picture and every face are generated. None of them is a real person.
 - The iMessage and Telegram marks belong to Apple and Telegram, and only show which chat app someone uses.

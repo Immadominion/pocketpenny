@@ -119,13 +119,48 @@ Through the stand-in, on the test network: [$10 to Maya](https://stellar.expert/
 
 **Not chosen:** a separate database. It would be one more thing to pay for and to keep up, and only one server may send anyway.
 
-**Tested here, not on Railway:** a fresh clone, a production build, their port, volume and address headers, a second copy, and a polite stop.
+**Tested here:** a fresh clone, a production build, their port, volume and address headers, a second copy, and a polite stop.
+
+**On Railway:** online since 24 December, at https://textpenny.up.railway.app. A $20 payment landed, and after a restart the chat and the balance were still there.
+
+**A Dockerfile, not Railway's own builder.** Railway's builder works in `/app`, and our pages are in a folder called `app` too. Built there, the main stylesheet was missing and all three pages were half unstyled, though each still answered 200. Built in `/srv/penny`, the same code is fine. That the two names clash is a guess from the fix working: it was not traced inside Next. A folder that is only called `app`, somewhere else, builds fine.
+
+**A check from outside.** `npm run check` looks for the stylesheet that has the letters and the page colour in it, on every page. It was tried on a copy with that file missing, and on one whose pages did not link it. It fails on both.
+
+## 10. Light on a slow line
+
+**Decision.** Words and buttons first. The bridge next, without waiting for the van. The van and the hand cursor last.
+
+| On a slow phone line (1.6 megabits a second) | Before | Now |
+|---|---|---|
+| Words and buttons | 1 second | 1 second |
+| The bridge | 22 seconds | 5 seconds |
+| The van | 22 seconds | 18 seconds |
+| The hand cursor, on a phone | 1 MB, never shown | not fetched |
+
+- The van's badge has its own small picture, 19 KB. It used to load the 0.5 MB coin.
+- The hand is fetched after the page has loaded, and only with a mouse. Until it is here, the normal pointer stays.
+- On a slow line the words no longer disappear and come in again once the code arrives.
+- Heavy files keep in the browser for a week, so a new version of one needs a new name.
+
+Measured once each, on this machine, through a server that slows everything down. Not on a real phone.
+
+## 11. What may be public
+
+**The fonts may not.** Clash Display and Satoshi are under the ITF Free Font License, version 2.0. Section 1 lets us serve them on our own site. Section 2 forbids passing the files on through "another font website, font library, marketplace, repository", and anyone else has to get their own copy from Fontshare. So `npm run fonts` fetches the five we use, and checks that each is the exact file. The look is the same, because the files are the same.
+
+**A deploy without them stops**, so the live site never changes its letters. On your own machine Penny goes on in the system's letters.
+
+**They are still in this repository's history**, so this one must not be made public as it is. `scripts/public-copy.sh` makes a copy without them in any commit.
+
+JetBrains Mono allows it, and its licence is in `licenses/`.
 
 ## On the network
 
 | What | Transaction | Result |
 |---|---|---|
 | $20 leaves Leo, €18.6926 lands with Maya, signed by Penny | [`a22161f5…a1ed`](https://stellar.expert/explorer/testnet/tx/a22161f5142e008906bc28fa89f50d1b310e659aa32c63ac2fc254758213a1ed) | went through |
+| The same, on the live site | [`27e615e1…44fd`](https://stellar.expert/explorer/testnet/tx/27e615e166cafc29ce79b4016aabcf43ea6d2b28cba950e5955d9e96ed8144fd) | went through |
 | The next $20, which would pass $50 | [`e2bc22f5…37f0`](https://stellar.expert/explorer/testnet/tx/e2bc22f5f0f9a3cd422ff924d550e38d3d35aba2ce4d7f0cde833d752a6837f0) | refused, error 3221 |
 | The same $20, approved by passkey | [`b01bc93b…3f91`](https://stellar.expert/explorer/testnet/tx/b01bc93b534af5dceaacf0a37538646d8eacd2617ae79ada7fd73496333e3f91) | went through |
 | Penny's key raises the limit | [`22bdeefe…64f1`](https://stellar.expert/explorer/testnet/tx/22bdeefe9a252050cb9b225a813ea387e12f2aba27d16f38eb8faf695dfb64f1) | refused, error 3002 |

@@ -4,13 +4,17 @@
   "version": "0.1.0",
   "description": "A contact you text to send money.",
   "scripts": {
+    "fonts": "node scripts/fonts.mjs",
+    "predev": "node scripts/fonts.mjs --if-you-can",
     "dev": "next dev -p 5210",
+    "prebuild": "node scripts/fonts.mjs --if-you-can",
     "build": "next build",
     "start": "next start -p ${PORT:-5210}",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-timeout=30000 'lib/**/*.test.ts'",
     "crowd": "node scripts/crowd.mjs",
-    "kill": "node scripts/kill.mjs"
+    "kill": "node scripts/kill.mjs",
+    "check": "node scripts/check.mjs"
   },
   "engines": {
     "node": ">=22.18"

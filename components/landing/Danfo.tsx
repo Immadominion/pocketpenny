@@ -15,14 +15,15 @@ import * as THREE from "three";
    nothing spins — the bus just glides cleanly along the road.
    ══════════════════════════════════════════════════════ */
 
-useGLTF.preload("/danfo-3d.glb");
-useTexture.preload("/brand/penny.png");
+// small, so it is here before the model that wears it
+useTexture.preload("/brand/penny-badge.webp");
 
 const FAR = -6;
 const NEAR = 128;
 const SCALE = 6.8; // model is ~1 unit long → ~6.8u danfo
 const BASE_Y = 0.23 * SCALE; // lift so the wheels sit on the deck
 const SPEED = 1.2; // overall pace multiplier
+const ARRIVE = 0.8; // seconds to fade in once the model is here
 
 function ContactShadow() {
   return (
@@ -39,7 +40,7 @@ function ContactShadow() {
    Positions are in the model's own units, measured off the mesh.
    alphaTest, not blending: place() switches `transparent` off between fades. */
 function Badge() {
-  const coin = useTexture("/brand/penny.png", (t) => {
+  const coin = useTexture("/brand/penny-badge.webp", (t) => {
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
   });
@@ -100,6 +101,7 @@ function Plate() {
 function place(
   g: THREE.Group | null,
   t: number,
+  here: number,
   cfg: { C: number; Tr: number; off: number; zA: number; zB: number }
 ) {
   if (!g) return;
@@ -111,7 +113,7 @@ function place(
   g.visible = true;
   const k = tt / cfg.Tr;
   g.position.z = cfg.zA + k * (cfg.zB - cfg.zA);
-  const fade = Math.min(1, k / 0.08, (1 - k) / 0.2);
+  const fade = Math.min(1, here, k / 0.08, (1 - k) / 0.2);
   const fading = fade < 0.999;
   g.traverse((o) => {
     const m = (o as THREE.Mesh).material as THREE.Material | undefined;
@@ -156,10 +158,14 @@ export default function Danfo({ reduce = false }: { reduce?: boolean }) {
   const coming = useRef<THREE.Group>(null);
   const going = useRef<THREE.Group>(null);
 
+  const since = useRef<number | null>(null);
+
   useFrame(({ clock }) => {
-    const t = (reduce ? 7.5 : clock.elapsedTime) * SPEED;
-    place(coming.current, t, { C: 16, Tr: 12.5, off: 1.5, zA: FAR, zB: NEAR });
-    place(going.current, t, { C: 18.5, Tr: 12, off: 9, zA: NEAR, zB: FAR });
+    // the bridge has been up for a while by now, so the vans count from when they came
+    const age = clock.elapsedTime - (since.current ??= clock.elapsedTime);
+    const t = (reduce ? 7 : age) * SPEED, here = Math.min(1, age / ARRIVE);
+    place(coming.current, t, here, { C: 16, Tr: 12.5, off: 1.5, zA: FAR, zB: NEAR });
+    place(going.current, t, here, { C: 18.5, Tr: 12, off: 9, zA: NEAR, zB: FAR });
   });
 
   return (

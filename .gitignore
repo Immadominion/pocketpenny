@@ -5,6 +5,10 @@ next-env.d.ts
 *.tsbuildinfo
 target/
 
+# fetched from Fontshare when Penny is built. Their licence does not let us pass them on
+public/fonts/ClashDisplay-*
+public/fonts/Satoshi-*
+
 # keys never go in
 .env*
 !.env.example

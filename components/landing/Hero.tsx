@@ -47,6 +47,9 @@ export default function Hero() {
     // respect reduced-motion: skip the intro tween so .intro elements stay at
     // their natural (visible) state rather than animating in from opacity:0
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // on a slow line the words have been up for a while: hiding them now to bring them in again would only be in the way
+    const words = performance.getEntriesByName("first-contentful-paint")[0];
+    if (words && performance.now() - words.startTime > 700) return;
     const ctx = gsap.context(() => {
       gsap.from(".intro", {
         y: 24,
