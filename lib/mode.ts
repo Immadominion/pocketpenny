@@ -11,6 +11,11 @@ if (said !== "test" && said !== "practice" && said !== "real")
   throw new Error(`NEXT_PUBLIC_PENNY_MONEY is "${said}". It is test, practice or real.`);
 
 export const MODE: Mode = said;
+/** What the server is told when it starts has to be what the build was made for. */
+export function sameAsBuilt(now: string | undefined) {
+  const told = now?.trim() || "test";
+  if (told !== MODE) throw new Error(`this was built for ${MODE} money, and is told to run on ${told}. Build it again with NEXT_PUBLIC_PENNY_MONEY=${told}.`);
+}
 export const REAL = MODE === "real";
 /** Everybody here is somebody: they open an account with their own passkey, and pay people they know. */
 export const MEMBERS = MODE !== "test";

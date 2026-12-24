@@ -7,7 +7,7 @@ import { Face } from "@/components/chat/Face";
 import { nameTrouble, tidyName } from "@/lib/brain/names";
 import { canUseFace, makePasskey, showPasskey } from "@/lib/demo/face";
 import type { Guest } from "@/lib/demo/members";
-import type { Penny } from "@/lib/demo/usePenny";
+import { invitation, type Penny } from "@/lib/demo/usePenny";
 import { Notice } from "./Home";
 
 type Said = { from: "me" | "penny"; text: string };
@@ -25,6 +25,7 @@ export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"
   const [said, setSaid] = useState<Said[]>([]);
   const [name, setName] = useState("");
   const [coin, setCoin] = useState<Coin | null>(null);
+  const [made, setMade] = useState<{ credentialId: string; publicKey: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [able, setAble] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -32,7 +33,7 @@ export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"
 
   useEffect(() => setAble(canUseFace()), []);
   // in braces, because some browsers answer a scroll with a promise, and React would take that for a clean-up
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [said, able]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [said, able, made]);
   const talk = (...more: Said[]) => setSaid((all) => [...all, ...more]);
 
   const onName = (text: string) => {
@@ -53,10 +54,15 @@ export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"
     catch { setProblem("Face ID didn't finish. Try once more."); }
     finally { setBusy(false); }
   };
+  const make = () => withFace(async () => {
+    setMade(await makePasskey(name, true));
+    talk({ from: "penny", text: "Got it. Once more, to see that it works." });
+  });
   const open = () => withFace(async () => {
-    const passkey = await makePasskey(name, true);
-    const from = new URLSearchParams(window.location.search).get("from");
-    if (await act({ do: "come in", from, name, coin, ...passkey })) window.history.replaceState(null, "", window.location.pathname);
+    const question = (await act({ do: "question" }))?.question;
+    if (!question) return;
+    const { answer } = await showPasskey(question, made!.credentialId);
+    if (await act({ do: "come in", from: invitation(), name, coin, ...made, answer })) window.history.replaceState(null, "", window.location.pathname);
   });
   const signIn = () => withFace(async () => {
     const question = (await act({ do: "question" }))?.question;
@@ -93,7 +99,7 @@ export function Door({ guest, act, problem, setProblem }: { guest: Guest["guest"
             )}
             {asking && coin && (
               <Choices>
-                <Choice main disabled={busy} onClick={open}>{busy ? "Waiting" : "Use Face ID"}</Choice>
+                <Choice main disabled={busy} onClick={made ? open : make}>{busy ? "Waiting" : made ? "Open my account" : "Use Face ID"}</Choice>
               </Choices>
             )}
           </ol>

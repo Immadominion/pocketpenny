@@ -4,7 +4,7 @@
    What is signed here is longer than what a payment is signed as, so an answer
    to one can never be used as the other. */
 
-import { randomBytes } from "node:crypto";
+import { createPublicKey, randomBytes } from "node:crypto";
 import type { FaceAnswer } from "../pay/send.ts";
 import { sha256, signedWith, written } from "../pay/signing.ts";
 
@@ -28,6 +28,16 @@ export function createQuestions() {
       return until != null && until > now;
     },
   };
+}
+
+/** Whether this is a key a passkey can have. It comes from a browser, so it could be anything. */
+export function isKey(publicKey: string): boolean {
+  try {
+    const spki = from(publicKey);
+    if (!spki.equals(written(spki.subarray(-65)))) return false;
+    createPublicKey({ key: spki, format: "der", type: "spki" }); // throws when the point is not on the curve
+    return true;
+  } catch { return false; }
 }
 
 /** The question an answer says it is for. */

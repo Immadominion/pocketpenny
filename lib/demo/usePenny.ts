@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { View } from "./demo";
 import { MEMBERS } from "../mode";
-import { canUseFace, makePasskey, signWithFace } from "./face";
+import { canUseFace, makePasskey, showPasskey, signWithFace } from "./face";
 import type { Side } from "./link";
 import type { Guest, MemberView } from "./members";
 
@@ -15,7 +15,9 @@ type Seen = View & { telegram?: string; imessage?: string; me?: MemberView["me"]
 export type Invited = { code: string; name: string; until: number };
 type Answer = Seen & {
   face?: Face; code?: Code;
-  invite?: Invited; question?: string; add?: { prove: string; credentialId: string } | { address: string };
+  invite?: Invited; question?: string; add?: { address: string };
+  /** it only happens once they answer this with their passkey */
+  prove?: string; credentialId?: string;
 };
 /** A text of theirs. The key goes along, so the server knows it when it comes twice.
     So does the payment that was on the screen, so a yes sent again can never mean a newer one. */
@@ -29,13 +31,15 @@ class Failed extends Error {
 }
 export type Body = { do: string; [more: string]: unknown };
 const here = () => new URLSearchParams(window.location.search);
+/** The invitation this page was opened with. It is behind the #, so it is in nobody's list of addresses. */
+export const invitation = () => new URLSearchParams(window.location.hash.slice(1)).get("from");
 async function ask(body?: Body, watch = false): Promise<Answer | Guest> {
-  const from = here().get("from"), about = new URLSearchParams();
+  const from = MEMBERS ? invitation() : null, about = new URLSearchParams();
   if (here().has("imessage")) about.set("imessage", "");
-  if (from) about.set("from", from);
   if (watch) about.set("watch", "");
   const res = await fetch(`/api/penny?${about}`, {
-    ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+    headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(from && /^[\w-]{1,60}$/.test(from) ? { "X-Penny-Invitation": from } : {}) },
+    ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     // a passkey takes a payment of its own to add. Anything else is quick or lost.
     signal: AbortSignal.timeout(body?.do.startsWith("face") || body?.do === "add" ? 180_000 : 30_000),
   });
@@ -85,8 +89,11 @@ export function usePenny() {
   useEffect(() => {
     void refresh();
     const back = () => document.visibilityState === "visible" && void refresh();
+    // another invitation opened in this tab changes nothing but what is behind the #
+    const another = () => void (invitation() && window.location.reload());
     document.addEventListener("visibilitychange", back);
-    return () => document.removeEventListener("visibilitychange", back);
+    window.addEventListener("hashchange", another);
+    return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("hashchange", another); };
   }, [refresh]);
 
   // while money is moving, the page could not reach us, or another phone is on this account, look again soon
@@ -129,7 +136,12 @@ export function usePenny() {
   const link = useCallback(async (side: Side) => (await act({ do: "link", side }))?.code ?? null, [act]);
   const unlink = useCallback((side: Side) => act({ do: "unlink", side }), [act]);
   const tap = useCallback((does: "yes" | "no", id: string) => act({ do: does, id }, { from: "leo", text: does === "yes" ? "Yes" : "Not now" }), [act]);
-  const setLimit = useCallback((cents: number) => act({ do: "limit", cents }), [act]);
+  const setLimit = useCallback(async (cents: number) => {
+    const asked = await act({ do: "limit", cents });
+    if (!asked?.prove) return;
+    try { await act({ do: "limit", cents, answer: (await showPasskey(asked.prove, asked.credentialId)).answer }); }
+    catch { setProblem("Face ID didn't finish. Your limit stays as it was."); }
+  }, [act]);
   const startOver = useCallback(() => act({ do: "start over" }), [act]);
 
   const useFace = useCallback(async (id: string) => {

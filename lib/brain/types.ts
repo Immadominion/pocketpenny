@@ -61,6 +61,9 @@ export type Account = {
   euros?: Cents;
   /** the most one person can get at once */
   most?: Cents;
+  /** the least one person can get at once, and how many payments go out in a day. Each one costs us a fee. */
+  least?: Cents;
+  aDay?: number;
   /** what other people paid in here */
   got?: Received[];
   /** this chat has nowhere to ask for a face, so the daily limit is the most it can send */

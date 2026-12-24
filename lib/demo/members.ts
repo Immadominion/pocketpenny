@@ -17,7 +17,7 @@ import type { Cents } from "../money.ts";
 import { written, type Key } from "../pay/signing.ts";
 import type { FaceAnswer } from "../pay/send.ts";
 import { Busy, type Demo, type Me, type Session } from "./demo.ts";
-import { createQuestions, questionIn, signedBy } from "./passkey.ts";
+import { createQuestions, isKey, questionIn, signedBy } from "./passkey.ts";
 
 /** What people with accounts of their own need from the money side. Tests pass a pretend one. */
 export type House = {
@@ -53,6 +53,10 @@ export const INVITE_DAYS = 7;
 /** a browser nobody opened Penny in for this long has to show the passkey again */
 export const KEY_DAYS = 180;
 const OPEN_INVITES = 10, MOST_FRIENDS = 50;
+/** Every account costs us something and takes a place, so one person can only bring in so many. */
+const BRINGS = 5;
+/** Anybody can leave money at a door, and carrying it in costs us a fee. After this many in a day, the rest waits for an hour. */
+const CARRIES = 20;
 /** a server may be a few ledgers behind, so right after a payment nobody is asked what is there */
 const SETTLES = 15_000;
 const NO_INVITE = "That invitation was used, or it's too old. Ask for a new one.";
@@ -64,12 +68,14 @@ export function createMembers(demo: Demo, house: House, keep: Keep, rules: Rules
   /** The very first person has nobody to invite them. This gets one person in, while there is nobody. */
   const first = () => house.nameless("the first one in");
 
-  function checkName(said: string, s?: Session, instead?: string): string {
-    const name = tidyName(said);
-    const why = nameTrouble(name, s?.me!.friends.filter((f) => f.chat !== instead).map((f) => f.name));
+  function checkName(said: string, others: string[] = []): string {
+    const name = tidyName(said), why = nameTrouble(name, others);
     if (why) throw new No(why);
     return name;
   }
+
+  const friendsOf = (s: Session) => s.me!.friends.map((f) => f.name);
+  const invitesOf = (s: Session) => keep.all<Invite>(INVITE).filter(([, i]) => i.by === s.id);
 
   const room = () => members().length < rules.most && house.room();
 
@@ -89,32 +95,42 @@ export function createMembers(demo: Demo, house: House, keep: Keep, rules: Rules
     if (now - door.at > DAY) keep.put(KEY, id, { ...door, at: now });
     return demo.find(door.chat);
   }
-  /** This browser, or every one of them. The chats that were linked stay. */
+  /** This browser. Or everything somebody could have got hold of in it: every browser, every linked chat, codes for new ones, and invitations. */
   function signOut(s: Session, word: string, everywhere: boolean) {
     if (!everywhere) return keep.drop(KEY, named(KEY, word));
     for (const [id, door] of keep.all<Door>(KEY)) if (door.chat === s.id) keep.drop(KEY, id);
+    for (const [id] of invitesOf(s)) keep.drop(INVITE, id);
+    demo.cutOff(s);
   }
 
-  function invitation(code?: string): { by?: Session; name?: string } | undefined {
+  const mayBring = (s: Session) => !!s.me!.first || (s.me!.brought ?? 0) < BRINGS;
+  /** `anew` is for somebody without an account, who takes a place. */
+  function invitation(code?: string, anew = false): { by?: Session; name?: string } | undefined {
     if (!code) return;
     if (!members().length && code === first()) return {};
     const made = keep.get<Invite>(INVITE, named(INVITE, code)), by = demo.find(made?.by);
-    return made && by?.me && made.until > Date.now() ? { by, name: made.name } : undefined;
+    if (!made || !by?.me || made.until <= Date.now()) return;
+    // the two may have become friends of a name like it since. Whoever was invited hears nothing of that
+    if (nameTrouble(made.name, friendsOf(by)) || (anew && !mayBring(by))) return;
+    return { by, name: made.name };
   }
   /** Who an invitation is from, for the page. */
-  const from = (code?: string) => { const i = invitation(code); return i && { from: i.by?.me!.name }; };
+  const from = (code?: string, anew = false) => { const i = invitation(code, anew); return i && { from: i.by?.me!.name }; };
 
-  /** A new account, for whoever was invited. */
-  function comeIn(w: { code: string; name: string; coin: Me["coin"]; credentialId: string; publicKey: string }): Session {
-    const invited = invitation(w.code);
+  /** A new account, for whoever was invited. They show that their passkey opens it before anybody can send money there. */
+  function comeIn(w: { code: string; name: string; coin: Me["coin"]; credentialId: string; publicKey: string; origin: string; answer: FaceAnswer }): Session {
+    if (!isKey(w.publicKey)) throw new No("I can't use that passkey. Try another phone.");
+    const invited = invitation(w.code, true);
     if (!invited) throw new No(NO_INVITE);
     if (!room()) throw new No("Penny is full for now.");
     const name = checkName(w.name);
-    if (invited.by) checkName(invited.name!, invited.by);
-    if (members().some((s) => s.passkey!.credentialId === w.credentialId)) throw new Busy();
-    const s = demo.enroll({ name, coin: w.coin, salt: house.saltFor(w.credentialId), friends: [] }, { credentialId: w.credentialId, publicKey: w.publicKey }, rules.account);
+    if (members().some((s) => s.passkey!.credentialId === w.credentialId) || !proven(w.publicKey, w.origin, w.answer)) throw new Busy();
+    const s = demo.enroll({ name, coin: w.coin, salt: house.saltFor(w.credentialId), friends: [], ...(invited.by ? {} : { first: true as const }) }, { credentialId: w.credentialId, publicKey: w.publicKey }, rules.account);
     demo.say(s, "leo", `Hi ${name}. I'm Penny.${invited.by ? "" : " Add a friend and some money, and you can pay them here."}`);
-    if (invited.by) meet(invited.by, invited.name!, s, unlike(s, invited.by.me!.name), w.code);
+    if (invited.by) {
+      invited.by.me!.brought = (invited.by.me!.brought ?? 0) + 1;
+      meet(invited.by, invited.name!, s, unlike(s, invited.by.me!.name), w.code);
+    }
     return s;
   }
 
@@ -122,16 +138,17 @@ export function createMembers(demo: Demo, house: House, keep: Keep, rules: Rules
 
   /** Somebody else picked this name for themselves, so it may get in the way here. */
   function unlike(s: Session, name: string): string {
-    if (!nameTrouble(name, s.me!.friends.map((f) => f.name))) return name;
-    for (const more of ["friend", "two", "three", "four", "five", "six"]) if (!nameTrouble(name + more, s.me!.friends.map((f) => f.name))) return name + more;
+    if (!nameTrouble(name, friendsOf(s))) return name;
+    for (const more of ["friend", "two", "three", "four", "five", "six"]) if (!nameTrouble(name + more, friendsOf(s))) return name + more;
     throw new No("Pick another name for them.");
   }
   function meet(by: Session, theirName: string, s: Session, byName: string, code: string) {
-    keep.drop(INVITE, named(INVITE, code));
     by.me!.friends.push({ chat: s.id, name: theirName });
     s.me!.friends.push({ chat: by.id, name: byName });
     demo.save(by);
     demo.save(s);
+    // last, so that a stop in between loses an invitation and never a friend. With the name taken it opens nothing twice
+    keep.drop(INVITE, named(INVITE, code));
     // anybody could have used that invitation, so they hear who says they did
     demo.say(by, "leo", s.me!.name === theirName ? `${theirName} is here. You can pay them now.` : `${theirName} is here, and goes by ${s.me!.name}. You can pay them now.`);
     demo.say(s, "leo", `You can pay ${byName}. Like: send ${byName.toLowerCase()} 5 for coffee.`);
@@ -140,9 +157,12 @@ export function createMembers(demo: Demo, house: House, keep: Keep, rules: Rules
   function invite(s: Session, said: string) {
     demo.hear(s);
     if (!s.me!.name) throw new No("Tell me your own name first.");
-    const name = checkName(said, s), now = Date.now();
+    if (!mayBring(s)) throw new No("You've brought in five people. That's the most for now, but anyone here can invite you.");
+    const now = Date.now();
+    for (const [id, i] of keep.all<Invite>(INVITE)) if (i.until <= now) keep.drop(INVITE, id);
+    const mine = invitesOf(s);
+    const name = checkName(said, [...friendsOf(s), ...mine.map(([, i]) => i.name).filter((n) => n !== tidyName(said))]);
     if (s.me!.friends.length >= MOST_FRIENDS) throw new No("That's as many people as I can keep.");
-    const mine = keep.all<Invite>(INVITE).filter(([id, i]) => { if (i.until <= now) keep.drop(INVITE, id); return i.until > now && i.by === s.id; });
     // a new one for the same person replaces the old one
     for (const [id, i] of mine) if (i.name === name) keep.drop(INVITE, id);
     if (mine.filter(([, i]) => i.name !== name).length >= OPEN_INVITES) throw new No("You have ten invitations out. Wait for one of them.");
@@ -158,8 +178,7 @@ export function createMembers(demo: Demo, house: House, keep: Keep, rules: Rules
     if (invited.by === s) throw new No("That's your own invitation. Send it to them.");
     if (s.me!.friends.some((f) => f.chat === invited.by!.id)) throw new No("You two know each other already.");
     if (s.me!.friends.length >= MOST_FRIENDS) throw new No("That's as many people as I can keep.");
-    const name = checkName(said, s);
-    checkName(invited.name!, invited.by);
+    const name = checkName(said, friendsOf(s));
     meet(invited.by, invited.name!, s, name, code);
   }
   /** From then on neither can pay the other. */
@@ -180,17 +199,25 @@ export function createMembers(demo: Demo, house: House, keep: Keep, rules: Rules
 
   // ---------- by passkey ----------
 
-  function proven(s: Session, origin: string, answer: FaceAnswer): boolean {
+  /** Whoever has this passkey just answered a question of ours. */
+  function proven(publicKey: string, origin: string, answer: FaceAnswer): boolean {
     const q = questionIn(answer);
-    if (!signedBy(s.passkey!.publicKey, q, origin, answer) || !questions.answered(q)) return false;
-    if (!s.me!.proved) { s.me!.proved = true; demo.touch(s); }
-    return true;
+    return signedBy(publicKey, q, origin, answer) && questions.answered(q);
+  }
+  /** What a plain yes may send in a day. Less is always fine. More takes the passkey, or a borrowed browser could undo it. */
+  function setLimit(s: Session, cents: Cents, origin: string, answer?: FaceAnswer): { prove: string; credentialId: string } | undefined {
+    demo.hear(s);
+    if (cents > s.account.dailyLimit) {
+      if (!answer) return { prove: questions.ask(), credentialId: s.passkey!.credentialId };
+      if (!proven(s.passkey!.publicKey, origin, answer)) throw new Busy();
+    }
+    demo.limit(s, cents);
   }
   /** Lets somebody back in on any device that has their passkey. If we ever lose our list, the network still knows whose account it is. */
   async function signIn(credentialId: string, origin: string, answer: FaceAnswer): Promise<Session> {
     const known = members().find((s) => s.passkey!.credentialId === credentialId);
     if (known) {
-      if (!proven(known, origin, answer)) throw new Busy();
+      if (!proven(known.passkey!.publicKey, origin, answer)) throw new Busy();
       known.seen = Date.now();
       return known;
     }
@@ -202,7 +229,7 @@ export function createMembers(demo: Demo, house: House, keep: Keep, rules: Rules
     if (!signedBy(publicKey, q, origin, answer)) throw new Busy();
     const again = members().find((s) => s.passkey!.credentialId === credentialId);
     if (again) return again;
-    const s = demo.enroll({ name: "", coin: "USD", salt, friends: [], proved: true }, { credentialId, publicKey }, rules.account);
+    const s = demo.enroll({ name: "", coin: "USD", salt, friends: [] }, { credentialId, publicKey }, rules.account);
     demo.say(s, "leo", "Welcome back. Your money is here. Your friends have to be added again.");
     return s;
   }
@@ -233,17 +260,17 @@ export function createMembers(demo: Demo, house: House, keep: Keep, rules: Rules
   const came = (s: Session, cents: Cents, eurCents?: Cents) =>
     demo.add(s, "leo", { id: s.nextLine++, kind: "money", dir: "in", name: "", photo: "", cents, ...(eurCents != null ? { eurCents } : {}), status: "landed", outside: true });
 
+  const carried = new Map<string, number[]>();
   /** Brings in what is waiting at somebody's door, then looks. */
   async function fetch(s: Session, every?: number) {
-    if (s.me!.door && s.visitor) await house.carryIn(s.visitor);
+    const now = Date.now(), lately = (carried.get(s.id) ?? []).filter((t) => now - t < DAY);
+    if (s.me!.door && s.visitor && (lately.length < CARRIES || now - lately.at(-1)! > DAY / 24) && (await house.carryIn(s.visitor))) carried.set(s.id, [...lately, now]);
     await look(s, every);
   }
 
-  /** The address money comes in by. They show their passkey first: an account nobody can open should have nothing in it. */
-  async function add(s: Session, origin: string, answer?: FaceAnswer): Promise<{ prove: string; credentialId: string } | { address: string }> {
+  /** The address money comes in by. */
+  async function add(s: Session): Promise<{ address: string }> {
     demo.hear(s);
-    if (answer && !proven(s, origin, answer)) throw new Busy();
-    if (!s.me!.proved) return { prove: questions.ask(), credentialId: s.passkey!.credentialId };
     if (!(await demo.visitorOf(s))) throw new Busy();
     if (!s.me!.door) {
       s.me!.door = await house.openDoor(s.me!.salt);
@@ -294,7 +321,7 @@ export function createMembers(demo: Demo, house: House, keep: Keep, rules: Rules
     },
   });
 
-  return { first, from, room, comeIn, signIn, signOut, byKey, letIn, ask: () => questions.ask(), invite, accept, remove, setName, setCoin, add, out, look, fetch, rounds, view };
+  return { first, from, room, comeIn, signIn, signOut, byKey, letIn, ask: () => questions.ask(), invite, accept, remove, setName, setCoin, setLimit, add, out, look, fetch, rounds, view };
 }
 export type Members = ReturnType<typeof createMembers>;
 export type MemberView = ReturnType<Members["view"]>;

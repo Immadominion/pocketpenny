@@ -8,6 +8,9 @@ COPY . .
 # read when Penny is built, not when it starts
 ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_TEXT_PENNY_URL
+ARG NEXT_PUBLIC_TRY_URL
+# test, practice or real. Penny does not start when this and the server's own setting differ
+ARG NEXT_PUBLIC_PENNY_MONEY
 # the live site never goes up in the wrong letters: no fonts, no build
 RUN npm run fonts && npm run build
 ENV NODE_ENV=production

@@ -98,7 +98,8 @@ The site above is a try-out. Built with `NEXT_PUBLIC_PENNY_MONEY=real`, Penny wo
 - **You pay friends who are here too.** They come in with an invitation from you, which works once.
 - **Dollars turn into euros on an open market**, in the same transaction that delivers them. `contracts/market` refuses a rate more than 1% under the public one, and never keeps anything.
 - **Money comes in from any wallet** through an address of your own, and goes out to any address with your face.
-- **Up to $50 a day on a plain yes**, up to $200 at a time by face, 25 people.
+- **Up to $50 a day on a plain yes**, up to $200 at a time by face, from $0.50 up, 30 payments a day, 25 people.
+- **Paying starts from dollars.** Euros you were paid can be kept or taken out, not sent on yet.
 
 **Where that stands on 24 December 2026:** accounts, invitations, paying, adding, taking out, signing in again and a stop in the middle of a payment all held on the test network (`npm run people`). The market trade was tried on a copy of the real network's state and in a dry run on the real network. **Nobody has moved real money with it yet**, and nobody outside has checked the contracts.
 

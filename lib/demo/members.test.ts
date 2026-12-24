@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { inMemory, type Keep } from "../keep.ts";
 import type { FaceAnswer, Order } from "../pay/send.ts";
 import { createDemo, type Line, type Money, type Session } from "./demo.ts";
-import { nameTrouble } from "../brain/names.ts";
+import { nameTrouble, tidyName } from "../brain/names.ts";
 import { createMembers, isNo, type House } from "./members.ts";
 
 const HERE = "https://penny.test";
@@ -24,7 +24,7 @@ function answer(key: KeyObject, question: string, { origin = HERE, type = "webau
   return { clientDataJSON: b64(client), authenticatorData: b64(about), signature: b64(sign("sha256", Buffer.concat([about, sha(client)]), key)) };
 }
 
-function pretend({ keep = inMemory(), money: more = {}, house: over = {} }: { keep?: Keep; money?: Partial<Money>; house?: Partial<House> } = {}) {
+function pretend({ keep = inMemory(), money: more = {}, house: over = {}, most = 4 }: { keep?: Keep; money?: Partial<Money>; house?: Partial<House>; most?: number } = {}) {
   const orders: Order[] = [];
   /** what the network says each account holds */
   const net: Record<string, { dollars: number; euros: number }> = {};
@@ -47,11 +47,11 @@ function pretend({ keep = inMemory(), money: more = {}, house: over = {} }: { ke
   const m = createMembers(demo, {
     room: () => true, holds: async (a) => ({ ...held(a) }), saltFor: (id) => `salt ${id}`, addressFor: (salt) => `C ${salt}`, ownerOf: async () => null,
     openDoor: async (salt) => `G ${salt}`, carryIn: async () => 0, mayGo: async (_a, to) => (to.startsWith("G") ? "yes" : "never"), nameless: (w) => b64(sha(w)), ...over,
-  }, keep, { most: 4, account: { most: 20_000 } });
+  }, keep, { most, account: { most: 20_000 } });
   return { demo, m, orders, net, held, keep };
 }
 type P = ReturnType<typeof pretend>;
-const join = (p: P, code: string, name: string, coin: "USD" | "EUR" = "USD", ph = phone(`key ${name}`)) => p.m.comeIn({ code, name, coin, credentialId: ph.credentialId, publicKey: ph.publicKey });
+const join = (p: P, code: string, name: string, coin: "USD" | "EUR" = "USD", ph = phone(`key ${name}`)) => p.m.comeIn({ code, name, coin, credentialId: ph.credentialId, publicKey: ph.publicKey, origin: HERE, answer: ph.signs(p.m.ask()) });
 const says = (p: P, s: Session, words: string) => { const on = p.demo.view(s).waiting?.id; return p.demo.text(s, "leo", words, (id) => id === on); };
 const last = (s: Session) => (s.leo.findLast((l) => l.kind === "text") as Extract<Line, { kind: "text" }>)?.text;
 const done = async (p: P, ...all: Session[]) => { while (all.some((s) => p.demo.moving(s))) await tick(); };
@@ -64,6 +64,46 @@ async function two(p: P, coin: "USD" | "EUR" = "USD", dollars = 10_000) {
   ada.account = { ...ada.account, balance: dollars };
   return { ada, ben, code };
 }
+
+test("a passkey nobody can have is turned down at the door, and leaves nothing behind", () => {
+  const p = pretend(), good = phone("k"), spki = Buffer.from(good.publicKey, "base64url"), off = Buffer.from(spki);
+  off[90] ^= 1; // a point beside the curve
+  for (const publicKey of ["x", "", b64(Buffer.alloc(91)), b64(off), b64(Buffer.concat([spki, Buffer.from([0])]))])
+    assert.throws(() => join(p, p.m.first(), "Ada", "USD", { ...good, publicKey }), refused(/passkey/));
+  assert.equal(p.demo.members().length, 0);
+  join(p, p.m.first(), "Ada", "USD", good);
+});
+
+test("one account that cannot be opened does not keep Penny from starting", async () => {
+  const keep = inMemory(), broken = { passkeyFrom: () => { throw new Error("not a passkey we can use"); } };
+  join(pretend({ keep, money: broken }), pretend().m.first(), "Ada");
+  assert.equal(pretend({ keep, money: broken }).demo.members().length, 1);
+  await tick();
+});
+
+test("signing out everywhere ends other browsers, linked chats and codes that are out", async () => {
+  const p = pretend(), { ada } = await two(p), [here, there] = [p.m.letIn(ada), p.m.letIn(ada)];
+  assert.ok(p.demo.link(p.demo.linkCode(ada, "leo").code, 7, "somebody's Telegram"));
+  const { code } = p.demo.linkCode(ada, "leo");
+  p.m.signOut(ada, here, false);
+  assert.deepEqual([p.m.byKey(here), p.m.byKey(there), p.demo.linkedTo(7)?.s], [undefined, ada, ada], "only this one");
+  p.m.signOut(ada, there, true);
+  assert.deepEqual([p.m.byKey(there), p.demo.linkedTo(7), p.demo.link(code, 8, "again")], [undefined, undefined, null]);
+});
+
+test("two names that look the same are one name", () => {
+  const cyrillic = "\u0410\u043D\u0430", mixed = "\u0410da", ligature = "\uFB01na";
+  assert.match(nameTrouble(cyrillic, ["Aha"]) ?? "", /too close/);
+  assert.match(nameTrouble("Alma", ["AIma"]) ?? "", /too close/);
+  assert.match(nameTrouble("Jos\u00E9", ["Jose"]) ?? "", /too close/);
+  assert.match(nameTrouble("Ernrna", ["Emma"]) ?? "", /too close/);
+  assert.match(nameTrouble("T\u0131na", ["Tina"]) ?? "", /too close/);
+  for (const name of [mixed, "M\u0251y\u0251", "O\u01C0ga", "Z\u0585e", "\u13AAnna"]) assert.match(nameTrouble(name) ?? "", /one alphabet/, name);
+  for (const unseen of ["\u115F", "\u1160", "\u3164", "\uFFA0"]) assert.match(nameTrouble(`Maya${unseen}${unseen}`) ?? "", /just letters/);
+  for (const name of ["Ọlá", "Ɗanjuma", "Işıl", "Łukasz", "Þóra", "Нико", "Ελένη", "محمد", "অনিক", "さくら", "민준"]) assert.equal(nameTrouble(name.normalize("NFC")), undefined, name);
+  assert.equal(tidyName(ligature), "Fina");
+  assert.equal(nameTrouble(cyrillic, ["Ben"]), undefined, "a name in another alphabet is fine");
+});
 
 test("the first person gets in once, and everybody after that needs an invitation", async () => {
   const p = pretend();
@@ -116,7 +156,7 @@ test("euros land as euros for whoever wants them, and are theirs to take out", a
   await says(p, ben, "how much do i have");
   assert.equal(last(ben), "You have $0 and €18.69.");
   await says(p, ben, "send ada 5");
-  assert.match(last(ben), /^You have \$0\. Add money/);
+  assert.match(last(ben), /^You have \$0 and €18\.69\. I can only send friends dollars/);
   await p.m.out(ben, 1_869, "EUR", "GSOMEWHERE0000ELSE");
   assert.equal(last(ben), "€18.69 to GSOM…ELSE. It can't come back. Use Face ID.");
   const draft = p.demo.view(ben).waiting!;
@@ -233,14 +273,106 @@ test("we lost the list: whoever has the passkey finds their account, and nobody 
   p.m.invite(back, "Ben");
 });
 
-test("the address for money is only given once the passkey has worked", async () => {
+test("nobody has an account before their passkey has worked, so no money can go where nobody can get it", async () => {
+  const p = pretend(), mine = phone("mine"), code = p.m.first(), w = { code, name: "Ada", coin: "USD" as const, credentialId: "mine", publicKey: mine.publicKey, origin: HERE };
+  const q = p.m.ask();
+  for (const answer of [phone("mine").signs(q), mine.signs(q, { flags: 1 }), mine.signs(b64(Buffer.from("not asked"))), { authenticatorData: "", clientDataJSON: "", signature: "" }])
+    assert.throws(() => p.m.comeIn({ ...w, answer }));
+  assert.equal(p.demo.members().length, 0);
+  const ada = p.m.comeIn({ ...w, answer: mine.signs(q) });
+  assert.deepEqual(await p.m.add(ada), { address: "G salt mine" });
+  assert.equal(ada.me!.door, "G salt mine");
+});
+
+test("two friends who each pay for the first time are both heard, by name", async () => {
+  const p = pretend(), { ada, ben } = await two(p), cy = join(p, p.m.invite(ben, "Cy").code, "Cy");
+  await tick();
+  p.held(cy.visitor!.account).dollars = 5_000;
+  cy.account = { ...cy.account, balance: 5_000 };
+  for (const [who, words] of [[ada, "send benji 10"], [cy, "send ben 40"]] as const) { await says(p, who, words); await says(p, who, "yes"); await done(p, who, ben); }
+  assert.equal(ben.account.balance, 5_000);
+  assert.deepEqual(ben.leo.flatMap((l) => (l.kind === "money" ? [[l.name, l.cents]] : [])), [["Ada", 1_000], ["Cy", 4_000]]);
+});
+
+test("a payment that failed is not offered again to somebody who is not a friend any more", async () => {
+  let fail!: () => void;
+  const p = pretend({ money: { sendOnYes: () => new Promise((r) => { fail = () => r({ status: "failed", why: "refused" }); }) } }), { ada, ben } = await two(p);
+  await says(p, ada, "send benji 20");
+  await says(p, ada, "yes");
+  await tick();
+  p.m.remove(ben, ada.id);
+  fail();
+  await done(p, ada);
+  assert.equal(p.demo.view(ada).waiting, null);
+  assert.match(last(ada), /never left/);
+});
+
+test("cents all day are not sent, because each payment costs a fee", async () => {
+  const p = pretend(), { ada, ben } = await two(p);
+  ada.account = { ...ada.account, least: 50, aDay: 3 };
+  await says(p, ada, "send benji 0.01");
+  assert.match(last(ada), /^The least I can send is \$0\.50\./);
+  for (const n of [1, 2, 3]) { await says(p, ada, `send benji ${n}`); await says(p, ada, "yes"); await done(p, ada, ben); }
+  await says(p, ada, "send benji 4");
+  assert.match(last(ada), /^I can send 3 payments a day/);
+  assert.equal(p.orders.length, 3);
+  assert.match(p.demo.give(ada, ben, { id: "g1", from: "Ada", cents: 500, person: { id: "tg1", name: "Ben", photo: "", app: "telegram", currency: "USD", they: "They get" } }) ?? "", /3 payments a day/);
+});
+
+test("money left at a door over and over is not carried in every time", async (t) => {
+  let now = Date.now(), times = 0;
+  t.mock.method(Date, "now", () => now);
+  const p = pretend({ house: { carryIn: async () => { times++; return 100; } } }), { ada } = await two(p);
+  await p.m.add(ada);
+  for (let i = 0; i < 100; i++) { now += 5_000; await p.m.fetch(ada); }
+  assert.equal(times, 20);
+  now += 3_700_000;
+  await p.m.fetch(ada);
+  await p.m.fetch(ada);
+  assert.equal(times, 21, "the rest waits for an hour, not for a day");
+});
+
+test("one person brings in five, and the one who opened Penny as many as there is room for", async () => {
+  const p = pretend({ most: 20 }), ada = join(p, p.m.first(), "Ada"), names = ["Ben", "Cyril", "Deborah", "Efua", "Farouk", "Gwen"];
+  const [ben] = names.map((n) => join(p, p.m.invite(ada, n).code, n));
+  const { code } = p.m.invite(ben, "Musa");
+  const theirs = ["Hana", "Ines", "Jorge", "Kofi", "Lena"].map((n) => join(p, p.m.invite(ben, n).code, n));
+  assert.throws(() => p.m.invite(ben, "Nadia"), refused(/five people/), "told before a link goes out that would not work");
+  assert.throws(() => join(p, code, "Musa"), refused(/invitation/));
+  assert.equal(p.m.from(code, true), undefined);
+  const gwen = p.demo.members().find((s) => s.me!.name === "Gwen")!;
+  p.m.accept(gwen, code, "Ben");
+  assert.equal(theirs.length, 5, "somebody who is in already takes no place");
+});
+
+test("the daily limit goes down with a tap and up with a passkey", async () => {
   const p = pretend(), mine = phone("mine"), ada = join(p, p.m.first(), "Ada", "USD", mine);
-  const first = await p.m.add(ada, HERE);
-  assert.ok("prove" in first);
-  await assert.rejects(p.m.add(ada, HERE, phone("mine").signs(first.prove)));
-  assert.equal(ada.me!.door, undefined);
-  assert.deepEqual(await p.m.add(ada, HERE, mine.signs(first.prove)), { address: "G salt mine" });
-  assert.deepEqual(await p.m.add(ada, HERE), { address: "G salt mine" });
+  assert.equal(p.m.setLimit(ada, 0, HERE), undefined);
+  const asked = p.m.setLimit(ada, 5_000, HERE)!;
+  assert.equal(ada.account.dailyLimit, 0);
+  assert.throws(() => p.m.setLimit(ada, 5_000, HERE, phone("mine").signs(asked.prove)));
+  assert.equal(ada.account.dailyLimit, 0);
+  p.m.setLimit(ada, 5_000, HERE, mine.signs(asked.prove));
+  assert.equal(ada.account.dailyLimit, 5_000);
+});
+
+test("an invitation whose name is taken says nothing about who has it", async () => {
+  const p = pretend(), ada = join(p, p.m.first(), "Ada"), one = p.m.invite(ada, "Priyanka").code;
+  assert.throws(() => p.m.invite(ada, "Priyankaa"), refused(/too close to Priyanka/), "found out when it is made");
+  assert.ok(p.m.invite(ada, "Priyanka").code !== one, "a new link for the same person is fine");
+  assert.throws(() => join(p, one, "Priya"), refused(/invitation/));
+});
+
+test("money from a group carries the name they picked for the sender", async () => {
+  const p = pretend(), { ada, ben } = await two(p), cy = join(p, p.m.invite(ada, "Cyril").code, "Cyril");
+  await tick();
+  const person = { id: "tg1", name: "x", photo: "", app: "telegram" as const, currency: "USD" as const, they: "They get" as const };
+  p.demo.give(ada, ben, { id: "g1", from: "Somebody", cents: 500, person });
+  p.demo.give(ada, cy, { id: "g2", from: "Somebody", cents: 500, person });
+  cy.account = { ...cy.account, balance: 1_000 };
+  p.demo.give(cy, ben, { id: "g3", from: "Ada", cents: 100, person });
+  await done(p, ada, ben, cy);
+  assert.deepEqual(ben.leo.flatMap((l) => (l.kind === "money" ? [l.name] : [])), ["Ada", "Ada from a group"]);
 });
 
 test("money from outside is told once, and never while a payment is on its way", async (t) => {

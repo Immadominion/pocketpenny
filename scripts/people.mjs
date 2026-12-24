@@ -36,11 +36,11 @@ class Phone {
     return { clientDataJSON: b64(client), authenticatorData: b64(about), signature: b64(sign("sha256", Buffer.concat([about, sha(client)]), this.key)) };
   }
   /** What the page would ask. Answers with the status too, because some of this is meant to be refused. */
-  async ask(body, query = "") {
+  async ask(body, { query = "", invitation } = {}) {
     for (let n = 0; ; n++) {
       try {
         const r = await fetch(`${HERE}/api/penny${query}`, {
-          method: body ? "POST" : "GET", headers: { cookie: this.cookie, origin: HERE, "content-type": "application/json" },
+          method: body ? "POST" : "GET", headers: { cookie: this.cookie, origin: HERE, "content-type": "application/json", ...(invitation ? { "x-penny-invitation": invitation } : {}) },
           ...(body ? { body: JSON.stringify({ seen: this.view?.waiting?.id, ...body }) } : {}),
         });
         this.cookie = r.headers.get("set-cookie")?.split(";")[0] ?? this.cookie;
@@ -50,10 +50,12 @@ class Phone {
       } catch (e) { if (body || n > 20) throw e; await pause(500); }
     }
   }
-  async must(body, query) { const a = await this.ask(body, query); if (a.status !== 200) throw new Error(`${this.name}: ${body?.do} got ${a.status} ${a.error}`); return a; }
+  async must(body) { const a = await this.ask(body); if (a.status !== 200) throw new Error(`${this.name}: ${body?.do} got ${a.status} ${a.error}`); return a; }
+  /** Makes an account, the way the page does: a passkey, and then the same passkey used once. */
+  async join(from, coin, by = this) { return this.ask({ do: "come in", from, name: this.name, coin, ...this.passkey, answer: by.signs((await this.ask({ do: "question" })).question) }); }
   text(text) { return this.must({ do: "text", from: "leo", text }); }
   async until(ok, what, most = 90) {
-    for (const end = Date.now() + most * 1_000; Date.now() < end; await pause(700)) { const v = await this.ask(undefined, "?watch"); if (v.status === 200 && !v.guest && ok(v)) return v; }
+    for (const end = Date.now() + most * 1_000; Date.now() < end; await pause(700)) { const v = await this.ask(undefined, { query: "?watch" }); if (v.status === 200 && !v.guest && ok(v)) return v; }
     throw new Error(`${this.name} waited ${most} s for ${what}`);
   }
   async face(by = this) {
@@ -98,25 +100,25 @@ const ada = new Phone("Ada"), ben = new Phone("Ben"), eve = new Phone("Eve");
 let outside;
 try {
   await penny.start(started);
-  const wallet = walletWith(60);
   await open();
+  // only now: before Penny opens, nobody has made the euros it wants to hold
+  const wallet = walletWith(60);
+  wallet.catch(() => {}); // it is waited for further down
   check(true, "Penny put her own contracts up, and opened");
   await pause(500);
   const first = /from=([\w-]+)/.exec(log)[1];
 
-  check((await eve.ask({ do: "come in", from: "a guess", name: "Eve", coin: "USD", ...eve.passkey })).status === 422, "nobody gets in with a made-up invitation");
-  await ada.must({ do: "come in", from: first, name: "Ada", coin: "USD", ...ada.passkey });
-  check((await eve.ask({ do: "come in", from: first, name: "Eve", coin: "USD", ...eve.passkey })).status === 422, "the first invitation works once");
+  check((await eve.join("a guess", "USD")).status === 422, "nobody gets in with a made-up invitation");
+  check((await ada.join(first, "USD", eve)).status !== 200, "nobody gets in with a passkey they cannot use");
+  if ((await ada.join(first, "USD")).status !== 200) throw new Error("Ada could not get in");
+  check((await eve.join(first, "USD")).status === 422, "the first invitation works once");
   const { invite } = await ada.must({ do: "invite", name: "Ben" });
-  check((await ben.ask(undefined, `?from=${invite.code}`)).guest?.from === "Ada", "Ben's page says who asked him");
-  await ben.must({ do: "come in", from: invite.code, name: "Ben", coin: "EUR", ...ben.passkey });
+  check((await ben.ask(undefined, { invitation: invite.code })).guest?.from === "Ada", "Ben's page says who asked him");
+  if ((await ben.join(invite.code, "EUR")).status !== 200) throw new Error("Ben could not get in");
   await Promise.all([ada, ben].map((p) => p.until((v) => v.me.ready, "an account")));
   check(true, "two accounts are open, each owned by a passkey only");
 
-  const { add } = await ada.must({ do: "add" });
-  check(!!add.prove && !add.address, "no address before the passkey was shown");
-  check((await ada.ask({ do: "add", answer: ben.signs(add.prove) })).status !== 200, "somebody else's passkey is no proof");
-  const door = (await ada.must({ do: "add", answer: ada.signs(add.prove) })).add.address;
+  const door = (await ada.must({ do: "add" })).add.address;
   outside = await wallet;
   await outside.pay(door, 40);
   const v = await ada.until((x) => x.balance > 0, "her money");
@@ -130,6 +132,8 @@ try {
   check(ada.view.balance === 3_000 && got.leo.at(-1).name === "Ada", `Ben got €${got.me.euros / 100} from Ada`, ada.view.balance);
 
   await ada.must({ do: "limit", cents: 1_500 });
+  const more = await ada.must({ do: "limit", cents: 5_000 });
+  check(!!more.prove && ada.view.dailyLimit === 1_500 && (await ada.ask({ do: "limit", cents: 5_000, answer: eve.signs(more.prove) })).status !== 200, "her limit only goes up with her passkey");
   await ada.text("send ben 8");
   await ada.text("yes");
   check(ada.view.waiting?.needs === "face" && !ada.view.moving, "above her limit, yes is not enough");

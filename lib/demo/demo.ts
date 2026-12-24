@@ -93,8 +93,10 @@ export type Me = {
   friends: { chat: string; name: string }[];
   /** the address money can come in by, once they asked for one */
   door?: string;
-  /** their passkey has signed something, so it is known to work */
-  proved?: true;
+  /** the one who opened this Penny, who may bring in as many as there is room for */
+  first?: true;
+  /** how many people they brought in */
+  brought?: number;
 };
 
 /** A chat as it is written down. */
@@ -310,7 +312,9 @@ export function createDemo(money: Money, keep: Keep) {
     if (s.visitor) return (s.opening ??= Promise.resolve(money.visitorFrom(s.visitor)));
     if (s.me) {
       if (!s.opening) {
-        s.opening = money.openFor!(money.passkeyFrom(s.passkey!.publicKey), s.me.salt);
+        // in a promise from the first step on: one chat that cannot be opened must never stop the rest
+        const { me, passkey } = s;
+        s.opening = Promise.resolve().then(() => money.openFor!(money.passkeyFrom(passkey!.publicKey), me.salt));
         s.opening.then(({ account, salt }) => { s.visitor = { account, salt }; touch(s); }, () => { s.opening = undefined; });
       }
       return s.opening;
@@ -334,6 +338,7 @@ export function createDemo(money: Money, keep: Keep) {
     const m = await money.market();
     // started over in the meantime: nobody would ever hear of a payment from here
     if (find(s.id) !== s) return;
+    prune(s);
     // looked at only now, because a payment that failed may have been offered again while we waited
     const { draft } = s.account;
     const o = handleText({ ...s.account, rateMicros: m.rateMicros, euroRoom: m.euroRoom }, peopleOf(s), words, Date.now(), !!draft && !seen(draft.id));
@@ -353,10 +358,19 @@ export function createDemo(money: Money, keep: Keep) {
 
   function button(s: Session, does: "yes" | "no", id: string, via?: Via) {
     hear(s);
+    prune(s);
     if (s.account.draft?.id === id) typed(s, "leo", does === "yes" ? "Yes" : "Not now", via);
     const o = handleButton(s.account, { does, id });
     reply(s, o, via);
     if (o.pay) release(s, o.pay, via);
+  }
+
+  /** A payment to somebody they no longer know is not waiting for anything. */
+  function prune(s: Session) {
+    const { draft } = s.account;
+    if (!s.me || !draft) return;
+    const know = new Set(peopleOf(s).map((p) => p.id));
+    if (draft.legs.some((l) => !l.out && !know.has(l.person.id))) s.account = { ...s.account, draft: null };
   }
 
   // ---------- money on its way ----------
@@ -453,7 +467,7 @@ export function createDemo(money: Money, keep: Keep) {
         clearTimeout(late);
         if (result.status === "failed") { job.why = result.why; mark(part, "failed"); continue; }
         // theirs first: stopped between the two, this one is looked up again, and they still get it once
-        if (p.into) credit(p, result);
+        if (p.into) credit(s, p, result);
         mark(part, "landed", result);
         if (p.person.id === "maya") arrive(s, p, result);
       }
@@ -475,7 +489,10 @@ export function createDemo(money: Money, keep: Keep) {
     if (failed.some((f) => f.out)) return;
     const m = await money.market();
     if (!m.fresh || !m.rateMicros) return;
-    const legs: Leg[] = failed.map(({ person, cents, note }) => ({ person, cents, note }));
+    // whoever is not a friend any more is not offered again
+    const now = peopleOf(s);
+    const legs: Leg[] = failed.flatMap(({ person, cents, note }) => { const them = now.find((x) => x.id === person.id); return them ? [{ person: them, cents, note }] : []; });
+    if (!legs.length) return;
     reply(s, readBack({ ...s.account, rateMicros: m.rateMicros, euroRoom: m.euroRoom }, legs), via);
   }
 
@@ -497,7 +514,9 @@ export function createDemo(money: Money, keep: Keep) {
   function give(s: Session, to: Session, { id, from, ...leg }: Omit<Leg, "eurCents"> & { id: string; from: string }): string | undefined {
     if (s.account.sent.some((x) => x.id === id)) return;
     hear(s);
-    const o = sendApart(s.account, leg, id, { chat: to.id, from });
+    // they hear the name they picked, never one the sender could pick to look like somebody else
+    const known = to.me?.friends.find((f) => f.chat === s.id)?.name;
+    const o = sendApart(s.account, leg, id, { chat: to.id, from: known ?? (to.me ? `${from} from a group` : from) });
     if ("why" in o) return o.why;
     s.account = o.account;
     Object.assign(to, { used: true, seen: Date.now() });
@@ -507,10 +526,11 @@ export function createDemo(money: Money, keep: Keep) {
   }
 
   /** No receipt on their side: it would lead to the sender's account, and to what is in it. */
-  function credit(p: Sent, { eurCents }: Extract<Result, { status: "landed" }>) {
-    const to = find(p.into!.chat);
-    if (!to || to.account.got?.some((g) => g.id === p.id)) return;
-    to.account = receive(to.account, { id: p.id, from: p.into!.from, cents: p.cents, eurCents, note: p.note, at: Date.now() });
+  function credit(s: Session, p: Sent, { eurCents }: Extract<Result, { status: "landed" }>) {
+    // a payment's own number only counts for its sender: everybody's first one is 1.0
+    const to = find(p.into!.chat), id = `${s.ref}.${p.id}`;
+    if (!to || to.account.got?.some((g) => g.id === id)) return;
+    to.account = receive(to.account, { id, from: p.into!.from, cents: p.cents, eurCents, note: p.note, at: Date.now() });
     add(to, "leo", { id: to.nextLine++, kind: "money", dir: "in", name: p.into!.from, photo: "", cents: p.cents, eurCents, note: p.note, status: "landed" });
     save(to);
   }
@@ -520,6 +540,7 @@ export function createDemo(money: Money, keep: Keep) {
   /** First time: the browser has to make a passkey. After that: what it has to sign. */
   async function faceAsk(s: Session, draftId: string): Promise<{ make: string } | { credentialId: string; challenges: string[] }> {
     hear(s);
+    prune(s);
     const { draft } = s.account;
     if (!draft || draft.id !== draftId || draft.needs !== "face") throw new Busy();
     // cut short last time: the same passkey again, never a second one
@@ -559,6 +580,7 @@ export function createDemo(money: Money, keep: Keep) {
 
   function faceSend(s: Session, draftId: string, answers: FaceAnswer[]) {
     hear(s);
+    prune(s);
     const face = s.face;
     s.face = undefined;
     if (!face || face.draftId !== draftId || answers.length !== face.challenges.length) throw new Busy();
@@ -610,6 +632,12 @@ export function createDemo(money: Money, keep: Keep) {
     delete s.linked[side];
     touch(s);
   }
+  /** No chat outside this site is on this account any more, or can still get there with a code. */
+  function cutOff(s: Session) {
+    codes.drop(s.id);
+    unlink(s, "leo");
+    unlink(s, "maya");
+  }
   function linkedTo(chat: number | string): Linked | undefined {
     for (const s of sessions.values())
       for (const side of ["leo", "maya"] as const) if (s.linked[side]?.chat === chat) return { s, side };
@@ -631,7 +659,7 @@ export function createDemo(money: Money, keep: Keep) {
   }
 
   return {
-    byInvitation, open, find, enroll, peopleOf, reply, hear, say: penny, add, touch, save, visitorOf, members: () => [...sessions.values()].filter((s) => s.me), text, other, button, give, cannotSend, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, codeWorks, link, unlink, linkedTo, sweep, warmUp: money.warmUp,
+    byInvitation, open, find, enroll, peopleOf, reply, hear, say: penny, add, touch, save, visitorOf, members: () => [...sessions.values()].filter((s) => s.me), text, other, button, give, cannotSend, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, codeWorks, link, unlink, cutOff, linkedTo, sweep, warmUp: money.warmUp,
     /** Called with a chat after anything in it changed, once that is on disk. */
     watch: (tell: (s: Session) => void) => void watchers.push(tell),
   };

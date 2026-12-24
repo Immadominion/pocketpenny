@@ -22,15 +22,17 @@ const secure = (req: NextRequest) => (req.headers.get("x-forwarded-proto") ?? re
 const tries = new Map<string, number[]>();
 /** Everything somebody without an account may ask. One address gets a few tries a minute. */
 function tooMany(req: NextRequest) {
-  const who = whoIsAsking(req.headers) ?? "", now = Date.now(), times = (tries.get(who) ?? []).filter((t) => now - t < 60_000);
+  // with nobody to say who is asking, everybody counts as one, and gets more room
+  const who = whoIsAsking(req.headers) ?? "", most = who ? 20 : 300, now = Date.now(), times = (tries.get(who) ?? []).filter((t) => now - t < 60_000);
   if (tries.size > 5_000) tries.clear();
-  if (times.length >= 20) return true;
+  if (times.length >= most) return true;
   tries.set(who, [...times, now]);
   return false;
 }
 
 function answer(req: NextRequest, s: Session | undefined, extra: object = {}, word = req.cookies.get(COOKIE)?.value) {
-  const code = str(req.nextUrl.searchParams.get("from"), 60), from = code ? members().from(code) : undefined;
+  // in a header, because hosts write addresses down, and this opens an account
+  const code = str(req.headers.get("x-penny-invitation"), 60), from = code ? members().from(code, !s) : undefined;
   const invitation = code ? { invitation: from ? { from: from.from } : { spent: true } } : {};
   const imessage = req.nextUrl.searchParams.has("imessage") ? imessageNumber() : undefined;
   const body = s
@@ -69,7 +71,7 @@ export async function memberPost(req: NextRequest, body: Record<string, unknown>
         if (REAL && new URL(origin).host !== new URL(SITE_URL).host) return { res: no(403, "not from here") };
         const publicKey = str(body.publicKey, 400), name = str(body.name, 40), code = str(body.from, 60);
         if (!credentialId || !publicKey || !name || !code) return { res: no(400, "not understood") };
-        const made = m.comeIn({ code, name, coin: coinOf(body.coin), credentialId, publicKey });
+        const made = m.comeIn({ code, name, coin: coinOf(body.coin), credentialId, publicKey, origin, answer: signed(body.answer) });
         return { res: answer(req, made, {}, m.letIn(made)) };
       }
       if (body.do === "sign in" && credentialId) {
@@ -90,7 +92,8 @@ export async function memberPost(req: NextRequest, body: Record<string, unknown>
     if (body.do === "remove") { m.remove(s, str(body.id, 60) ?? ""); return done(); }
     if (body.do === "name") { m.setName(s, str(body.name, 40) ?? ""); return done(); }
     if (body.do === "coin") { m.setCoin(s, coinOf(body.coin)); return done(); }
-    if (body.do === "add") return done({ add: await m.add(s, origin, body.answer ? signed(body.answer) : undefined) });
+    if (body.do === "limit" && Number.isSafeInteger(body.cents)) return done(m.setLimit(s, body.cents as number, origin, body.answer ? signed(body.answer) : undefined));
+    if (body.do === "add") return done({ add: await m.add(s) });
     if (body.do === "take out") {
       const to = str(body.to, 80)?.trim();
       if (!to || !Number.isSafeInteger(body.cents) || (body.cents as number) <= 0) return { res: no(400, "not understood") };

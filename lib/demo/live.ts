@@ -23,9 +23,11 @@ export const demo = () => (store.__penny ??= createDemo(MEMBERS
 const MOST = Number(process.env.PENNY_MOST_PEOPLE) || 25;
 /** The most one person can be sent at once: what the rate is asked for, and what anyone should trust to something this new. */
 const AT_ONCE = 20_000;
+/** We pay a fee for each payment. This is far more than anybody sends to friends, and far less than it takes to empty the house. */
+const LEAST = 50, A_DAY = 30;
 export const members = () => (store.__pennyMembers ??= createMembers(demo(), {
   room: roomInTheHouse, holds, saltFor, addressFor, ownerOf, openDoor, carryIn, mayGo, nameless,
-}, keep(), { most: MOST, account: { most: AT_ONCE } }));
+}, keep(), { most: MOST, account: { most: AT_ONCE, least: LEAST, aDay: A_DAY } }));
 
 /** Opens up for real people. Whoever runs this reads here how to get in first. */
 export function startMembers() {
@@ -34,6 +36,6 @@ export function startMembers() {
   const m = members();
   void openHouse().then(() => {
     m.rounds();
-    if (!demo().members().length) console.log(`penny: the first account is opened at ${SITE_URL}${APP_URL}?from=${m.first()}`);
+    if (!demo().members().length) console.log(`penny: the first account is opened at ${SITE_URL}${APP_URL}#from=${m.first()}`);
   });
 }

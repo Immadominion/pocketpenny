@@ -93,7 +93,7 @@ const aside = (account: Account, line: string): Outcome =>
 /** A payment that was read back and approved in a group. Whatever is waiting in this chat goes on waiting.
     `why` is for the owner's eyes only, because it says what they have. */
 export function sendApart(account: Account, leg: Leg, id: string, into: NonNullable<Sent["into"]>, now = Date.now()): { account: Account; pay: Sent } | { why: string } {
-  const why = tooMuch(account, leg.cents);
+  const why = tooMuch(account, leg.cents) ?? tooOften(account, [leg], now);
   if (why) return { why };
   const pay: Sent = { ...leg, id, at: now, status: "going", face: false, into };
   return { pay, account: { ...account, sent: [...account.sent, pay], balance: account.balance - leg.cents, sentToday: account.sentToday + leg.cents } };
@@ -139,7 +139,7 @@ function onNo(account: Account, now: number): Outcome {
 
 /** The only way money leaves. Everything is checked again, because time has passed since the read-back. */
 function release(account: Account, draft: Draft, now: number, face: boolean): Outcome {
-  const again = check({ ...account, draft: null }, draft.legs);
+  const again = check({ ...account, draft: null }, draft.legs, now);
   if (again) return again;
   if (!face && over(account, total(draft.legs))) return review({ ...account, draft: null }, draft.legs, now);
   const pay: Sent[] = draft.legs.map((leg, i) => ({ ...leg, id: `${draft.id}.${i}`, at: now, status: "going", face }));
@@ -208,7 +208,7 @@ function review(account: Account, wants: Want[], now: number, later = false, why
     person, cents: cents!, note,
     ...(person.currency === "EUR" ? { eurCents: toEurCents(cents!, account.rateMicros) } : {}),
   }));
-  const stopped = check(cleared, legs);
+  const stopped = check(cleared, legs, now);
   if (stopped) return stopped;
 
   const seq = account.seq + 1;
@@ -220,7 +220,9 @@ function review(account: Account, wants: Want[], now: number, later = false, why
 }
 
 /** Reasons a payment cannot go out at all. */
-function check(account: Account, legs: Leg[]): Outcome | null {
+function check(account: Account, legs: Leg[], now = Date.now()): Outcome | null {
+  const often = tooOften(account, legs, now);
+  if (often) return say(account, often);
   if (legs[0].out) {
     const [{ coin, cents, eurCents }] = legs;
     if (coin ? eurCents! > (account.euros ?? 0) : cents > account.balance) return say(account, `You have ${coin ? eur(account.euros ?? 0) : usd(account.balance)}.`);
@@ -237,6 +239,12 @@ function check(account: Account, legs: Leg[]): Outcome | null {
   if (account.euroRoom != null && euros > account.euroRoom) return again(`I only have ${eur(account.euroRoom)} in test euros.`);
   if (account.noFace && over(account, cents)) return account.sentToday >= account.dailyLimit ? say(account, tooMuch(account, cents)!) : again(tooMuch(account, cents)!);
   return null;
+}
+
+/** We pay a fee for every payment, so somebody sending cents all day would use up what everybody needs. */
+function tooOften(account: Account, legs: Leg[], now: number): string | undefined {
+  if (account.least && legs.some((l) => !l.out && l.cents < account.least!)) return `The least I can send is ${usd(account.least)}.`;
+  if (account.aDay && account.sent.filter((s) => now - s.at < 86_400_000).length + legs.length > account.aDay) return `I can send ${account.aDay} payments a day. Try me tomorrow.`;
 }
 
 /** Why this much cannot go on a plain yes. */

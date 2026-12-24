@@ -33,6 +33,8 @@ const nextConfig = {
   reactStrictMode: true,
   devIndicators: false,
   poweredByHeader: false,
+  // always written into the build, so that the page and the server can never be about two kinds of money
+  env: { NEXT_PUBLIC_PENNY_MONEY: process.env.NEXT_PUBLIC_PENNY_MONEY?.trim() || "test" },
   // runs on the server only, as it is
   serverExternalPackages: ["@stellar/stellar-sdk"],
   async headers() {

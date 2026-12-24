@@ -3,10 +3,9 @@
 import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Face } from "@/components/chat/Face";
 import { nameTrouble, tidyName } from "@/lib/brain/names";
-import { showPasskey } from "@/lib/demo/face";
 import type { Line } from "@/lib/demo/demo";
 import type { MemberView } from "@/lib/demo/members";
-import type { Invited, Penny } from "@/lib/demo/usePenny";
+import { invitation, type Invited, type Penny } from "@/lib/demo/usePenny";
 import { eur, eurExact, usd, usdExact } from "@/lib/money";
 import { Sheet } from "./Sheet";
 
@@ -74,7 +73,7 @@ export function InviteSheet({ open, people, act, onClose }: { open: boolean; peo
   const { done, copy } = useCopy();
   useEffect(() => { if (open) { setName(""); setMade(null); setWhy(null); } }, [open]);
 
-  const link = made ? `${window.location.origin}${window.location.pathname}?from=${made.code}` : "";
+  const link = made ? `${window.location.origin}${window.location.pathname}#from=${made.code}` : "";
   const make = async () => {
     const trouble = nameTrouble(tidyName(name), people.map((p) => p.name));
     if (trouble) return setWhy(trouble);
@@ -109,16 +108,15 @@ export function InviteSheet({ open, people, act, onClose }: { open: boolean; peo
 
 /** Somebody who is in already opened an invitation. */
 export function AcceptSheet({ from, act, onClose }: { from?: string; act: Act; onClose(): void }) {
-  const [name, setName] = useState(from ?? "");
+  // never filled in for them: a name they type themselves cannot be made to look like somebody else's
+  const [name, setName] = useState("");
   const [why, setWhy] = useState<string | null>(null);
-  useEffect(() => { if (from) setName(from); }, [from]);
   const yes = async () => {
-    const code = new URLSearchParams(window.location.search).get("from");
-    if (await act({ do: "accept", from: code, name }, undefined, setWhy)) onClose();
+    if (await act({ do: "accept", from: invitation(), name }, undefined, setWhy)) onClose();
   };
   return (
     <Sheet open={!!from} onClose={onClose} title={`${from ?? ""} wants to pay you.`}>
-      <Words>Then you can pay them, too.</Words>
+      <Words>That's what they call themselves. Only add them if you know them.</Words>
       <form onSubmit={(e) => { e.preventDefault(); void yes(); }}>
         <Field label="What you call them" value={name} maxLength={20} autoCapitalize="words" onChange={(e) => { setName(e.target.value); setWhy(null); }} />
         <Why>{why}</Why>
@@ -132,7 +130,6 @@ type Money = Extract<Line, { kind: "money" }>;
 /** Where money comes in. The one place that has to say which money, because any other kind is lost there. */
 export function AddSheet({ open, lines, act, setWatching, onClose }: { open: boolean; lines: Line[]; act: Act; setWatching(on: boolean): void; onClose(): void }) {
   const [at, setAt] = useState<string | null>(null);
-  const [prove, setProve] = useState<{ prove: string; credentialId: string } | null>(null);
   const [why, setWhy] = useState<string | null>(null);
   const [since, setSince] = useState(0);
   const { done, copy } = useCopy();
@@ -144,30 +141,22 @@ export function AddSheet({ open, lines, act, setWatching, onClose }: { open: boo
     setSince(lines.at(-1)?.id ?? 0);
     let gone = false;
     void act({ do: "add" }, undefined, setWhy).then((a) => {
-      if (gone || !a?.add) return;
-      if ("address" in a.add) setAt(a.add.address); else setProve(a.add);
+      if (!gone && a?.add) setAt(a.add.address);
     });
     return () => { gone = true; };
     // only when it opens: what is on the screen then is what is old
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const show = async () => {
-    try {
-      const { answer } = await showPasskey(prove!.prove, prove!.credentialId);
-      const a = await act({ do: "add", answer }, undefined, setWhy);
-      if (a?.add && "address" in a.add) { setAt(a.add.address); setProve(null); }
-    } catch { setWhy("Face ID didn't finish. Close this and try once more."); }
-  };
   const came = lines.findLast((l): l is Money => l.kind === "money" && !!l.outside && l.id > since);
   return (
     <Sheet open={open} onClose={onClose} title={came ? `${came.eurCents != null ? eur(came.eurCents) : usd(came.cents)} is in.` : "Add money."}>
-      <Words>{at ? "Send USDC on Stellar to this address, $1 or more. Any other coin or network is lost. Try a few dollars first." : prove ? "First, check that your key works." : "One moment."}</Words>
+      <Words>{at ? "Send USDC on Stellar to this address, $1 or more. Any other coin or network is lost. Try a few dollars first." : "One moment."}</Words>
       {at && (
         <p className="mt-5 select-all rounded-[18px] bg-mist px-4 py-4 text-[16px] font-medium leading-relaxed tracking-[0.02em] [word-break:break-all]">{at}</p>
       )}
       <p aria-live="polite" className="min-h-[52px] py-3.5 text-[15px] font-medium leading-snug text-ink/60">{why ?? (at && !came ? "It takes about a minute to show up here." : "")}</p>
-      {at ? <Main onClick={() => (came ? onClose() : copy(at))}>{came ? "Done" : done ? "Copied" : "Copy address"}</Main> : <Main disabled={!prove} onClick={show}>Use Face ID</Main>}
+      <Main disabled={!at} onClick={() => (came ? onClose() : copy(at!))}>{came ? "Done" : done ? "Copied" : "Copy address"}</Main>
     </Sheet>
   );
 }
@@ -234,6 +223,7 @@ export function YouSheet({ open, me, chat, act, onChat, onClose }: { open: boole
       <div className="mt-5 grid gap-2">
         {chat && <Main onClick={onChat}>{`Penny on ${chat}`}</Main>}
         <Quiet onClick={() => void act({ do: "sign out" })}>Sign out</Quiet>
+        <button type="button" onClick={() => void act({ do: "sign out", everywhere: true })} className="press h-11 rounded-[14px] text-[15px] font-medium text-ink/60">Sign out everywhere</button>
       </div>
     </Sheet>
   );

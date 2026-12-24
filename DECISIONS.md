@@ -256,11 +256,13 @@ Everything above is the test site: made-up friends, free money, and a server tha
 
 **One copy, one kind of money.** `NEXT_PUBLIC_PENNY_MONEY` is `test`, `practice` or `real`, and is fixed when the site is built. Practice is real people on the test network. Each copy has its own secret, its own file and its own address. A file remembers which money it is for, and Penny refuses to start on another copy's file.
 
-**The passkey is the only owner.** The account is opened with the person's own passkey as rule 0, and nobody else ever had it. Penny's key keeps the two small rules: up to $50 in 24 hours, to pay or to change into euros. The address of an account grows from the passkey, so if we lose our list, whoever has the passkey still finds their account. Tried: with the file gone, a sign-in found the account and its balance on the ledger.
+**The passkey is the only owner.** The account is opened with the person's own passkey as rule 0, and nobody else ever had it. Penny's key keeps the two small rules: up to $50 in 24 hours, to pay or to change into euros. They use that passkey twice on the way in: once to make it and once to show that it works, so nobody can be sent money they cannot reach. The address of an account grows from the passkey, so if we lose our list, whoever has the passkey still finds their account. Tried: with the file gone, a sign-in found the account and its balance on the ledger.
 
 **No way back in without the passkey.** Phones back passkeys up to the owner's Apple or Google account, but there is no reset. Penny says so before the account is opened. A second passkey or a friend who can vouch is the next thing to build.
 
-**You can only pay people you know here.** Somebody new needs an invitation from a friend. It works once, for a week, and each of the two picks what to call the other. A name is refused when Penny would misread it ("Will", "Penny") or when it is too close to another friend's. There is no search and no list of members, so nobody can be paid by mistake because their name looked like another. Anybody who gets hold of a link before the friend does could take it, so the one who sent it is told who came in and what they call themselves.
+**You can only pay people you know here.** Somebody new needs an invitation from a friend. It works once, for a week, and each of the two picks what to call the other. A name is refused when Penny would misread it ("Will", "Penny"), when it is too close to another friend's, or when it only looks different to a computer: letters of two alphabets, invisible letters, a Turkish ı for an i. The name somebody gives themselves is never filled in for the other. The invitation is behind the # of the link, so it is in no server's list of addresses. There is no search and no list of members, so nobody can be paid by mistake because their name looked like another. Anybody who gets hold of a link before the friend does could take it, so the one who sent it is told who came in and what they call themselves.
+
+**Euros can be kept or taken out, not sent on.** Paying a friend starts from dollars. Somebody who only has euros is told so. Paying from euros is not built.
 
 **The euros come from the open market.** The desk was ours and pretend. `contracts/market` takes the dollars, trades them on Aquarius, and passes the euros on, all in one transaction or not at all. It keeps nothing, has no owner and cannot be changed. It refuses a trade that would give less than 99% of the public rate, or less than Penny promised. Which pools to use comes from Aquarius's own route finder. A bad route can only fail. It cannot take money.
 
@@ -273,24 +275,32 @@ Everything above is the test site: made-up friends, free money, and a server tha
 
 The public rate that day gave €18.71 for $20. A dry run on the real network itself gave €18.76. A dry run signs and sends nothing.
 
-**Money comes in through a door.** Most wallets and exchanges cannot pay a smart account directly, so each person gets an ordinary address that anyone can pay. What comes in is carried to their account, all of it, and nowhere else. **For those seconds the money is at an address whose key our server has.** That is the one place where Penny holds anything. The address is only shown after the passkey has worked once, so nobody fills an account they cannot open.
+**Money comes in through a door.** Most wallets and exchanges cannot pay a smart account directly, so each person gets an ordinary address that anyone can pay. What comes in is carried to their account, all of it, and nowhere else. **For those seconds the money is at an address whose key our server has.** That is the one place where Penny holds anything. Nobody has such an address before their passkey has worked.
 
 **Money goes out only by face.** To an ordinary address the person types, read back first. Never by a plain yes, never to a contract or a coin's issuer, where it would be lost.
 
-**Limits while this is new.** At most $200 to one person at a time, 25 people (`PENNY_MOST_PEOPLE`), and nobody without an invitation.
+**Limits while this is new.** At most $200 to one person at a time, 25 people (`PENNY_MOST_PEOPLE`), and nobody without an invitation. One person brings in five at most, except whoever opened this Penny. The daily limit goes down with a tap and up only with the passkey.
+
+**Limits because we pay the fees.** The least is $0.50, 30 payments go out per person per day, and after money has been carried in from a door 20 times in a day, the next waits for an hour. Without them one member could send cents in circles until nobody's payment has a fee left.
 
 **What Penny pays.** One account, the house, puts up her contracts and pays every fee. Until it is filled she says "I'm not open yet", and the server's log says how much is missing and where to send it. She checks what is left before every account she opens. When it runs low, payments go on and new accounts wait.
 
 | | XLM, from dry runs on the real network |
 |---|---|
-| Putting up the contracts, once | about 115 |
+| Putting up the contracts, once | about 115. 20 of it is set aside for our own market, which was not in the dry run |
 | A payment | 0.005 to 0.05 |
 | A new account | about 0.035 |
 | A door | 1.5, locked and not spent |
 
 **This is the one place that names a coin and a network.** "Add money" says USDC on Stellar, because any other coin sent there is gone.
 
+**Practice has play euros.** Penny makes a coin of her own that stands for them, and puts up her own desk full of it. The first practice runs bought from the try-out's desk instead and took €19.60 of its €23. Those accounts' keys were thrown away with the run, so the euros are gone. They were test euros.
+
+**Tried on the test network, 24 Dec (`npm run people`, all of it held):** contracts put up from nothing and open within a minute; a made-up and a used invitation refused; two accounts owned by a passkey only; nobody let in with a passkey they cannot use; $40 from an outside wallet counted once; $10 to a friend who got €9.34; a payment over the limit refused on a plain yes and with somebody else's face, sent with the right one; €5 taken out to an outside wallet; the server killed in the middle of a payment, which went out once; signing out and in, and nobody else's passkey letting them in; Penny's list and the ledger agreeing to the cent; and the file thrown away, after which a passkey found its money again.
+
 **What could still go wrong.** Nobody outside has checked the contracts. The page shows what a face approves, so a broken-into server could show one thing and ask for another. Somebody who steals the server's secret could send what is left of each person's $50 a day, and whatever is at a door at that moment. They could not take over an account.
+
+**Attacked on 24 Dec** by a reviewer who only tried to break it. There was no way to read or spend from somebody else's account. Found and fixed: a broken passkey could stop Penny from starting; two friends' first payments shared a number, so the second went unannounced; a friend who had been removed could be offered again after a failed payment; one member could use up the fees or the 25 places; lookalike names; signing out everywhere left linked chats open. In a group, a member is now named the way the receiver calls them.
 
 ## On the network
 
@@ -322,8 +332,10 @@ The dollars and euros are Circle's own test USDC and EURC.
 
 ## Not settled
 
+What is said here about the desk and about owner keys on the server is about the try-out. With real money there is neither: see section 12.
+
 - **The desk can sell at a price up to 15 minutes old.** The feed updates every 5 minutes. If the euro jumps more than the desk's 0.2% margin in between, someone can buy at the old price and the desk loses the difference. The most at stake now is about 23 test euros. Before any real money, the desk needs a shorter age limit, a margin sized to how fast the rate moves, and a cap on how much it sells at once. That means a new desk contract, which Leo's passkey has to approve.
-- **The desk holds about 23 euros, enough for one $20 payment at a time.** That is why "make it 30" to Maya gets "I only have €23.02 in test euros". On 24 Dec the whole order book had less than one cent of EURC for sale and the pools held a quarter of a cent, so test euros cannot be bought either. Circle's faucet is the way, and it is a page a person has to use.
+- **The try-out's desk holds about 3.40 euros since 24 Dec, less than one $20 payment needs.** With €23 in it, it was enough for one at a time. Until it is filled again, "send maya 20" is refused. On 24 Dec the whole order book had less than one cent of EURC for sale and the pools held a quarter of a cent, so test euros cannot be bought either. Circle's faucet is the way, and it is a page a person has to use.
 - There is no way back in if Leo loses the passkey.
 - The passkey here is a test key making a full passkey signature in the browser. It has not been a real phone with Face ID yet.
 - The server holds an owner key for every demo account, because it opens them.

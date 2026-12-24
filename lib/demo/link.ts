@@ -39,6 +39,10 @@ export function createCodes(keep: Keep) {
       keep.put(KIND, code, { chat, side, until } satisfies Made);
       return { code, until };
     },
+    /** None of this chat's codes work from now on. */
+    drop(chat: string) {
+      for (const [code, m] of keep.all<Made>(KIND)) if (m.chat === chat) keep.drop(KIND, code);
+    },
     /** Whether it would work, without using it. */
     look(code: string, now = Date.now()): Made | null {
       const made = keep.get<Made>(KIND, code);

@@ -47,7 +47,7 @@ type Token =
   | { kind: "when" | "comma" | "ask"; at: number; end: number };
 
 const TOKEN =
-  /(?<money>-?\s?[$€£₦]\s?-?[\d.,]*\d(?:k\b)?)|(?<num>-?(?:\d[\d.,]*)?\d(?:k\b|st\b|nd\b|rd\b|th\b|[ap]m\b)?\s?[$€£₦]?)|(?<word>\p{L}[\p{L}']*)|(?<comma>[,&+;])|(?<ask>\?)/giu;
+  /(?<money>-?\s?[$€£₦]\s?-?[\d.,]*\d(?:k\b)?)|(?<num>-?(?:\d[\d.,]*)?\d(?:k\b|st\b|nd\b|rd\b|th\b|[ap]m\b)?\s?[$€£₦]?)|(?<word>\p{L}[\p{L}\p{M}']*)|(?<comma>[,&+;])|(?<ask>\?)/giu;
 
 const UNITS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
