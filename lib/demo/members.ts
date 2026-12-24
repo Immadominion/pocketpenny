@@ -30,7 +30,7 @@ export type House = {
   /** an ordinary address anyone can pay into, and the way from there to the account */
   openDoor(salt: string): Promise<string>;
   carryIn(o: { account: string; salt: string }): Promise<Cents>;
-  mayGo(account: string, to: string, coin?: "EUR"): Promise<"yes" | "not yet" | "never">;
+  mayGo(account: string, to: string, coin?: "EUR"): Promise<"yes" | "not yet" | "never" | "memo">;
   /** stands for something without saying what it is */
   nameless(what: string): string;
 };
@@ -290,6 +290,7 @@ export function createMembers(demo: Demo, house: House, keep: Keep, rules: Rules
     if (to === s.me!.door) throw new No("That's your own address here.");
     const may = await house.mayGo(visitor.account, to, euros ? "EUR" : undefined);
     if (may === "never") throw new No("That address isn't right. It starts with G.");
+    if (may === "memo") throw new No("That's an exchange that needs a memo, and I can't send one. Use a wallet of your own.");
     if (may === "not yet") throw new No(`That address can't take ${euros ? "euros" : "dollars"} yet.`);
     demo.reply(s, takeOut(s.account, {
       person: { id: `out ${to}`, name: `${to.slice(0, 4)}…${to.slice(-4)}`, photo: "", app: "telegram", currency: "USD", they: "They get" },

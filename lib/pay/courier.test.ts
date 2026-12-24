@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { carry, outlive, type Found, type Network, type Pace, type Ticket } from "./courier.ts";
+import { carry, itLeft, outlive, type Found, type Network, type Pace, type Ticket } from "./courier.ts";
 
 const ticket: Ticket = { hash: "abc", envelope: "signed once", until: 100 };
 const LANDED: Found = { status: "landed", euros: 5n };
@@ -102,4 +102,14 @@ test("signed but never sent: no verdict until the approval has run out and the a
     assert.equal(await outlive(w.net, ticket, w.pace), othersLandIt);
     assert.ok(w.time() >= 70_000);
   }
+});
+
+test("a smaller balance is no proof that this payment left, only its own mark is", () => {
+  assert.equal(itLeft(100n, 80n, [{ amount: 20n, mine: true }]), true);
+  assert.equal(itLeft(100n, 180n, [{ amount: 20n, mine: true }]), true, "paid themselves meanwhile");
+  assert.equal(itLeft(100n, 80n, [{ amount: 20n, mine: false }]), false, "the one before it, counted late");
+  assert.equal(itLeft(100n, 100n, []), false);
+  assert.throws(() => itLeft(100n, 80n, []), "gone, and nothing says where: no verdict yet");
+  assert.throws(() => itLeft(100n, 70n, [{ amount: 20n, mine: false }]));
+  assert.deepEqual([itLeft(100n, 80n), itLeft(100n, 100n)], [true, false], "too long ago for a list");
 });

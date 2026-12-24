@@ -298,9 +298,17 @@ The public rate that day gave €18.71 for $20. A dry run on the real network it
 
 **Tried on the test network, 24 Dec (`npm run people`, all of it held):** contracts put up from nothing and open within a minute; a made-up and a used invitation refused; two accounts owned by a passkey only; nobody let in with a passkey they cannot use; $40 from an outside wallet counted once; $10 to a friend who got €9.34; a payment over the limit refused on a plain yes and with somebody else's face, sent with the right one; €5 taken out to an outside wallet; the server killed in the middle of a payment, which went out once; signing out and in, and nobody else's passkey letting them in; Penny's list and the ledger agreeing to the cent; and the file thrown away, after which a passkey found its money again.
 
-**What could still go wrong.** Nobody outside has checked the contracts. The page shows what a face approves, so a broken-into server could show one thing and ask for another. Somebody who steals the server's secret could send what is left of each person's $50 a day, and whatever is at a door at that moment. They could not take over an account.
+**What could still go wrong.** Nobody outside has checked the contracts. The market and the price feed we rely on can be changed by whoever runs them, and the company behind the dollars and euros can freeze any account. The page shows what a face approves, so a broken-into server could show one thing and ask for another. Somebody who steals the server's secret could send what is left of each person's $50 a day, and whatever is at a door at that moment. They could not take over an account.
 
 **Attacked on 24 Dec** by a reviewer who only tried to break it. There was no way to read or spend from somebody else's account. Found and fixed: a broken passkey could stop Penny from starting; two friends' first payments shared a number, so the second went unannounced; a friend who had been removed could be offered again after a failed payment; one member could use up the fees or the 25 places; lookalike names; signing out everywhere left linked chats open. In a group, a member is now named the way the receiver calls them.
+
+**The payments were attacked too, the same day.** No way was found to steal, to pay twice, or to get round the price check. Found and fixed:
+
+- Penny could say "Sent" about a payment that never left, if a slow server had counted the money before the last payment showed. Now only a payment's own mark on the network counts as proof. Tried on four real test payments: each was found, and none that was never made.
+- A contract's address now depends on what it is told as well as on its code, so a changed setting cannot be ignored in silence. Penny refuses to start with other contracts than people's accounts were opened with. **So never rebuild `contracts/wasm` or change `PENNY_SEED` once people are in.**
+- Money is not sent to an address that says it needs a memo. Not every exchange says so, and the sheet warns about those.
+
+**The public euro price is paid for until 27 January 2027.** We read that on the network on 24 December. It is the same day for every currency on that feed, and we found nothing public that says who renews it. If nobody does, euros stop about an hour later. Dollars go on, and people can switch to them. Penny's log warns three weeks ahead. The market cannot be pointed at another price. That would take a new market, and each person's face to allow it, which is not built.
 
 ## On the network
 

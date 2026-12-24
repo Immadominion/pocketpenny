@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inMemory, type Keep } from "../keep.ts";
-import type { Network, Pace } from "./courier.ts";
+import { itLeft, type Network, type Pace } from "./courier.ts";
 import { openBook, payOnce, type Result, type Steps } from "./once.ts";
 
 const ID = "leo.1.0", UNTIL = 12, NEVER = new Promise<never>(() => {});
 
 /** A network that takes an approval's number once, and forgets it when the approval runs out, like the real one. */
-function world({ thief = false, refuses = false, paidMeanwhile = false } = {}) {
+function world({ thief = false, refuses = false, paidMeanwhile = false, countedLate = false } = {}) {
   const w = {
     ledger: 100, dollars: 100n, paid: 0, signed: 0,
     used: new Map<string, number>(), landed: new Set<string>(), air: new Map<string, { number: string; until: number }>(),
@@ -28,6 +28,8 @@ function world({ thief = false, refuses = false, paidMeanwhile = false } = {}) {
       for (const [hash, t] of w.air) { w.air.delete(hash); if (w.land(t.number, t.until)) w.landed.add(hash); }
     },
     refuses,
+    /** What an account paid just before this, and the server that counts the money had not heard of. */
+    unheard: countedLate ? 30n : 0n,
   };
   return w;
 }
@@ -46,7 +48,7 @@ function server(w: World, keep: Keep, at = Infinity, side: "before" | "after" = 
     return got;
   };
   const steps: Steps = {
-    approve: () => step(() => { w.signed++; return { entry: `approval ${w.signed}`, until: w.ledger + UNTIL, account: "C", dollars: `${w.dollars}` }; }),
+    approve: () => step(() => { w.signed++; return { entry: `approval ${w.signed}`, until: w.ledger + UNTIL, account: "C", dollars: `${w.dollars + w.unheard}` }; }),
     seal: (signed, channel) => step(() => {
       // from here on somebody else has seen it
       w.stolen = { number: ID, until: signed.until };
@@ -62,7 +64,9 @@ function server(w: World, keep: Keep, at = Infinity, side: "before" | "after" = 
     look: (hash) => step(() => ({ status: w.landed.has(hash) ? "landed" as const : "unknown" as const })),
     lookEverywhere: (hash) => step(() => ({ status: w.landed.has(hash) ? "landed" as const : "unknown" as const })),
     ledger: () => step(() => w.ledger),
-    moneyLeft: (t) => step(() => w.dollars < t.before!.dollars || w.used.get(t.before!.payment) === t.until),
+    moneyLeft: (t) => step(() => itLeft(t.before!.dollars, w.dollars, [
+      { amount: w.unheard, mine: false }, ...(w.used.get(t.before!.payment) === t.until ? [{ amount: 20n, mine: true }] : []),
+    ])),
   };
   let clock = 0;
   const pace: Pace = { every: 400, slowAfter: 15_000, resendEvery: 6_000, now: () => clock, sleep: (ms) => step(() => { clock += Math.max(ms, 2_500); w.tick(); }) };
@@ -71,7 +75,9 @@ function server(w: World, keep: Keep, at = Infinity, side: "before" | "after" = 
 }
 
 for (const [name, kind] of [["on a good day", {}], ["when somebody else sends the approval on", { thief: true }], ["when the network says no", { refuses: true }], ["when it says no and somebody sends it on anyway", { thief: true, refuses: true }],
-  ["when they are paid themselves in the middle of that", { thief: true, refuses: true, paidMeanwhile: true }]] as const) {
+  ["when they are paid themselves in the middle of that", { thief: true, refuses: true, paidMeanwhile: true }],
+  ["when the network says no, and their last payment was not counted yet", { refuses: true, countedLate: true }],
+  ["when it goes through, and their last payment was not counted yet", { countedLate: true }]] as const) {
   test(`stopped at any step, it pays at most once and tells the truth: ${name}`, async () => {
     let stops = 0;
     for (const down of [0, 3, 11, 12, 13, 40]) for (const side of ["before", "after"] as const) for (let at = 1; ; at++) {

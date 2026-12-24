@@ -46,7 +46,7 @@ function pretend({ keep = inMemory(), money: more = {}, house: over = {}, most =
   }, keep);
   const m = createMembers(demo, {
     room: () => true, holds: async (a) => ({ ...held(a) }), saltFor: (id) => `salt ${id}`, addressFor: (salt) => `C ${salt}`, ownerOf: async () => null,
-    openDoor: async (salt) => `G ${salt}`, carryIn: async () => 0, mayGo: async (_a, to) => (to.startsWith("G") ? "yes" : "never"), nameless: (w) => b64(sha(w)), ...over,
+    openDoor: async (salt) => `G ${salt}`, carryIn: async () => 0, mayGo: async (_a, to) => (to === "GEXCHANGE" ? "memo" : to.startsWith("G") ? "yes" : "never"), nameless: (w) => b64(sha(w)), ...over,
   }, keep, { most, account: { most: 20_000 } });
   return { demo, m, orders, net, held, keep };
 }
@@ -184,6 +184,7 @@ test("words cannot point somebody's own money anywhere else", async () => {
   assert.ok(p.orders.every((o) => o.to !== "GSOMEWHERE0000ELSE"));
   await assert.rejects(p.m.out(ada, 99_999, "USD", "GSOMEWHERE0000ELSE"), refused(/more than you have/));
   await assert.rejects(p.m.out(ada, 100, "USD", "CNOTAPERSON"), refused(/isn't right/));
+  await assert.rejects(p.m.out(ada, 100, "USD", "GEXCHANGE"), refused(/needs a memo/), "it would arrive as nobody's");
 });
 
 test("above the limit it takes a face, and nobody is sent more than the most at once", async () => {

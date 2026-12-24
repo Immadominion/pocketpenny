@@ -13,11 +13,11 @@ import type { Cents } from "../money.ts";
 import { REAL } from "../mode.ts";
 import { channels, pause, penny, queue, retry, withChannel } from "./channels.ts";
 import { keypair } from "./keys.ts";
-import { PRACTICE_DESK, VENUE, contractAddress, net, saltOf, wasmOf, type Part } from "./network.ts";
+import { MARKET, PRACTICE_DESK, SALTS, VENUE, contractAddress, net, wasmOf, type Part } from "./network.ts";
 import { shop } from "./shop.ts";
 import { addr, call, i128, sha256, struct, u32, u64, type Key } from "./signing.ts";
 import { canReceive } from "./send.ts";
-import { DOLLAR, EURO, Refused, balanceOf, exists, friendbot, giveBack, heldBy, housekeep, isUp, openAccount, readContract, spendable, toCents, units } from "./stellar.ts";
+import { DOLLAR, EURO, Refused, balanceOf, exists, friendbot, giveBack, heldBy, housekeep, isUp, needsMemo, openAccount, priceEnds, readContract, spendable, toCents, units } from "./stellar.ts";
 
 export const DAILY_LIMIT: Cents = 5_000;
 const COIN = 10_000_000n;
@@ -47,15 +47,14 @@ const parts: { part: Part; args?: () => ReturnType<typeof addr>[] }[] = [
   { part: "keyVerifier", args: () => [] },
   { part: "passkeyVerifier", args: () => [] },
   { part: "spendingLimit", args: () => [] },
-  // a payment may land at most 1% under the public price, and that price may be an hour old
   { part: "market", args: () => [struct({
     dollar: addr(net.dollar.contract), euro: addr(net.euro.contract), venue: addr(REAL ? VENUE : net.desk), oracle: addr(net.oracle),
-    max_below_bps: u32(100), max_age: u64(3_600),
+    max_below_bps: u32(MARKET.mostBelowBps), max_age: u64(MARKET.maxAge),
   })] },
   // only its code: everybody gets one of their own
   { part: "account" },
 ];
-const whereIs = (part: Part) => contractAddress(net.passphrase, bank.publicKey(), saltOf(part));
+const whereIs = (part: Part) => contractAddress(net.passphrase, bank.publicKey(), SALTS[part]!);
 
 /** Practice only: a coin of our own that stands for euros, and a desk full of it. */
 async function setUpPractice() {
@@ -90,12 +89,19 @@ async function setUp(): Promise<boolean> {
   for (const { part, args, code, hasCode, isThere } of missing) {
     if (!hasCode) await atBank(() => housekeep(bank, [Operation.uploadContractWasm({ wasm: code })], [], MOST_FOR_SETUP));
     if (!isThere) await atBank(() => housekeep(bank, [Operation.createCustomContract({
-      address: new Address(bank.publicKey()), wasmHash: sha256(code), salt: saltOf(part), constructorArgs: args!(),
+      address: new Address(bank.publicKey()), wasmHash: sha256(code), salt: SALTS[part]!, constructorArgs: args!(),
     })], [], MOST_FOR_SETUP));
   }
   if (quiet.length) await atBank(() => housekeep(bank, quiet.map((k) => Operation.createAccount({ destination: k.publicKey(), startingBalance: `${FOR_A_CHANNEL}` }))));
   house = { ...house, has: coins(await spendable(bank.publicKey())), needs: 0, step: "open" };
   return true;
+}
+
+const DAY = 86_400_000;
+/** The market refuses to trade without a fresh public price, and that price is paid for until a day somebody has to keep an eye on. */
+async function mindThePrice() {
+  const days = Math.floor(((await priceEnds()) - Date.now()) / DAY);
+  if (days < 21) console.warn(`penny: the public euro price is paid for until ${days < 0 ? "a day that has passed" : `${days} days from now`}. Without it nobody can be paid in euros. Dollars go on.`);
 }
 
 /** Keeps the accounts that send payments from running dry. */
@@ -121,6 +127,9 @@ export function openHouse(): Promise<void> {
       await pause(20_000);
     }
     console.log(`penny: open, with ${house.has} XLM in the house`);
+    const mind = () => void mindThePrice().catch((e) => console.warn(`penny: asking how long the price goes on: ${(e as Error).message}`));
+    mind();
+    setInterval(mind, DAY).unref();
     setInterval(() => void tend().catch((e) => console.warn(`penny: looking after the house: ${(e as Error).message}`)), 10 * 60_000).unref();
   })());
 }
@@ -150,6 +159,9 @@ export const openFor = (owner: Key, salt: string): Promise<Opened> => retry("ope
   return { account: address, salt };
 }), (e) => e instanceof Refused);
 
+/** The contracts every account is opened with. An account never forgets them, so a Penny with others cannot pay from it. */
+export const builtOn = () => [net.passkeyVerifier, net.keyVerifier, net.spendingLimit, net.desk].join(" ");
+
 /** Who owns the account at this address, asked of the network itself. Null when nobody has it. */
 export async function ownerOf(account: string): Promise<Key | null> {
   if (!(await isUp({ contract: account }))) return null;
@@ -163,12 +175,15 @@ export async function holds(account: string): Promise<{ dollars: Cents; euros: C
   return { dollars: toCents(dollars), euros: toCents(euros) };
 }
 
-/** Whether somebody's own money can go to an address they typed: "never" when it is no address of a person, "not yet" when it is not ready for that coin.
+/** Whether somebody's own money can go to an address they typed: "never" when it is no address of a person, "not yet" when it is not ready for that coin,
+    "memo" when it would arrive without anybody knowing whose it is.
     Only ordinary addresses. A payment to a contract that expects none is gone for good, and so is one to whoever issued the coin. */
-export async function mayGo(account: string, to: string, coin?: "EUR"): Promise<"yes" | "not yet" | "never"> {
+export async function mayGo(account: string, to: string, coin?: "EUR"): Promise<MayGo> {
   if (!StrKey.isValidEd25519PublicKey(to) || to === net.dollar.issuer || to === net.euro.issuer) return "never";
-  return (await canReceive({ account }, to, coin)) ? "yes" : "not yet";
+  const [ready, memo] = await Promise.all([canReceive({ account }, to, coin), needsMemo(to)]);
+  return memo ? "memo" : ready ? "yes" : "not yet";
 }
+export type MayGo = "yes" | "not yet" | "never" | "memo";
 
 // ---------- today's rate ----------
 

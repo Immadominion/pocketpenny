@@ -3,7 +3,7 @@
 import {
   Account, Address, Asset, Horizon, Keypair, Operation, TransactionBuilder, rpc, scValToNative, xdr, type Transaction,
 } from "@stellar/stellar-sdk";
-import type { Found, Network, Ticket } from "./courier.ts";
+import { itLeft, type Found, type Network, type Ticket } from "./courier.ts";
 import { contractAddress, net } from "./network.ts";
 import {
   APPROVAL_LEDGERS, MAX_FEE, addr, assertion, call, checkFee, draftApproval, i128, ledgerNow, list, opOf, rawSignature, signedMark, signerValue,
@@ -68,9 +68,8 @@ export const network: Network = {
   async moneyLeft({ before, until }) {
     if (!before) return false;
     const token = before.coin === "EUR" ? net.euro.contract : net.dollar.contract;
-    if ((await balanceOf(token, before.account)) < before.dollars) return true;
-    // the account can also be paid, which would hide what left it, so the transfers themselves are looked at
-    return carriedBySomeone(before.payment, before.account, token, until);
+    const listed = await transfersFrom(before.account, token, until, signedMark(before.payment, until));
+    return itLeft(before.dollars, await balanceOf(token, before.account), listed);
   },
   async ledger() {
     const [a, b] = await Promise.all([within(8_000, server.getLatestLedger()), horizonJson("/ledgers?order=desc&limit=1")]);
@@ -78,25 +77,34 @@ export const network: Network = {
   },
 };
 
-/** Whether any transaction that took this coin from this account carried this payment's number. */
-async function carriedBySomeone(payment: string, account: string, token: string, until: number): Promise<boolean> {
+/** What left this account in this coin until the approval ran out, and whether it carried this payment's mark.
+    It looks back some ten minutes before the approval too: a payment from then may explain a balance that was counted late.
+    Undefined when the server was off for days, because nobody lists transfers that old. */
+const LOOKS_BACK = 120, MOST_LISTED = 200;
+async function transfersFrom(account: string, token: string, until: number, mark: Buffer): Promise<{ amount: bigint; mine: boolean }[] | undefined> {
   const sent = [symbol("transfer"), addr(account)].map((t) => t.toXdr("base64"));
   // the approval was made about this long before it ran out, and two servers may be three ledgers apart
-  const startLedger = until - APPROVAL_LEDGERS - 3;
+  const signedAt = until - APPROVAL_LEDGERS - 3;
   const { oldestLedger } = await within(8_000, server.getHealth());
-  // the server was off for a week, and nobody lists transfers that old. The balance was the last word.
-  if (startLedger < oldestLedger) return false;
+  if (signedAt < oldestLedger) return undefined;
   const { events, latestLedger } = await within(8_000, server.getEvents({
-    startLedger, endLedger: until + 1, limit: 100, filters: [{ type: "contract", contractIds: [token], topics: [[...sent, "*", "*"]] }],
+    startLedger: Math.max(oldestLedger + 1, signedAt - LOOKS_BACK), endLedger: until + 1, limit: MOST_LISTED,
+    filters: [{ type: "contract", contractIds: [token], topics: [[...sent, "*", "*"]] }],
   }));
   if (latestLedger <= until) throw new Error("that server is behind");
-  const mark = signedMark(payment, until);
-  for (const hash of new Set(events.map((e) => e.txHash))) {
-    const tx = await within(8_000, server.getTransaction(hash));
+  if (events.length >= MOST_LISTED) throw new Error("more transfers than fit on one page");
+  const marked = new Map<string, boolean>();
+  for (const { txHash, ledger } of events) {
+    if (marked.has(txHash)) continue;
+    if (ledger < signedAt) { marked.set(txHash, false); continue; }
+    const tx = await within(8_000, server.getTransaction(txHash));
     if (tx.status !== "SUCCESS") throw new Error("a transfer without its transaction");
-    if (Buffer.from(tx.envelopeXdr.toXdr()).includes(mark)) return true;
+    marked.set(txHash, Buffer.from(tx.envelopeXdr.toXdr()).includes(mark));
   }
-  return false;
+  return events.map((e) => {
+    const said = scValToNative(e.value);
+    return { amount: BigInt(typeof said === "bigint" ? said : said.amount), mine: marked.get(e.txHash)! };
+  });
 }
 
 function fromRpc(r: rpc.Api.GetTransactionResponse): Found {
@@ -179,6 +187,10 @@ export async function dryRun(op: xdr.Operation) {
 export const balanceOf = (token: string, who: string): Promise<bigint> => readContract(call(token, "balance", addr(who)));
 export const quote = async (dollars: bigint): Promise<bigint> => (await readContract(call(net.desk, "quote", i128(dollars)))).euros_out;
 
+/** When the public euro price stops, in the network's own time. Somebody has to pay to keep it going. */
+export const priceEnds = async (): Promise<number> =>
+  Number(await readContract(call(net.oracle, "expires", list([symbol("Other"), symbol("EUR")])))) * 1_000;
+
 export const exists = async (account: string) => (await horizonJson(`/accounts/${account}`)) != null;
 /** What an ordinary account holds of a coin, or of the network's own when none is named. Null when there is no such account. */
 export async function heldBy(account: string, coin?: { code: string; issuer: string }): Promise<bigint | null> {
@@ -186,6 +198,10 @@ export async function heldBy(account: string, coin?: { code: string; issuer: str
   if (!found) return null;
   const b = found.balances.find((x: any) => (coin ? x.asset_code === coin.code && x.asset_issuer === coin.issuer : x.asset_type === "native"));
   return b ? BigInt(b.balance.replace(".", "")) : 0n;
+}
+/** Whether an address only takes money with a note on it, as exchanges do for the one address all their customers share. */
+export async function needsMemo(account: string): Promise<boolean> {
+  return !!(await horizonJson(`/accounts/${account}`))?.data?.["config.memo_required"];
 }
 /** What an ordinary account can spend of the network's own coin. Part of it is always held back, more for each address it stands in for. */
 export async function spendable(account: string): Promise<bigint> {

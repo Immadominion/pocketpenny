@@ -1,7 +1,7 @@
 import { keep } from "../keep.ts";
 import { MEMBERS, REAL } from "../mode.ts";
 import { APP_URL, SITE_URL } from "../site.ts";
-import { addressFor, carryIn, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, roomInTheHouse, saltFor } from "../pay/house.ts";
+import { addressFor, builtOn, carryIn, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, roomInTheHouse, saltFor } from "../pay/house.ts";
 import { nameless } from "../pay/keys.ts";
 import { begun, carryOn, challengeFor, learnFace, passkeyFrom, sendOnYes } from "../pay/send.ts";
 import { market, roomForOneMore, takeAccount, visitorFrom, warmUp } from "../pay/treasury.ts";
@@ -33,7 +33,10 @@ export const members = () => (store.__pennyMembers ??= createMembers(demo(), {
 export function startMembers() {
   if (!MEMBERS) return;
   if (REAL && !SITE_URL.startsWith("https://")) console.warn("penny: NEXT_PUBLIC_SITE_URL has to be this site's https address, or nobody can make a passkey.");
-  const m = members();
+  const m = members(), was = keep().get<{ at: string }>("mode", "contracts")?.at;
+  if (was && was !== builtOn() && demo().members().length)
+    throw new Error("people's accounts were opened with other contracts than this Penny has, so nobody could pay. Either PENNY_SEED or the files in contracts/wasm changed. Put back what was there before.");
+  keep().put("mode", "contracts", { at: builtOn() });
   void openHouse().then(() => {
     m.rounds();
     if (!demo().members().length) console.log(`penny: the first account is opened at ${SITE_URL}${APP_URL}#from=${m.first()}`);
