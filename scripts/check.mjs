@@ -50,6 +50,9 @@ const isMain = (css) => /font-family:\s*["']?Clash Display/.test(css) && /\.bg-b
 const shown = {}, main = {};
 for (const at of PAGES) {
   const page = await get(at), html = shown[at] = page.text();
+  // where people are real, trying it out happens at the demo's address
+  const away = page.status === 307 && at === "/try" ? page.headers.get("location") : null;
+  if (away && new URL(away, here).origin !== here) { say(new URL(away).protocol === "https:", `${at} goes to the try-out`, away); continue; }
   if (!say(page.status === 200 && page.type.startsWith("text/html"), `${at} opens`, `${page.status || page.why}`)) continue;
 
   const links = tags(html, "link"), sheets = links.filter((l) => l.rel === "stylesheet").map((l) => l.href);
