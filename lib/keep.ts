@@ -7,6 +7,7 @@
 
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
+import { MODE, type Mode } from "./mode.ts";
 
 export type Keep = {
   get<T>(kind: string, id: string): T | undefined;
@@ -63,7 +64,15 @@ export function inMemory(): Keep {
 function openHome(): Keep {
   if (process.env.RAILWAY_ENVIRONMENT_ID && HOME === process.cwd())
     console.warn("penny: this service has no volume, so everything is forgotten on the next deploy. Add one, at any path.");
-  return onDisk(join(HOME, "penny.db"));
+  const keep = onDisk(join(HOME, "penny.db"));
+  sameMoney(keep, MODE);
+  return keep;
+}
+/** A file belongs to one kind of money for good. A site that was built for another kind may not touch it. */
+export function sameMoney(keep: Keep, mode: Mode) {
+  const was = keep.get<{ money: Mode }>("mode", "money")?.money ?? (keep.all("chat").length || keep.all("payment").length ? "test" : undefined);
+  if (was && was !== mode) throw new Error(`${join(HOME, "penny.db")} is for ${was} money, and this Penny is built for ${mode} money. Give her a folder of her own.`);
+  if (!was) keep.put("mode", "money", { money: mode });
 }
 /** Opened when first needed, never while the site is being built, and once however many copies of this file there are. */
 const store = globalThis as typeof globalThis & { __pennyKeep?: Keep };

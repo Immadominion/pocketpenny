@@ -6,7 +6,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Address, xdr } from "@stellar/stellar-sdk";
+import { Address, Asset, xdr } from "@stellar/stellar-sdk";
 import { MEMBERS, REAL } from "../mode.ts";
 import { keypair } from "./keys.ts";
 import main from "./network.main.json" with { type: "json" };
@@ -39,12 +39,16 @@ export const wasmOf = (part: Part) => readFileSync(join(process.cwd(), "contract
 /** A changed contract gets a new address, because the old one cannot change. */
 export const saltOf = (part: Part) => sha256(Buffer.from(`penny ${part} ${sha256(wasmOf(part)).toString("hex")}`));
 
+/** Practice has a desk and euros of its own, as many as it likes. The try-out's few euros are for visitors. */
+export const PRACTICE_DESK = { salt: sha256(Buffer.from("penny practice desk")), code: "e0242f1de42d6a812f41c5298b4a24fa068fc8c79b85bf0981715e33bd572534" };
+
 function ours(): Net {
   const on = REAL ? main : test, bank = keypair("bank").publicKey();
+  const play = { code: "EURC", issuer: bank, contract: new Asset("EURC", bank).contractId(test.passphrase) };
   const at = (part: Part) => contractAddress(on.passphrase, bank, saltOf(part));
   return {
-    passphrase: on.passphrase, rpc: on.rpc, horizon: on.horizon, dollar: on.dollar, euro: on.euro, oracle: on.oracle,
-    desk: REAL ? at("market") : test.desk,
+    passphrase: on.passphrase, rpc: on.rpc, horizon: on.horizon, dollar: on.dollar, euro: REAL ? on.euro : play, oracle: on.oracle,
+    desk: REAL ? at("market") : contractAddress(on.passphrase, bank, PRACTICE_DESK.salt),
     spendingLimit: at("spendingLimit"), passkeyVerifier: at("passkeyVerifier"), keyVerifier: at("keyVerifier"),
     accountWasm: sha256(wasmOf("account")).toString("hex"),
   };

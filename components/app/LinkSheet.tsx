@@ -19,7 +19,9 @@ const chatWith = ({ app, to }: There, code?: string) =>
   app === "iMessage" ? `sms:${to}${code ? `?&body=${code}` : ""}` : `https://t.me/${to}${code ? `?start=${code.replace("-", "")}` : ""}`;
 
 /** Puts a chat app on this same account. Whoever texts the code to Penny becomes Leo there, or Maya. */
-export function LinkSheet({ open, there, linked, link, unlink, onClose }: {
+export function LinkSheet({ solo, open, there, linked, link, unlink, onClose }: {
+  /** there is only you: no Maya to put on a chat app */
+  solo?: boolean;
   open: boolean;
   there: There;
   linked: View["linked"];
@@ -62,7 +64,7 @@ export function LinkSheet({ open, there, linked, link, unlink, onClose }: {
           ? side === "leo" ? `${chat} has this same money.` : `Maya's money lands in ${chat}.`
           : `Text this to ${there.app === "iMessage" ? written(there.to) : `@${there.to}`}, nobody else. ${side === "leo" ? "Same money in both." : "Maya's money lands there."}`}
       </p>
-      <div role="group" aria-label={`Whose ${there.app}`} className="mt-6 grid grid-cols-2 gap-0.5 rounded-full bg-mist p-[3px]">
+      {!solo && <div role="group" aria-label={`Whose ${there.app}`} className="mt-6 grid grid-cols-2 gap-0.5 rounded-full bg-mist p-[3px]">
         {SIDES.map(([who, label, photo]) => (
           <button
             key={who}
@@ -75,7 +77,7 @@ export function LinkSheet({ open, there, linked, link, unlink, onClose }: {
             {label}
           </button>
         ))}
-      </div>
+      </div>}
       <div className="grid h-[132px] place-content-center text-center" aria-live="polite">
         {on ? (
           <p className="text-[28px] font-bold tracking-[-0.03em]">Linked</p>

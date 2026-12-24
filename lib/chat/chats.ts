@@ -15,7 +15,7 @@
 
 import { FORWARDED } from "../brain/brain.ts";
 import { read } from "../brain/read.ts";
-import { EXAMPLE, list } from "../brain/say.ts";
+import { example, EXAMPLE, list } from "../brain/say.ts";
 import { isBusy, START, type Demo, type Line } from "../demo/demo.ts";
 import { codeIn, type Side } from "../demo/link.ts";
 import type { Keep } from "../keep.ts";
@@ -125,6 +125,7 @@ export const AWAY = "I was away for a bit. Say that again?";
 const SLOW = "Slow down a little. Try me again in a minute.";
 const BUSY = "A lot of people are trying me right now. Come back in a few minutes.";
 const FIRST = "Wait for this one to land first.";
+const NOBODY = "I don't know you yet. Ask a friend who has me for an invitation, open your account in the app, then text me from there.";
 const NO_CODE = "That code doesn't work. It lasts ten minutes and works once. Get a new one in the app.";
 
 const hello = (name: string) =>
@@ -171,6 +172,9 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
     c.at = { session: at.s.id, side: at.side, shown };
     Object.assign(c, { money: {}, reads: {}, asked: undefined });
   }
+
+  /** Who can be paid from an account. Before there is one, only what a yes looks like matters. */
+  const known = (s?: Parameters<Demo["peopleOf"]>[0]) => (s ? demo.peopleOf(s) : PEOPLE);
 
   /** A new account of its own. */
   function begin(c: C, greeting?: string) {
@@ -280,9 +284,10 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
 
   const isOver = (l: MoneyLine) => l.status === "landed" || l.status === "failed";
   function sending(l: MoneyLine): string {
-    const note = l.note ? ` for ${l.note}` : "", what = `${usd(l.cents)} to ${l.name}${note}`;
+    const note = l.note ? ` for ${l.note}` : "", much = l.coin ? eur(l.eurCents!) : usd(l.cents), what = `${much} to ${l.name}${note}`;
+    if (l.outside) return `${l.eurCents != null ? eur(l.eurCents) : usd(l.cents)} came in.`;
     if (l.dir === "in") return `${l.name} sent you ${l.eurCents != null ? eur(l.eurCents) : usd(l.cents)}${note}.`;
-    if (l.status === "landed") return `You sent ${l.name} ${usd(l.cents)}${note}.${l.eurCents != null ? ` ${l.name} got ${eur(l.eurCents)}.` : ""}`;
+    if (l.status === "landed") return `You sent ${l.name} ${much}${note}.${l.eurCents != null && !l.coin ? ` ${l.name} got ${eur(l.eurCents)}.` : ""}`;
     if (l.status === "failed") return `Not sent: ${what}.`;
     return `${l.status === "unsure" ? "Still on its way" : "Sending"}: ${what}.`;
   }
@@ -330,11 +335,12 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
       if (says === true) return !way.counts || await way.counts(c.id, c.joining!.message, m) ? joined(c, true, m.name) : join(c, c.joining!.code);
       if (demo.codeWorks(c.joining!.code)) {
         if (says === false) return joined(c, false, m.name);
-        if (says === "unsure" || (text.length <= 300 && read(text, PEOPLE).answer)) return void await put(c, way.notByYes);
+        if (says === "unsure" || (text.length <= 300 && read(text, known(where(c)?.s)).answer)) return void await put(c, way.notByYes);
       }
     }
 
     let at = await follow(c);
+    if (!at && demo.byInvitation) return void await put(c, NOBODY, app ? { link: { text: "Open Penny", url: app } } : undefined);
     const again = own && m.does === "new";
     if (own && at?.linked && m.does === "unlink") {
       // they still have to hear how it ended
@@ -358,13 +364,13 @@ export function createChats<Id extends string | number, Who = unknown>(demo: Dem
     if (!own) return say(FORWARDED);
     if (!text) return say("I only read texts.");
     if (text.length > 300) return say("That's a lot. Just tell me who and how much.");
-    if (again) return say(linked ? "Start over in the app, and this chat comes along." : FIRST);
+    if (again && !demo.byInvitation) return say(linked ? "Start over in the app, and this chat comes along." : FIRST);
     if (m.does === "unlink") return say("This chat isn't linked to the app.");
-    if (m.does) return say(side === "leo" ? EXAMPLE : "I'll text you when money lands.");
+    if (m.does) return say(side === "leo" ? (demo.byInvitation ? example(known(s)) : EXAMPLE) : "I'll text you when money lands.");
     void way.typing(c.id).catch(() => {});
     // a yes is to the last thing Penny asked. If that was not this payment, it is read back again.
     const about = aboutCode ? undefined : c.reads[readBack];
-    const counts = !!about && (!way.counts || !read(text, PEOPLE).answer || await way.counts(c.id, readBack, m));
+    const counts = !!about && (!way.counts || !read(text, known(s)).answer || await way.counts(c.id, readBack, m));
     // that took a moment, and the app can start the account over in one
     if (where(c)?.s !== s) return void await follow(c);
     await demo.text(s, side, text, (draft) => counts && draft === about, { via: way.via });

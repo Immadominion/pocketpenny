@@ -3,7 +3,7 @@
    The network never tells us what to approve. We write the approval ourselves:
    this call, these amounts, these people, until this moment, once. */
 
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify } from "node:crypto";
 import {
   Address, Operation, buildAuthorizationEntryPreimage, nativeToScVal, xdr,
 } from "@stellar/stellar-sdk";
@@ -51,6 +51,20 @@ export function rawSignature(der: Uint8Array): Uint8Array {
   const r = big(der.subarray(4, rEnd)), s = big(der.subarray(rEnd + 2));
   if (r <= 0n || r >= N || s <= 0n || s >= N) throw new Error("not a signature");
   return Buffer.concat([word(r), word(s > N / 2n ? N - s : s)]);
+}
+
+const BEFORE_THE_KEY = Buffer.from("3059301306072a8648ce3d020106082a8648ce3d030107034200", "hex");
+/** The network keeps only the key itself. This is the same key the way a browser writes it. */
+export const written = (publicKey: Uint8Array) => Buffer.concat([BEFORE_THE_KEY, publicKey]);
+/** Whether this passkey signed exactly that, after its owner was there (1) and showed it was them (4).
+    The network checks this too. Asked here first, a wrong one is turned down before anybody else sees it. */
+export function signedWith(publicKey: Uint8Array, challenge: string, a: { authenticatorData: Uint8Array; clientData: Uint8Array; der: Uint8Array }): boolean {
+  try {
+    const said = JSON.parse(Buffer.from(a.clientData).toString("utf8"));
+    if (said.type !== "webauthn.get" || said.challenge !== challenge || a.authenticatorData.length < 37 || (a.authenticatorData[32] & 5) !== 5) return false;
+    const key = createPublicKey({ key: written(publicKey), format: "der", type: "spki" });
+    return verify("sha256", Buffer.concat([a.authenticatorData, sha256(a.clientData)]), key, a.der);
+  } catch { return false; }
 }
 
 // ---------- the approval ----------

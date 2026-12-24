@@ -188,6 +188,12 @@ test("what the other person sees is one line of plain words", () => {
   assert.ok(note("x".repeat(200))!.length <= 80);
 });
 
+test("somebody who only has euros hears that they are there", () => {
+  const ben = { ...start, balance: 0, euros: 934, member: true };
+  assert.match(said(chat(ben, "send maya 5")), /^You have \$0 and €9\.34\. I can only send friends dollars\./);
+  assert.match(said(chat({ ...ben, euros: 0 }, "send maya 5")), /^You have \$0\. Add money in the app first\./);
+});
+
 test("a yes works once", () => {
   const o = chat(start, "send maya 20", "yes");
   assert.equal(o.account.balance, 8_000);

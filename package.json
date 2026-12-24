@@ -14,6 +14,7 @@
     "test": "node --test --test-timeout=30000 'lib/**/*.test.ts'",
     "crowd": "node scripts/crowd.mjs",
     "kill": "node scripts/kill.mjs",
+    "people": "node scripts/people.mjs",
     "check": "node scripts/check.mjs"
   },
   "engines": {

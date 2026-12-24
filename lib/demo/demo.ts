@@ -14,7 +14,6 @@ import {
 import { handleReceiver, type Received } from "../brain/receive.ts";
 import { much, total } from "../brain/say.ts";
 import type { Keep } from "../keep.ts";
-import { MEMBERS } from "../mode.ts";
 import { usd, type Cents } from "../money.ts";
 import { createCodes, type Side } from "./link.ts";
 import { ME, PEOPLE, type Person } from "../people.ts";
@@ -159,7 +158,7 @@ const NO_LINE = "I can't get through right now.";
 const WHY: Record<Why, string> = {
   "no line": NO_LINE,
   "rate moved": "The rate just moved.",
-  "no euros": MEMBERS ? "I can't get a fair rate right now." : "I'm out of test euros for a minute.",
+  "no euros": "I'm out of test euros for a minute.",
   refused: "That didn't go through.",
   away: "I was away for a bit.",
 };
@@ -167,6 +166,9 @@ const CHAT = "chat", ADDRESS = "address";
 
 export function createDemo(money: Money, keep: Keep) {
   const sessions = new Map<string, Session>();
+  /** People are real here, and nobody has an account they did not open themselves. */
+  const byInvitation = !!money.openFor;
+  const why = byInvitation ? { ...WHY, "no euros": "I can't get a fair rate right now." } : WHY;
   const accountsFrom = new Map(keep.all<number[]>(ADDRESS));
   const codes = createCodes(keep);
   const watchers: ((s: Session) => void)[] = [];
@@ -189,7 +191,9 @@ export function createDemo(money: Money, keep: Keep) {
     });
     changed.add(s);
   }
+  /** Never somebody real: their account, their friends and their passkey are only written down here. */
   function forget(s: Session) {
+    if (s.me) throw new Error("a member is never forgotten");
     sessions.delete(s.id);
     keep.drop(CHAT, s.id);
   }
@@ -205,6 +209,7 @@ export function createDemo(money: Money, keep: Keep) {
 
   /** `from` stands for the visitor's address when a host tells us, and `instead` is the chat this one replaces. */
   function open(from?: string, instead?: Session, outside?: Outside): Session {
+    if (byInvitation) throw new Error("an account needs an invitation here");
     const now = Date.now();
     if (instead) forget(instead);
     sweep(now);
@@ -458,7 +463,7 @@ export function createDemo(money: Money, keep: Keep) {
     if (!job.said) {
       job.said = true;
       if (!failed.length || failed.length < done.length) penny(s, "leo", settled(done), via);
-      else penny(s, "leo", `${WHY[job.why ?? "refused"]} Your ${much(failed)} never left.`, via);
+      else penny(s, "leo", `${why[job.why ?? "refused"]} Your ${much(failed)} never left.`, via);
     }
     // a group asks for a new yes in the group
     if (failed.length && via !== "group") await offerAgain(s, failed, via);
@@ -613,7 +618,7 @@ export function createDemo(money: Money, keep: Keep) {
   // ---------- after a restart ----------
 
   for (const [id, k] of keep.all<Kept>(CHAT)) {
-    if (Date.now() - k.seen > IDLE && !k.jobs.length) { keep.drop(CHAT, id); continue; }
+    if (!k.me && Date.now() - k.seen > IDLE && !k.jobs.length) { keep.drop(CHAT, id); continue; }
     const s: Session = { ...k, used: true, texts: [], work: Promise.resolve(), moves: { count: 0, at: Date.now() } };
     // it used to be one chat, by itself
     for (const j of s.jobs) if (j.into) j.into = [j.into].flat();
@@ -626,7 +631,7 @@ export function createDemo(money: Money, keep: Keep) {
   }
 
   return {
-    open, find, enroll, peopleOf, reply, hear, say: penny, add, touch, save, visitorOf, members: () => [...sessions.values()].filter((s) => s.me), text, other, button, give, cannotSend, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, codeWorks, link, unlink, linkedTo, sweep, warmUp: money.warmUp,
+    byInvitation, open, find, enroll, peopleOf, reply, hear, say: penny, add, touch, save, visitorOf, members: () => [...sessions.values()].filter((s) => s.me), text, other, button, give, cannotSend, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, codeWorks, link, unlink, linkedTo, sweep, warmUp: money.warmUp,
     /** Called with a chat after anything in it changed, once that is on disk. */
     watch: (tell: (s: Session) => void) => void watchers.push(tell),
   };

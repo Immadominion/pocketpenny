@@ -1,12 +1,13 @@
 import { Container, Section, SectionHeading } from "./ui";
 import { Reveal } from "./Reveal";
 import { FaqRow } from "./FaqRow";
+import { MEMBERS } from "@/lib/mode";
 
 const faqs = [
-  { q: "What do I need?", a: "A chat app, and Penny saved in it." },
+  { q: "What do I need?", a: MEMBERS ? "An invitation from a friend, and a phone with Face ID." : "A chat app, and Penny saved in it." },
   {
     q: "Does Maya need Penny too?",
-    a: "She says hi to Penny once, in her own chat app. After that, money lands there.",
+    a: MEMBERS ? "Yes. You send her a link, and she opens an account with her face." : "She says hi to Penny once, in her own chat app. After that, money lands there.",
   },
   {
     q: "What if Penny gets it wrong?",
@@ -16,7 +17,7 @@ const faqs = [
     q: "What if someone gets my phone?",
     a: "They can only send up to your daily limit. Above it, Penny asks for Face ID.",
   },
-  { q: "Can I use it today?", a: "Yes, with test money. It can't touch your bank yet." },
+  { q: "Can I use it today?", a: MEMBERS ? "By invitation. It can't touch your bank yet." : "Yes, with test money. It can't touch your bank yet." },
 ];
 
 export default function FAQ() {

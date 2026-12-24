@@ -14,7 +14,8 @@ import { copyFileSync, existsSync, mkdtempSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { balanceOf, net } from "../lib/pay/stellar.ts";
+import { net } from "../lib/pay/network.ts";
+import { balanceOf } from "../lib/pay/stellar.ts";
 
 const PORT = 5213, SITE = `http://127.0.0.1:${PORT}`, HORIZON = "https://horizon-testnet.stellar.org";
 const asked = process.argv.slice(2).map(Number);

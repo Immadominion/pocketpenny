@@ -13,7 +13,7 @@ const SENT: Record<MoneyLine["status"], (name: string) => string> = {
 };
 
 /** A payment is a message. Who, how much, what for, and a receipt once it is there. */
-export function MoneyBubble({ dir, name, photo, cents, eurCents, note, status, receipt, tone }: MoneyLine & { tone?: Tone }) {
+export function MoneyBubble({ dir, name, photo, cents, eurCents, note, status, receipt, coin, outside, tone }: MoneyLine & { tone?: Tone }) {
   const out = dir === "out";
   const moving = status === "going" || status === "unsure";
   return (
@@ -29,13 +29,13 @@ export function MoneyBubble({ dir, name, photo, cents, eurCents, note, status, r
               <Face src={photo} size={20} />
             </span>
           )}
-          {out ? SENT[status](name) : `${name} sent you`}
+          {out ? SENT[status](name) : outside ? "Money in" : `${name} sent you`}
         </span>
         <p className={`mt-2.5 text-[36px] font-bold leading-[1.05] tracking-[-0.035em] ${status === "failed" ? "line-through opacity-50" : ""}`}>
-          {!out && eurCents != null ? eur(eurCents) : usd(cents)}
+          {(!out || coin) && eurCents != null ? eur(eurCents) : usd(cents)}
         </p>
         {note && <p className="mt-1 text-[17px] leading-snug first-letter:uppercase [overflow-wrap:anywhere]">{`For ${note}`}</p>}
-        {out && eurCents != null && status !== "failed" && (
+        {out && !coin && eurCents != null && status !== "failed" && (
           <p className="mt-0.5 text-[15px] leading-snug text-white/60">{`${name} ${moving ? "gets" : "got"} ${eur(eurCents)}`}</p>
         )}
         {receipt && (

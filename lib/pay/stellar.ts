@@ -187,6 +187,14 @@ export async function heldBy(account: string, coin?: { code: string; issuer: str
   const b = found.balances.find((x: any) => (coin ? x.asset_code === coin.code && x.asset_issuer === coin.issuer : x.asset_type === "native"));
   return b ? BigInt(b.balance.replace(".", "")) : 0n;
 }
+/** What an ordinary account can spend of the network's own coin. Part of it is always held back, more for each address it stands in for. */
+export async function spendable(account: string): Promise<bigint> {
+  const found = await horizonJson(`/accounts/${account}`);
+  if (!found) return 0n;
+  const native = BigInt(found.balances.find((x: any) => x.asset_type === "native").balance.replace(".", ""));
+  const held = BigInt(2 + found.subentry_count + (found.num_sponsoring ?? 0) - (found.num_sponsored ?? 0)) * 5_000_000n;
+  return native > held ? native - held : 0n;
+}
 /** Whether a contract is up, or its code is. */
 export async function isUp(what: { contract: string } | { code: Uint8Array }): Promise<boolean> {
   const key = "contract" in what

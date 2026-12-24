@@ -8,10 +8,11 @@ import { join } from "node:path";
 
 export const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** `heard` is told whatever the server prints. With a `site`, it is one that is running already, and only `app` is of use. */
-export function ownPenny({ port, name, env, heard = () => {}, site }) {
+/** `heard` is told whatever the server prints. With a `site`, it is one that is running already, and only `app` is of use.
+    With `ownSeed` she has a secret of her own, too, and so starts with nothing. */
+export function ownPenny({ port, name, env, heard = () => {}, site, ownSeed }) {
   const home = site ? "" : mkdtempSync(join(tmpdir(), `penny-${name}-`));
-  if (home && existsSync(".penny-seed")) copyFileSync(".penny-seed", join(home, ".penny-seed"));
+  if (home && !ownSeed && existsSync(".penny-seed")) copyFileSync(".penny-seed", join(home, ".penny-seed"));
   site ??= `http://127.0.0.1:${port}`;
   let server, cookie = "", seen;
   // also when the script itself breaks
@@ -19,9 +20,9 @@ export function ownPenny({ port, name, env, heard = () => {}, site }) {
   return {
     site, home,
     /** `ready` settles once she can be spoken to. */
-    async start(ready) {
+    async start(ready, more = {}) {
       server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", `${port}`], {
-        env: { ...process.env, PENNY_DATA: home, ...env }, stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, PENNY_DATA: home, ...env, ...more }, stdio: ["ignore", "pipe", "pipe"],
       });
       server.stdout.on("data", heard);
       server.stderr.on("data", (d) => { heard(d); process.stdout.write(`server        ${d}`); });
@@ -45,20 +46,23 @@ export function ownPenny({ port, name, env, heard = () => {}, site }) {
     /** The ledger's word against Penny's, for every chat. `of` gives a chat's name. Answers with how many are wrong, and what is in her file. */
     async compare(of) {
       const { DatabaseSync } = await import("node:sqlite");
-      const { balanceOf, net } = await import("../lib/pay/stellar.ts");
+      const [{ balanceOf }, { net }] = await Promise.all([import("../lib/pay/stellar.ts"), import("../lib/pay/network.ts")]);
       const db = new DatabaseSync(join(home, "penny.db"));
       const rows = (kind) => db.prepare("SELECT value FROM kept WHERE kind = ?").all(kind).map((r) => JSON.parse(r.value));
       let wrong = 0;
       const chats = rows("chat").filter((c) => c.visitor);
       for (const chat of chats) {
-        let holds;
+        let holds, euros;
         for (let n = 1; holds == null; n++) {
-          try { holds = Number(await balanceOf(net.dollar.contract, chat.visitor.account)) / 100_000; }
+          try {
+            euros = Math.floor(Number(await balanceOf(net.euro.contract, chat.visitor.account)) / 100_000);
+            holds = Number(await balanceOf(net.dollar.contract, chat.visitor.account)) / 100_000;
+          }
           catch (e) { if (n === 8) throw e; await pause(1_000 * n); }
         }
-        const right = holds === chat.account.balance;
+        const right = holds === chat.account.balance && euros === (chat.account.euros ?? 0);
         if (!right) wrong++;
-        console.log(`${right ? "Right" : "WRONG"}: ${of(chat)} has $${chat.account.balance / 100} says Penny, $${holds / 100} says the ledger. ${chat.account.sent.length} sent, ${chat.account.got?.length ?? 0} got.`);
+        console.log(`${right ? "Right" : "WRONG"}: ${of(chat)} has $${chat.account.balance / 100} says Penny, $${holds / 100} says the ledger.${euros ? ` €${(chat.account.euros ?? 0) / 100} and €${euros / 100}.` : ""} ${chat.account.sent.length} sent, ${chat.account.got?.length ?? 0} got.`);
       }
       return { wrong, chats, rows, close: () => db.close() };
     },

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { usdExact, type Cents } from "@/lib/money";
+import { eurExact, usdExact, type Cents } from "@/lib/money";
 
 /** The balance counts to its new value. A second change picks up from wherever
     the first one has got to. */
-export function Balance({ cents }: { cents: Cents }) {
+export function Balance({ cents, euros = 0 }: { cents: Cents; euros?: Cents }) {
   const [shown, setShown] = useState(cents);
   const current = useRef(cents);
 
@@ -35,6 +35,7 @@ export function Balance({ cents }: { cents: Cents }) {
           {usdExact(shown)}
         </span>
         <span className="text-[22px] font-bold tracking-[-0.02em]">USD</span>
+        {euros > 0 && <span className="ml-auto text-[22px] font-bold tracking-[-0.02em] tabular-nums">{eurExact(euros)}</span>}
       </p>
     </div>
   );

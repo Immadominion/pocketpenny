@@ -241,7 +241,11 @@ function check(account: Account, legs: Leg[]): Outcome | null {
 
 /** Why this much cannot go on a plain yes. */
 export function tooMuch(account: Account, cents: Cents): string | undefined {
-  if (cents > account.balance) return account.member && !account.balance ? "You have $0. Add money in the app first." : `You have ${usd(account.balance)}.`;
+  if (cents > account.balance) {
+    // the euros are theirs, so not a word that sounds as if they were gone
+    if (account.euros) return `You have ${usd(account.balance)} and ${eur(account.euros)}. I can only send friends dollars.`;
+    return account.member && !account.balance ? "You have $0. Add money in the app first." : `You have ${usd(account.balance)}.`;
+  }
   if (account.most && cents > account.most) return `I can send up to ${usd(account.most)} at a time.`;
   if (!over(account, cents)) return undefined;
   const room = account.dailyLimit - account.sentToday;

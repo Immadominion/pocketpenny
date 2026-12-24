@@ -19,6 +19,7 @@ import { isPlain, whoIs } from "../brain/words.ts";
 import { isBusy, type Demo, type Session } from "../demo/demo.ts";
 import type { Side } from "../demo/link.ts";
 import type { Keep } from "../keep.ts";
+import { REAL } from "../mode.ts";
 import { usd, type Cents } from "../money.ts";
 import type { Person } from "../people.ts";
 import { TelegramSaid, type Api } from "./api.ts";
@@ -71,7 +72,7 @@ const INVITES = 3;
 const AWAY = "I was away for a bit. Say that again?";
 const SLOW = "Slow down a little. Try me again in a minute.";
 const OLD = "That one's old, so I left it.";
-const HELLO = "Hi, I'm Penny. Reply to someone with /pay 10 and they have $10. It's test money.";
+const HELLO = `Hi, I'm Penny. Reply to someone with /pay 10 and they have $10.${REAL ? "" : " It's test money."}`;
 /** Stand in for the people Telegram marked, while the words around them are read. */
 const NAMES = ["quillova", "brimzeth", "dorvanik"];
 const ABOUT_THEM = ["balance", "limit", "history", "received"];

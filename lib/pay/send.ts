@@ -12,7 +12,7 @@ import { shop, type Way } from "./shop.ts";
 import {
   REASON, Refused, addPasskey, askFor, balanceOf, dryRun, faceSignature, hasPasskey, moveEuros, network, prepare, sendDollars, sendEuros, toCents, units, type Approval,
 } from "./stellar.ts";
-import type { Agreed, Key, Signer } from "./signing.ts";
+import { signedWith, type Agreed, type Key, type Signer } from "./signing.ts";
 import { MEMBERS } from "../mode.ts";
 import { addressOf, type Visitor } from "./treasury.ts";
 
@@ -130,11 +130,14 @@ export type FaceAnswer = { authenticatorData: string; clientDataJSON: string; si
 /** The 32 bytes the visitor's passkey signs. They stand for this one payment and run out in about a minute. */
 export async function challengeFor(v: From, o: Order, passkey: Key): Promise<Challenge> {
   const draft = await askFor(await agreedFor(v, o, true), o.id);
+  const challenge = Buffer.from(draft.digest).toString("base64url");
   return {
-    challenge: Buffer.from(draft.digest).toString("base64url"),
+    challenge,
     async send(answer, tell) {
       let approval: Approval;
-      // nonsense is turned away before it takes anyone's turn
+      // nonsense and other people's passkeys are turned away before they take anyone's turn
+      const [authenticatorData, clientData, der] = [answer.authenticatorData, answer.clientDataJSON, answer.signature].map((x) => Buffer.from(x, "base64url"));
+      if (!signedWith(passkey.publicKey, challenge, { authenticatorData, clientData, der })) return { status: "failed", why: "refused" };
       try { approval = { entry: draft.signedBy(passkey, faceSignature(answer)), until: draft.until }; }
       catch { return { status: "failed", why: "refused" }; }
       return deliver(v, o, async () => { if (turns(o)) await wayFor(o); return approval; }, tell);

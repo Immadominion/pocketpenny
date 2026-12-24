@@ -486,3 +486,33 @@ test("a code that ran out while they thought about it links nothing, and the que
   await again.tap("mine", again.last().id);
   assert.equal(again.demo.linkedTo(7)?.side, "maya");
 });
+
+test("where people are real, a chat opens no account: it needs one from the app", async () => {
+  const t = pretend({
+    openFor: async (_o, salt) => ({ account: `C ${salt}`, salt }), visitorFrom: (o) => o, passkeyFrom: () => ({ verifier: "V", publicKey: new Uint8Array(65) }),
+    takeAccount: async () => { throw new Error("nobody gets one here"); },
+  }, {}, undefined, undefined, "https://penny.test/app");
+  for (const words of ["/start", "hi", "send maya 20", "yes", "/new", "/start group"]) {
+    await t.text(words);
+    assert.match(t.last().text, /^I don't know you yet\. Ask a friend/, words);
+    assert.deepEqual(t.last().buttons, [{ text: "Open Penny", url: "https://penny.test/app" }]);
+  }
+  assert.equal(t.demo.members().length, 0);
+
+  const enroll = (name: string, friends: { chat: string; name: string }[]) =>
+    t.demo.enroll({ name, coin: "USD", salt: name, friends }, { credentialId: name, publicKey: "" }, { most: 20_000, balance: 9_000 });
+  const ben = enroll("Ben", []), ada = enroll("Ada", [{ chat: ben.id, name: "Benji" }]);
+  await t.join(t.demo.linkCode(ada, "leo").code);
+  await t.text("/new");
+  assert.equal(t.last().text, "Tell me who and how much. Like: send benji 20 for dinner.", "nothing starts over");
+  await t.text("send maya 20");
+  assert.match(t.last().text, /^I don't know Maya yet/);
+  await t.text("send benji 5 for coffee");
+  assert.equal(t.last().text, "$5 to Benji for coffee. Send it?");
+  await t.text("yes");
+  while (t.demo.moving(ada)) await new Promise((r) => setTimeout(r, 1));
+  await t.bot.quiet();
+  assert.deepEqual([t.paid, ben.account.balance], [[`m ${ben.id} 500`], 9_500]);
+  assert.ok(t.said.some((m) => m.text === "You sent Benji $5 for coffee."));
+  assert.ok(!t.said.some((m) => /\$100|test money/.test(m.text)));
+});

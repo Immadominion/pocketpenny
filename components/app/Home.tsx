@@ -5,19 +5,26 @@ import { Composer } from "@/components/chat/Composer";
 import { Face } from "@/components/chat/Face";
 import { Thread } from "@/components/chat/Thread";
 import { usePenny } from "@/lib/demo/usePenny";
+import { MEMBERS } from "@/lib/mode";
 import { usd } from "@/lib/money";
 import { ME, PEOPLE } from "@/lib/people";
 import { Balance } from "./Balance";
+import { AskName, Door } from "./Door";
+import { PlusIcon } from "./icons";
+import { AcceptSheet, AddSheet, InviteSheet, OutSheet, YouSheet } from "./MemberSheets";
 import { LimitSheet } from "./LimitSheet";
 import { LinkSheet, type There } from "./LinkSheet";
 
 /* One screen. The money is on top, and everything that happens to it is a
    message underneath, with one box to say what you want. */
 export default function Home() {
-  const { view, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, link, unlink, setLinking } = usePenny();
+  const { view, guest, act, setProblem, setWatching, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, link, unlink, setLinking } = usePenny();
   const [draft, setDraft] = useState("");
   const [limitOpen, setLimitOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
+  /** only where people are real */
+  const [sheet, setSheet] = useState<"add" | "out" | "invite" | "you" | null>(null);
+  const [accepting, setAccepting] = useState(true);
   const [limit, setShownLimit] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
@@ -49,10 +56,26 @@ export default function Home() {
   const invited = !!view?.imessage;
   useEffect(() => { if (invited) { setLinkOpen(true); setLinking(true); } }, [invited, setLinking]);
 
+  // whoever signs in next starts from a clean screen
+  useEffect(() => {
+    if (!guest) return;
+    setSheet(null); setLimitOpen(false); setLinkOpen(false); setLinking(false); setShownLimit(null); setDraft("");
+  }, [guest, setLinking]);
+
+  const me = view?.me;
+  if (guest) return <Door guest={guest} act={act} problem={problem} setProblem={setProblem} />;
+  if (me && !me.name) return <AskName act={act} problem={problem} />;
+  const people = me ? me.people.map((p) => ({ ...p, photo: "", app: undefined })) : MEMBERS ? [] : PEOPLE;
+  const doneAccepting = () => { setAccepting(false); window.history.replaceState(null, "", window.location.pathname); };
+
   return (
     <div ref={root} className="app-root">
       <header className="flex h-14 shrink-0 items-center justify-between px-5">
-        {there ? (
+        {MEMBERS ? (
+          <button type="button" disabled={!me} onClick={() => setSheet("you")} aria-label="You" className="press rounded-full">
+            {me ? <Face src="" name={me.name} size={44} /> : <Face src="/brand/penny-tile.jpg" size={44} priority />}
+          </button>
+        ) : there ? (
           <button type="button" onClick={() => openLink(true)} aria-label={`Penny on ${there.app}`} className="press rounded-full">
             <Face src={ME.photo} size={44} app={there.app === "iMessage" ? "imessage" : "telegram"} ring="ring-[#F1F1F2]" priority />
           </button>
@@ -70,20 +93,38 @@ export default function Home() {
       </header>
 
       <div className="app-money shrink-0">
-        <Balance cents={view?.balance ?? 10_000} />
+        <Balance cents={view?.balance ?? (MEMBERS ? 0 : 10_000)} euros={me?.euros} />
+        {MEMBERS && (
+          <div className="mt-5 flex gap-2 px-5">
+            <button type="button" disabled={!me} onClick={() => setSheet("add")} className="press h-12 flex-1 rounded-[18px] bg-night text-[16px] font-bold text-white disabled:opacity-60">
+              Add money
+            </button>
+            <button type="button" disabled={!view?.balance && !me?.euros} onClick={() => setSheet("out")} className="press h-12 flex-1 rounded-[18px] bg-white text-[16px] font-bold text-night disabled:opacity-60">
+              Take out
+            </button>
+          </div>
+        )}
       </div>
 
       <nav aria-label="People" className="app-people shrink-0">
         <ul className="no-scrollbar flex gap-1 overflow-x-auto px-2">
-          {PEOPLE.map((p) => (
+          {MEMBERS && (
+            <li>
+              <button type="button" disabled={!me} onClick={() => setSheet("invite")} className="press flex w-20 flex-col items-center gap-2 rounded-2xl py-1 text-[14px] font-medium text-night">
+                <span className="grid h-14 w-14 place-items-center rounded-full bg-white"><PlusIcon className="h-6 w-6" /></span>
+                Add friend
+              </button>
+            </li>
+          )}
+          {people.map((p) => (
             <li key={p.id}>
               <button
                 type="button"
                 onClick={() => pick(p.name)}
                 className="press flex w-20 flex-col items-center gap-2 rounded-2xl py-1 text-[14px] font-medium text-night"
               >
-                <Face src={p.photo} size={56} app={p.app} ring="ring-[#F1F1F2]" priority />
-                {p.name}
+                <Face src={p.photo} name={p.name} size={56} app={p.app} ring="ring-[#F1F1F2]" priority />
+                <span className="max-w-full truncate">{p.name}</span>
               </button>
             </li>
           ))}
@@ -122,7 +163,16 @@ export default function Home() {
         onClose={closeLimit}
       />
       {there && (
-        <LinkSheet open={linkOpen} there={there} linked={view!.linked} link={link} unlink={unlink} onClose={() => openLink(false)} />
+        <LinkSheet solo={MEMBERS} open={linkOpen} there={there} linked={view!.linked} link={link} unlink={unlink} onClose={() => openLink(false)} />
+      )}
+      {me && (
+        <>
+          <AddSheet open={sheet === "add"} lines={view!.leo} act={act} setWatching={setWatching} onClose={() => setSheet(null)} />
+          <OutSheet open={sheet === "out"} balance={view!.balance} euros={me.euros} act={act} onClose={() => setSheet(null)} />
+          <InviteSheet open={sheet === "invite"} people={me.people} act={act} onClose={() => setSheet(null)} />
+          <YouSheet open={sheet === "you"} me={me} chat={there?.app} act={act} onChat={() => { setSheet(null); openLink(true); }} onClose={() => setSheet(null)} />
+          <AcceptSheet from={accepting ? view!.invitation?.from : undefined} act={act} onClose={doneAccepting} />
+        </>
       )}
     </div>
   );

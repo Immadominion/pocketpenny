@@ -12,6 +12,7 @@ const fmt = (cents: Cents, sign: string, forceCents: boolean) => {
 export const usd = (c: Cents) => fmt(c, "$", false);
 /** $482.10: always two decimals, for the balance. */
 export const usdExact = (c: Cents) => fmt(c, "$", true);
+export const eurExact = (c: Cents) => fmt(c, "€", true);
 export const eur = (c: Cents) => fmt(c, "€", c % 100 !== 0);
 
 /** Euros a dollar amount lands as, rounded down so we never promise too much.

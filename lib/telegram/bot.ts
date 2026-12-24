@@ -104,6 +104,7 @@ export function createBot(demo: Demo, api: Api, keep: Keep, { app, kind = "teleg
     }
     const at = await chats.follow(c);
     if (at?.side === "maya") return;
+    if (!at && demo.byInvitation) return;
     const s = at?.s ?? chats.begin(c);
     if (tap.data === "yes" || tap.data === "no") demo.button(s, tap.data, c.reads[tap.message!.message_id] ?? "old", "telegram");
   }

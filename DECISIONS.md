@@ -250,6 +250,48 @@ Measured once each, on this machine, through a server that slows everything down
 
 JetBrains Mono allows it, and its licence is in `licenses/`.
 
+## 12. Real people and real money
+
+Everything above is the test site: made-up friends, free money, and a server that holds an owner key to every account. That is fine for trying and wrong for money. So there is a second way to build Penny.
+
+**One copy, one kind of money.** `NEXT_PUBLIC_PENNY_MONEY` is `test`, `practice` or `real`, and is fixed when the site is built. Practice is real people on the test network. Each copy has its own secret, its own file and its own address. A file remembers which money it is for, and Penny refuses to start on another copy's file.
+
+**The passkey is the only owner.** The account is opened with the person's own passkey as rule 0, and nobody else ever had it. Penny's key keeps the two small rules: up to $50 in 24 hours, to pay or to change into euros. The address of an account grows from the passkey, so if we lose our list, whoever has the passkey still finds their account. Tried: with the file gone, a sign-in found the account and its balance on the ledger.
+
+**No way back in without the passkey.** Phones back passkeys up to the owner's Apple or Google account, but there is no reset. Penny says so before the account is opened. A second passkey or a friend who can vouch is the next thing to build.
+
+**You can only pay people you know here.** Somebody new needs an invitation from a friend. It works once, for a week, and each of the two picks what to call the other. A name is refused when Penny would misread it ("Will", "Penny") or when it is too close to another friend's. There is no search and no list of members, so nobody can be paid by mistake because their name looked like another. Anybody who gets hold of a link before the friend does could take it, so the one who sent it is told who came in and what they call themselves.
+
+**The euros come from the open market.** The desk was ours and pretend. `contracts/market` takes the dollars, trades them on Aquarius, and passes the euros on, all in one transaction or not at all. It keeps nothing, has no owner and cannot be changed. It refuses a trade that would give less than 99% of the public rate, or less than Penny promised. Which pools to use comes from Aquarius's own route finder. A bad route can only fail. It cannot take money.
+
+| Tried on 24 Dec against a copy of the real network's state | Euros |
+|---|---|
+| $5 | €4.69 |
+| $20 | €18.76 |
+| $100 | €93.73 |
+| $1,000 | €936.66 |
+
+The public rate that day gave €18.71 for $20. A dry run on the real network itself gave €18.76. A dry run signs and sends nothing.
+
+**Money comes in through a door.** Most wallets and exchanges cannot pay a smart account directly, so each person gets an ordinary address that anyone can pay. What comes in is carried to their account, all of it, and nowhere else. **For those seconds the money is at an address whose key our server has.** That is the one place where Penny holds anything. The address is only shown after the passkey has worked once, so nobody fills an account they cannot open.
+
+**Money goes out only by face.** To an ordinary address the person types, read back first. Never by a plain yes, never to a contract or a coin's issuer, where it would be lost.
+
+**Limits while this is new.** At most $200 to one person at a time, 25 people (`PENNY_MOST_PEOPLE`), and nobody without an invitation.
+
+**What Penny pays.** One account, the house, puts up her contracts and pays every fee. Until it is filled she says "I'm not open yet", and the server's log says how much is missing and where to send it. She checks what is left before every account she opens. When it runs low, payments go on and new accounts wait.
+
+| | XLM, from dry runs on the real network |
+|---|---|
+| Putting up the contracts, once | about 115 |
+| A payment | 0.005 to 0.05 |
+| A new account | about 0.035 |
+| A door | 1.5, locked and not spent |
+
+**This is the one place that names a coin and a network.** "Add money" says USDC on Stellar, because any other coin sent there is gone.
+
+**What could still go wrong.** Nobody outside has checked the contracts. The page shows what a face approves, so a broken-into server could show one thing and ask for another. Somebody who steals the server's secret could send what is left of each person's $50 a day, and whatever is at a door at that moment. They could not take over an account.
+
 ## On the network
 
 | What | Transaction | Result |

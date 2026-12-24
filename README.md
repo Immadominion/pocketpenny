@@ -8,7 +8,7 @@ It is for people who send money to friends and family in other countries, and al
 
 **Try it: https://textpenny.up.railway.app/try**
 
-Built for Stellar Hacks: Full Orbit. Test money only. A payment made on the live site: [`27e615e1…44fd`](https://stellar.expert/explorer/testnet/tx/27e615e166cafc29ce79b4016aabcf43ea6d2b28cba950e5955d9e96ed8144fd), $20 from Leo, €18.69 to Maya.
+Built for Stellar Hacks: Full Orbit. That page is on test money. A payment made on the live site: [`27e615e1…44fd`](https://stellar.expert/explorer/testnet/tx/27e615e166cafc29ce79b4016aabcf43ea6d2b28cba950e5955d9e96ed8144fd), $20 from Leo, €18.69 to Maya.
 
 ## How to run
 
@@ -27,6 +27,16 @@ npm test          # what Penny understands, limits, repeats, bad networks, resta
 npm run crowd     # two people paying at the same moment, with test money, while the site is running
 npm run kill      # kills its own server in the middle of eight payments, then counts them on the ledger
 ```
+
+There is a second way to build Penny, where people are real: they open an account with their own passkey and pay friends who are there too. `practice` does that on the test network, with play euros of its own:
+
+```bash
+NEXT_PUBLIC_PENNY_MONEY=practice npm run build
+PENNY_DATA=/some/empty/folder npm start    # its log says where the first account is opened
+npm run people                             # or let made-up phones do it: two people, with somebody trying to break in
+```
+
+`real` is the same on the real network, with a market instead of play euros. See "Real money" below.
 
 `npm run kill` needs `npm run build` first, and your own Penny stopped. So does this one, where three friends pay each other in a pretend Telegram group, with test money and the server killed three times on the way:
 
@@ -80,16 +90,30 @@ It checks that every page has its stylesheet, scripts, fonts and pictures, the s
 
 Plain code reads the texts and decides, in `lib/brain`. No model is involved.
 
+## Real money
+
+The site above is a try-out. Built with `NEXT_PUBLIC_PENNY_MONEY=real`, Penny works with real people and real money:
+
+- **Your passkey is the only owner of your account.** It never leaves your phone, and Penny has no copy. If you lose it, nobody can open the account again.
+- **You pay friends who are here too.** They come in with an invitation from you, which works once.
+- **Dollars turn into euros on an open market**, in the same transaction that delivers them. `contracts/market` refuses a rate more than 1% under the public one, and never keeps anything.
+- **Money comes in from any wallet** through an address of your own, and goes out to any address with your face.
+- **Up to $50 a day on a plain yes**, up to $200 at a time by face, 25 people.
+
+**Where that stands on 24 December 2026:** accounts, invitations, paying, adding, taking out, signing in again and a stop in the middle of a payment all held on the test network (`npm run people`). The market trade was tried on a copy of the real network's state and in a dry run on the real network. **Nobody has moved real money with it yet**, and nobody outside has checked the contracts.
+
 ## What is not done, or is pretend for now
+
+These are about the try-out.
 
 - **It is test money.** Each visitor gets an account with $100 in test dollars. The euros come from a small stock we put there, and go back to it after each payment so the next person can use them.
 - **Leo and Maya are made up, and so are their chat apps.** The Telegram bot, its group chats, and linking it to the app have only met a stand-in for Telegram (`scripts/pretend-telegram.mjs`), because it needs a token. iMessage has only met a stand-in too (`scripts/pretend-sendblue.mjs`), so Penny is not on iMessage yet. "Text Penny" opens the two chats until there is a bot.
-- **Our server opens each demo account and keeps an owner key to it**, even after a visitor adds their own passkey. In a real product the passkey would be the only owner from the start.
+- **Our server opens each demo account and keeps an owner key to it**, even after a visitor adds their own passkey. With real money it does not: there the passkey is the only owner from the start.
 - Face ID has been tried with a stand-in key in the browser, not yet with a real face on a real phone.
 - A demo account that nobody uses for a week is forgotten.
 - Raising the limit above $50 works on the network but is not in the app.
 - In a group, Penny pays one person at a time, in dollars, up to the daily limit.
-- Splitting a bill, monthly payments, sending to a bank and "Keep it" are not built.
+- Splitting a bill, monthly payments, sending to a bank and "Keep it" are not built, in either.
 
 How it was decided, what was tried, and the transactions: `DECISIONS.md`. The contracts are in `contracts/`, and the first experiments in `spike/`.
 

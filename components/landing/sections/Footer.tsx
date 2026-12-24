@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { MEMBERS } from "@/lib/mode";
 import { TEXT_PENNY_URL, TRY_URL } from "@/lib/site";
 import { Container } from "./ui";
 
@@ -30,7 +31,7 @@ export default function Footer() {
       </Container>
       <div className="bg-ink text-bone">
         <Container className="flex items-center justify-between gap-4 py-6 text-xs text-bone/60">
-          <p>Test money only, for now.</p>
+          <p>{MEMBERS ? "By invitation, for now." : "Test money only, for now."}</p>
           <p>© {new Date().getFullYear()} Penny</p>
         </Container>
       </div>

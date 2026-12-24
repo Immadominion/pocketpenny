@@ -5,7 +5,9 @@ import { IDLE, isBusy } from "@/lib/demo/demo";
 import type { Side } from "@/lib/demo/link";
 import { demo } from "@/lib/demo/live";
 import { imessageNumber } from "@/lib/imessage/live";
+import { MEMBERS } from "@/lib/mode";
 import { telegramName } from "@/lib/telegram/live";
+import { memberAnswer, memberGet, memberPost } from "./members";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,6 +17,7 @@ const MAX_BODY = 12_000;
 const no = (status: number, error: string) => NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 
 function answer(req: NextRequest, session: ReturnType<ReturnType<typeof demo>["open"]>, extra: object = {}) {
+  if (MEMBERS) return memberAnswer(req, session, extra);
   // only people Joel added can text Penny there, so the page says nothing of it unless it was opened with his invitation
   const imessage = req.nextUrl.searchParams.has("imessage") ? imessageNumber() : undefined;
   const res = NextResponse.json({ ...demo().view(session), telegram: telegramName(), imessage, ...extra }, { headers: { "Cache-Control": "no-store" } });
@@ -27,6 +30,7 @@ function answer(req: NextRequest, session: ReturnType<ReturnType<typeof demo>["o
 }
 
 export async function GET(req: NextRequest) {
+  if (MEMBERS) return memberGet(req);
   const d = demo();
   d.warmUp();
   try { return answer(req, d.find(req.cookies.get(COOKIE)?.value) ?? d.open(whoIsAsking(req.headers))); }
@@ -52,12 +56,14 @@ export async function POST(req: NextRequest) {
   if (!body || typeof body !== "object") return no(400, "not understood");
 
   const d = demo();
-  const mine = d.find(req.cookies.get(COOKIE)?.value);
+  const theirs = MEMBERS ? await memberPost(req, body) : undefined;
+  if (theirs?.res) return theirs.res;
+  const mine = MEMBERS ? theirs!.s : d.find(req.cookies.get(COOKIE)?.value);
   try {
     if (body.do === "start over") return mine && d.moving(mine) ? no(409, "still moving") : answer(req, d.open(whoIsAsking(req.headers), mine));
     if (!mine) return no(410, "gone");
     const id = str(body.id, 40);
-    const side = (who: unknown): Side => (who === "maya" ? "maya" : "leo");
+    const side = (who: unknown): Side => (who === "maya" && !MEMBERS ? "maya" : "leo");
 
     if (body.do === "text") {
       const words = str(body.text, 300);

@@ -1,5 +1,6 @@
 import { demo } from "../demo/live.ts";
 import { keep } from "../keep.ts";
+import { MEMBERS } from "../mode.ts";
 import { APP_URL, SITE_URL } from "../site.ts";
 import { createApi, TelegramSaid, type Api } from "./api.ts";
 import { createBot, WANTED, type Update } from "./bot.ts";
@@ -32,7 +33,7 @@ async function listen(api: Api, ask: Api, id: string) {
       if (!ready) {
         const me = await ask<{ username: string; can_join_groups?: boolean; can_read_all_group_messages?: boolean }>("getMe");
         await ask("setMyCommands", { commands: [
-          { command: "new", description: "Start over with $100" }, { command: "help", description: "How to pay someone" },
+          ...(MEMBERS ? [] : [{ command: "new", description: "Start over with $100" }]), { command: "help", description: "How to pay someone" },
           { command: "group", description: "Pay people in a group" }, { command: "unlink", description: "Leave the app's account" },
         ] });
         await ask("setMyCommands", { commands: [{ command: "pay", description: "Pay someone here" }], scope: { type: "all_group_chats" } });
