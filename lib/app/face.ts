@@ -1,6 +1,7 @@
 /* Face ID in the browser. The passkey stays on the device; only signatures leave it. */
 
 import type { FaceAnswer } from "../pay/send.ts";
+import { REAL } from "../mode.ts";
 import { SITE_NAME } from "../site.ts";
 
 const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -9,7 +10,9 @@ const from = (s: string) => Uint8Array.from(atob(s.replaceAll("-", "+").replaceA
 export const canUseFace = () => typeof PublicKeyCredential !== "undefined" && !!navigator.credentials?.create;
 
 /** Asks the device to make a passkey, one that can be found again on every device of theirs. */
-export async function makePasskey(name: string) {
+export async function makePasskey(called: string) {
+  // the two kinds open different accounts, and a phone keeps both
+  const name = REAL ? called : `${called} (practice)`;
   const made = (await navigator.credentials.create({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),

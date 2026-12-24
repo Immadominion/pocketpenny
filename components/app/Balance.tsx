@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { REAL } from "@/lib/mode";
 import { eurExact, usdExact, type Cents } from "@/lib/money";
 
 /** The balance counts to its new value. A second change picks up from wherever
@@ -29,7 +30,7 @@ export function Balance({ cents, euros = 0 }: { cents: Cents; euros?: Cents }) {
 
   return (
     <div className="px-5">
-      <p className="text-[16px] leading-none text-ink/55">Balance</p>
+      <p className="text-[16px] leading-none text-ink/55">{REAL ? "Balance" : "Practice money"}</p>
       <p className="mt-2 flex items-baseline gap-1.5 text-night">
         <span className="app-balance font-bold tracking-[-0.04em] tabular-nums" aria-live="polite" aria-atomic>
           {usdExact(shown)}

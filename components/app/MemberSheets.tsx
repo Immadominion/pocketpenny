@@ -6,6 +6,7 @@ import { nameTrouble, tidyName } from "@/lib/brain/names";
 import type { Line } from "@/lib/accounts/accounts";
 import type { MemberView } from "@/lib/accounts/members";
 import { invitation, type Invited, type Pennywise } from "@/lib/app/usePennywise";
+import { REAL } from "@/lib/mode";
 import { SITE_NAME } from "@/lib/site";
 import { eur, eurExact, usd, usdExact } from "@/lib/money";
 import { Sheet } from "./Sheet";
@@ -129,6 +130,11 @@ export function AcceptSheet({ from, act, onClose }: { from?: string; act: Act; o
 
 type Money = Extract<Line, { kind: "money" }>;
 /** Where money comes in. The one place that has to say which money, because any other kind is lost there. */
+/** With practice money, somebody who did not know could send their own, and it would never show up. */
+const HOW_TO_ADD = REAL
+  ? "Send USDC on Stellar to this address, $1 or more. Any other coin or network is lost. Try a few dollars first."
+  : "This is practice, so never send money of your own here. Get free test dollars at faucet.circle.com: choose USDC and Stellar Testnet, and paste this address.";
+
 export function AddSheet({ open, lines, act, setWatching, onClose }: { open: boolean; lines: Line[]; act: Act; setWatching(on: boolean): void; onClose(): void }) {
   const [at, setAt] = useState<string | null>(null);
   const [why, setWhy] = useState<string | null>(null);
@@ -152,7 +158,7 @@ export function AddSheet({ open, lines, act, setWatching, onClose }: { open: boo
   const came = lines.findLast((l): l is Money => l.kind === "money" && !!l.outside && l.id > since);
   return (
     <Sheet open={open} onClose={onClose} title={came ? `${came.eurCents != null ? eur(came.eurCents) : usd(came.cents)} is in.` : "Add money."}>
-      <Words>{at ? "Send USDC on Stellar to this address, $1 or more. Any other coin or network is lost. Try a few dollars first." : "One moment."}</Words>
+      <Words>{at ? HOW_TO_ADD : "One moment."}</Words>
       {at && (
         <p className="mt-5 select-all rounded-[18px] bg-mist px-4 py-4 text-[16px] font-medium leading-relaxed tracking-[0.02em] [word-break:break-all]">{at}</p>
       )}
