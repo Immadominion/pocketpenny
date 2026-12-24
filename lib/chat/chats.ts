@@ -353,7 +353,7 @@ export function createChats<Id extends string | number, Who = unknown>(accounts:
     }
     if (on) return void await put(c, on === theirs ? "This chat is on that account already." : TAKEN);
     const before = c.joining;
-    const message = await put(c, `This puts ${theirs.me.name}'s account in this chat. Money for you here goes to ${theirs.me.name}, and that app shows what you text. ${way.isItYours}`, { ask: "mine" });
+    const message = await put(c, `This puts an account called ${theirs.me.name} in this chat. Money for you here goes there, and that app shows what you text. If somebody sent you this, say no: anybody can use your name. ${way.isItYours}`, { ask: "mine" });
     c.joining = { code, message, open: true };
     if (before?.open) await takeButtons(c.id, { buttons: before.message });
   }

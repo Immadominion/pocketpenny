@@ -1,6 +1,6 @@
 import { accounts } from "../accounts/live.ts";
 import { keep } from "../keep.ts";
-import { APP_URL, SITE_URL } from "../site.ts";
+import { APP_URL, SITE_NAME, SITE_URL } from "../site.ts";
 import { createApi, TelegramSaid, type Api } from "./api.ts";
 import { createBot, WANTED, type Update } from "./bot.ts";
 
@@ -29,12 +29,14 @@ async function listen(api: Api, ask: Api, id: string) {
   for (;;) {
     try {
       if (!ready) {
-        const me = await ask<{ username: string; can_join_groups?: boolean; can_read_all_group_messages?: boolean }>("getMe");
+        const me = await ask<{ username: string; first_name: string; can_join_groups?: boolean; can_read_all_group_messages?: boolean }>("getMe");
         await ask("setMyCommands", { commands: [
           { command: "help", description: "How to pay someone" },
           { command: "group", description: "Pay people in a group" }, { command: "unlink", description: "Leave the app's account" },
         ] });
         await ask("setMyCommands", { commands: [{ command: "pay", description: "Pay someone here" }], scope: { type: "all_group_chats" } });
+        // whatever it was called when it was made. Telegram only allows this now and then, so only when it differs
+        if (me.first_name !== SITE_NAME) await ask("setMyName", { name: SITE_NAME }).catch((e) => console.warn(`pennywise on telegram: it is still called ${me.first_name}: ${(e as Error).message}`));
         if (me.can_join_groups === false) console.warn("pennywise on telegram: this bot may not join groups. @BotFather can change that with /setjoingroups.");
         if (me.can_read_all_group_messages) console.warn("pennywise on telegram: this bot is sent everything people say in its groups. @BotFather can stop that with /setprivacy.");
         console.log(`pennywise on telegram: https://t.me/${me.username}`);

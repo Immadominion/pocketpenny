@@ -20,7 +20,7 @@ const steps: { key: string; face: ReactNode; who: string; line: string }[] = [
     key: "pennywise",
     face: <Face src="/brand/tile.jpg" size={FACE} />,
     who: "Pennywise",
-    line: `$20 to Maya for dinner. She gets ${SAMPLE_EUROS}. Send it?`,
+    line: `$20 to Maya for dinner. They get ${SAMPLE_EUROS}. Send it?`,
   },
   {
     key: "maya",

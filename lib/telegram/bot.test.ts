@@ -302,7 +302,7 @@ test("a code names the account it is for, and moves nothing until they say it is
   // somebody sent them a link that opens this chat with a code in it
   await t.text(`/start ${code.replace("-", "")}`);
   const asked = t.last();
-  assert.equal(asked.text, "This puts Dad's account in this chat. Money for you here goes to Dad, and that app shows what you text. Is it yours?");
+  assert.equal(asked.text, "This puts an account called Dad in this chat. Money for you here goes there, and that app shows what you text. If somebody sent you this, say no: anybody can use your name. Is it yours?");
   assert.deepEqual([asked.buttons.map((b) => b.text), accounts.linkedTo(7)], [["Not now", "It's mine"], undefined]);
   for (const word of ["yes", "ok", "no"]) {
     await t.text(word);

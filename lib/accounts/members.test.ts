@@ -80,7 +80,8 @@ test("a passkey nobody can have is turned down at the door, and leaves nothing b
 
 test("one account that cannot be opened does not keep the rest from starting", async () => {
   const keep = inMemory(), broken = { passkeyFrom: () => { throw new Error("not a passkey we can use"); } };
-  join(pretend({ keep, money: broken }), pretend().m.first(), "Ada");
+  const p = pretend({ keep, money: broken });
+  join(p, p.m.first(), "Ada");
   assert.equal(pretend({ keep, money: broken }).accounts.all().length, 1);
   await tick();
 });
@@ -391,6 +392,16 @@ test("our file is lost: signing in finds their limit and their door again, and m
   await tick();
   await p.m.fetch(ada, 0);
   assert.deepEqual(carried, ["C salt mine"]);
+});
+
+test("the first way in is new with every file, stays the same until somebody used it, and is gone after", () => {
+  const p = pretend(), way = p.m.first();
+  assert.equal(p.m.first(), way);
+  assert.notEqual(pretend().m.first(), way);
+  assert.ok(p.m.from(way));
+  join(p, way, "Ada");
+  assert.equal(p.m.from(way), undefined);
+  assert.equal(p.keep.get("mode", "first"), undefined);
 });
 
 test("a cent of rounding is no money coming in", async () => {

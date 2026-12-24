@@ -597,7 +597,7 @@ test("a code: a yes does not link, it's mine does, and only after the question",
   await t.bot.quiet();
   assert.equal(t.linkedTo(ADA), undefined);
   await t.text(code);
-  assert.equal(t.last(), "This puts Ada's account in this chat. Money for you here goes to Ada, and that app shows what you text. Is it yours? Then text: it's mine");
+  assert.equal(t.last(), "This puts an account called Ada in this chat. Money for you here goes there, and that app shows what you text. If somebody sent you this, say no: anybody can use your name. Is it yours? Then text: it's mine");
   await t.text("yes");
   assert.deepEqual([t.last(), t.linkedTo(ADA)], ["For that one, text: it's mine", undefined]);
   await t.text("no");

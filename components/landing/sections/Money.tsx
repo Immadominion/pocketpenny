@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import homeShot from "@/public/brand/home.png";
+import homeShot from "@/public/brand/home.webp";
 import { useState } from "react";
 import { Bubble } from "@/components/chat/Bubble";
 import { LimitDial } from "@/components/LimitDial";

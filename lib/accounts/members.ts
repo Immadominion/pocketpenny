@@ -74,8 +74,13 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   const questions = createQuestions((what) => house.nameless(`question ${what}`));
   const members = accounts.all;
   const named = (what: string, code: string) => house.nameless(`${what} ${code}`);
-  /** The very first person has nobody to invite them. This gets one person in, while there is nobody. */
-  const first = () => house.nameless("the first one in");
+  /** The very first person has nobody to invite them. This gets one person in, while there is nobody.
+      It is made anew with every file, so one from an old log opens nothing if ours is ever lost. */
+  const first = () => {
+    const word = keep.get<{ word: string }>("mode", "first")?.word ?? randomBytes(16).toString("base64url");
+    keep.put("mode", "first", { word });
+    return word;
+  };
 
   function checkName(said: string, others: string[] = []): string {
     const name = tidyName(said), why = nameTrouble(name, others);
@@ -136,7 +141,8 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     if (members().some((s) => s.passkey.credentialId === w.credentialId) || !proven(w.publicKey, w.origin, w.answer)) throw new Busy();
     const s = accounts.enroll({ name, coin: w.coin, salt: house.saltFor(w.credentialId), friends: [], ...(invited.by ? {} : { first: true as const }) }, { credentialId: w.credentialId, publicKey: w.publicKey }, rules.account);
     accounts.say(s, `Hi ${name}. I'm Pennywise.${invited.by ? "" : " Add a friend and some money, and you can pay them here."}`);
-    if (invited.by) {
+    if (!invited.by) keep.drop("mode", "first");
+    else {
       invited.by.me.brought = (invited.by.me.brought ?? 0) + 1;
       meet(invited.by, invited.name!, s, unlike(s, invited.by.me.name), w.code);
     }
