@@ -39,7 +39,7 @@ export type Line =
     };
 
 /** "group": it was asked for in a group, so the group hears how it ends. */
-export type Via = "telegram" | "group";
+export type Via = "telegram" | "imessage" | "group";
 export type View = {
   balance: Cents;
   dailyLimit: Cents;
@@ -48,7 +48,7 @@ export type View = {
   maya: Line[];
   /** something is on its way, so look again soon */
   moving: boolean;
-  /** whose Telegram is on this account, by first name */
+  /** Whose Telegram is on this account, by first name. An iMessage chat is only called that: Penny knows no name there. */
   linked: { leo?: string; maya?: string };
 };
 
@@ -89,8 +89,8 @@ type Kept = {
   passkey?: Passkey;
   /** a passkey on its way to the account. It stays the same one until it is there. */
   learning?: Passkey;
-  /** the Telegram chats that share this account */
-  linked: Partial<Record<Side, { chat: number; name: string }>>;
+  /** the chats elsewhere that share this account: Telegram's have a number, iMessage's a text that stands for the sender */
+  linked: Partial<Record<Side, { chat: number | string; name: string }>>;
 };
 type Session = Kept & {
   /** worth writing down: somebody has said something */
@@ -108,7 +108,7 @@ const written = ({ id, ref, seen, from, account, visitor, leo, maya, got, nextLi
 type Linked = { s: Session; side: Side };
 
 /** A chat outside this site. It has no Maya beside it and nowhere to ask for a face. */
-export type Outside = { hello?: string };
+export type Outside = { via?: Via; hello?: string };
 
 /** Told by name, because two parts of the server can each have their own copy of this file. */
 export class Busy extends Error { name = "PennyBusy"; }
@@ -165,6 +165,11 @@ export function createDemo(money: Money, keep: Keep) {
     keep.drop(CHAT, s.id);
   }
 
+  /** Lets go of whoever has not been here for long. */
+  function sweep(now = Date.now()) {
+    for (const s of sessions.values()) if (now - s.seen > (s.used ? IDLE : UNUSED) && !s.jobs.length) forget(s);
+  }
+
   const isLinked = (s: Session) => Object.keys(s.linked).length > 0;
   /** Nobody loses anything when this one goes. */
   const isEmpty = (s: Session) => !s.visitor && !s.opening && !s.jobs.length && !isLinked(s);
@@ -173,7 +178,7 @@ export function createDemo(money: Money, keep: Keep) {
   function open(from?: string, instead?: Session, outside?: Outside): Session {
     const now = Date.now();
     if (instead) forget(instead);
-    for (const s of sessions.values()) if (now - s.seen > (s.used ? IDLE : UNUSED) && !s.jobs.length) forget(s);
+    sweep(now);
     const all = [...sessions.values()].sort((a, b) => a.seen - b.seen);
     // one address only ever pushes out its own
     const theirs = from ? all.filter((s) => s.from === from && isEmpty(s)) : [];
@@ -187,16 +192,16 @@ export function createDemo(money: Money, keep: Keep) {
     const s: Session = {
       id: randomUUID(), ref: randomUUID(), seen: now, from, texts: instead?.texts ?? [], account: newAccount({ balance: START, rateMicros: 0 }),
       leo: [], maya: [], got: [], nextLine: 1, jobs: [], work: Promise.resolve(),
-      // starting over keeps the same person's Telegram
+      // starting over keeps the same person's chats
       linked: instead?.linked ?? {},
-      // nobody opens a chat on Telegram by loading a page, and from then on a friend may want to pay them
+      // nobody opens a chat outside this site by loading a page, and from then on a friend may want to pay them
       used: !!outside || (!!instead && isLinked(instead)),
     };
     sessions.set(s.id, s);
     touch(s);
     if (outside) {
       s.account.noFace = true;
-      if (outside.hello) add(s, "leo", { id: s.nextLine++, kind: "text", from: "penny", text: outside.hello, via: "telegram", hello: true });
+      if (outside.hello) add(s, "leo", { id: s.nextLine++, kind: "text", from: "penny", text: outside.hello, via: outside.via, hello: true });
     } else {
       penny(s, "leo", `Hi ${ME.name}. You have ${usd(START)} to try me with. Who are we paying?`);
       penny(s, "maya", "Hi Maya. I'll text you when money lands.");
@@ -267,6 +272,8 @@ export function createDemo(money: Money, keep: Keep) {
     if (from === "maya") return void penny(s, "maya", handleReceiver(s.got, words), via);
     if (!visitorOf(s)) return void penny(s, "leo", "A lot of people are trying me right now. Come back in a few minutes.", via);
     const m = await money.market();
+    // started over in the meantime: nobody would ever hear of a payment from here
+    if (find(s.id) !== s) return;
     // looked at only now, because a payment that failed may have been offered again while we waited
     const { draft } = s.account;
     const o = handleText({ ...s.account, rateMicros: m.rateMicros, euroRoom: m.euroRoom }, PEOPLE, words, Date.now(), !!draft && !seen(draft.id));
@@ -500,7 +507,7 @@ export function createDemo(money: Money, keep: Keep) {
     linked: { leo: s.linked.leo?.name, maya: s.linked.maya?.name },
   });
 
-  // ---------- the same account on Telegram ----------
+  // ---------- the same account in another chat ----------
 
   function linkCode(s: Session, side: Side) {
     hear(s);
@@ -510,21 +517,21 @@ export function createDemo(money: Money, keep: Keep) {
   }
   /** Whether a code would work, for asking first. */
   const codeWorks = (code: string) => !!find(codes.look(code)?.chat);
-  /** One Telegram chat is on one account, and one side of an account is on one Telegram chat. */
-  function link(code: string, chat: number, name: string): Linked | null {
+  /** One chat is on one account, and one side of an account is on one chat outside this site. `app` is where that chat is. */
+  function link(code: string, chat: number | string, name: string, app = "Telegram"): Linked | null {
     const made = codes.use(code), s = find(made?.chat);
     if (!made || !s) return null;
     const old = linkedTo(chat);
     if (old) unlink(old.s, old.side);
     s.linked[made.side] = { chat, name };
-    penny(s, "leo", made.side === "leo" ? "You can text me from Telegram now, too." : "Maya is on Telegram now.");
+    penny(s, "leo", made.side === "leo" ? `You can text me from ${app} now, too.` : `Maya is on ${app} now.`);
     return { s, side: made.side };
   }
   function unlink(s: Session, side: Side) {
     delete s.linked[side];
     touch(s);
   }
-  function linkedTo(chat: number): Linked | undefined {
+  function linkedTo(chat: number | string): Linked | undefined {
     for (const s of sessions.values())
       for (const side of ["leo", "maya"] as const) if (s.linked[side]?.chat === chat) return { s, side };
   }
@@ -539,7 +546,7 @@ export function createDemo(money: Money, keep: Keep) {
   }
 
   return {
-    open, find, text, other, button, give, cannotSend, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, codeWorks, link, unlink, linkedTo, warmUp: money.warmUp,
+    open, find, text, other, button, give, cannotSend, faceAsk, faceLearn, faceSend, limit, view, moving, linkCode, codeWorks, link, unlink, linkedTo, sweep, warmUp: money.warmUp,
     /** Called with a chat after anything in it changed, once that is on disk. */
     watch: (tell: (s: Session) => void) => void watchers.push(tell),
   };

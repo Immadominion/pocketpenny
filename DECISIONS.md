@@ -91,7 +91,7 @@ A new server that finds a payment without an ending looks for it on the network 
 
 Plain code, no model. It was built from messy messages, and those are the tests. A yes has to be the whole message, spelled as a yes, and typed while that payment was on the screen. Spelling slips can stop a payment but never send one. Names have to match someone Leo knows, or Penny asks. The note Maya sees is one short line with no links, so nobody can hide a message in it.
 
-## 8. Telegram
+## 8. Telegram and iMessage
 
 The bot is written and tested against a stand-in, `scripts/pretend-telegram.mjs`. It has not met Telegram itself, because that needs a token.
 
@@ -147,6 +147,62 @@ Then three friends made seven payments with real test money, and the server was 
 - [$5 to somebody who had just joined Penny](https://stellar.expert/explorer/testnet/tx/3cf8296c8c786d0fded04602c34e66762fa14b8b4b4801b1cdbe264964291fa9). The yes typed before they joined did nothing.
 - [$2](https://stellar.expert/explorer/testnet/tx/f20740191771741e1351a33d79d42fe97844dccd4d70d82ecae1b902b8830272) and [$6](https://stellar.expert/explorer/testnet/tx/98c50442d30c37784f1caae1f296e06a6d7deedd6fd2c73ffc226a2f4736c71b), said yes to at the same moment.
 - [$1](https://stellar.expert/explorer/testnet/tx/93d90c4d733f0cad1aa84f471ffeb49c4b01813687cbd4feb96f6f3186b67b27), after the group got a new id, killed after 1.2 seconds. The yes from before the move did nothing.
+
+### On iMessage
+
+Written and tested against a stand-in, `scripts/pretend-sendblue.mjs`. It has not met Sendblue or a real iPhone.
+
+**The same Penny.** What a private chat is lives in one place, `lib/chat/chats.ts`, for Telegram and iMessage both. Each app adds only what is different about it. Each phone starts as its own Leo with $100, or joins an app account with a code.
+
+**A yes is typed, so it has to be to the right question.** Telegram numbers its messages. Texts have only their times. A typed yes approves a payment only when all of this is true:
+
+- It came as an iMessage.
+- It came after the newest read-back in that chat, by the phone's clock and by ours.
+- Sendblue says that read-back went out. If it was lost, or Sendblue does not answer, Penny asks again.
+- Sendblue's list shows nothing they sent in between that has not reached us. So "make it 10" and then "yes" cannot pay the old amount because the first text was late.
+- Nothing older from Penny is still on its way. It would land under the read-back, and the yes be to that.
+- If they used iMessage's reply, it points at that read-back. That also proves it arrived.
+
+If Sendblue never lets an account ask those things, the clocks alone decide. If it did before and now says no, that is a no.
+
+**SMS does nothing.** An SMS can be sent in anybody's name. So Penny opens no account for one, takes no code from one, and approves nothing. She answers once a minute at most: "SMS can be faked, so I only act on iMessage. Turn it on and send that again." She keeps nothing of it, not even the number, and it takes no place in the real person's chat. At most 20 people a minute get that answer, because it goes to whatever number the sender made up. The same for RCS, and for a text that does not say what it is.
+
+**A code** needs its own words. After "Is it yours?" the answer is "it's mine". A plain yes gets asked for those words, so nobody lands on a stranger's account out of habit.
+
+**Phone numbers.**
+
+- A chat is filed under a keyed hash of the number, made with Penny's own secret. The same number always gives the same name, and the name does not give the number back.
+- The number itself is kept once, encrypted with a key from that secret, and opened only for the request that sends an answer. It goes when its account goes: after a week of nobody using it.
+- What a text said is dropped from the journal once it has been dealt with. The chat itself is kept like every other chat, without the number.
+- Errors and logs hold a status and Sendblue's own fixed word, never what they wrote out. The app calls the chat "iMessage", not by its number.
+- Whoever has both `penny.db` and the secret can open the numbers. And Sendblue sees every number and every text, because they carry them.
+
+**The way in** is an address that ends in 43 characters made from the webhook secret, and the secret itself in a header. Both are compared in constant time. Anything wrong gets the same 404 as when Penny is not on iMessage at all. She never answers 410, because Sendblue then forgets the address. Without a secret of at least 24 characters she does not start there.
+
+**Sent is not arrived.** Sendblue takes a text first and sends it later.
+
+- An answer, a read-back or news of a payment that they did not take is owed, and tried again until they do. A remark about a code, or about having been away, is tried for a few seconds and let go.
+- One they took is looked up after 15 seconds, one minute and five minutes. If it was lost, it goes once more, but only while it is still the newest one in the chat. An old question on top of a newer one would get the wrong yes. News of a payment goes again either way.
+- Texts cannot be changed afterwards. So Penny does not text "Sending". She texts "Sent" when the money has landed, with the receipt.
+- A receipt is an address of ours, `/receipt/...`, that goes on to the public ledger.
+
+**A text twice, late, or during a restart.** Each one is written down before Sendblue hears that we have it, under its own number, so the second time is nothing new. After a restart Penny finishes what was written down, and asks Sendblue for the last hour, because they stop trying after a few minutes. If they are away too, she goes on asking for a quarter of an hour. Older than five minutes, she asks to hear it again.
+
+**What cannot be told apart.** A forwarded iMessage looks typed. So a yes that somebody forwards to Penny, themselves, is a yes.
+
+**Words Sendblue keeps for itself.** Their documents say that a text like "stop", "cancel" or "end" makes them block us from answering until that person texts "start". Penny takes those as a no as well, but she cannot say so. If a payment was already on its way, it lands, and she tells them once they are back. "No" and "not now" are fine.
+
+**Not on the site.** Only phones added at Sendblue get through, so visitors are sent to Telegram or the two chats. The number is shown at `/app?imessage` alone, an address to hand to the people who were added. It is unlisted, not secret.
+
+**Not known until it meets the real one:** whether numbers outside the US work on the free plan, how soon Sendblue says that a text has arrived, whether two texts can arrive in the other order, and whether an SMS "stop" in somebody's name also silences their iMessages.
+
+**Tested on 24 Dec** with that stand-in and test money:
+
+- `node scripts/pretend-sendblue.mjs` plays two people through SMS, forged texts, a group, a text twice, late texts, a bad day at Sendblue, a "stop" in the middle of a payment, and linking with the app. Nothing was paid twice, and all three accounts matched the public ledger. No phone number was in what she printed or in her file.
+- The server was killed 0.06 seconds after a yes ([`7ec0de73…b1d6`](https://stellar.expert/explorer/testnet/tx/7ec0de738654cac3ddbb8f2dc0e5f4054dd4a1bae92d388afa69b7f1f632b1d6)) and 2.6 seconds after one ([`4389c764…97c4`](https://stellar.expert/explorer/testnet/tx/4389c764abd279654ad976124b8ec995f57a531064c60b3d39593c6ae01e97c4)). Each was paid once, and told once.
+- "Make it 2" was sent while she was away and she was never told of it. She found it, and paid $2, not $1 ([`662e509c…dc62`](https://stellar.expert/explorer/testnet/tx/662e509c1a02a2aa50baf5383d097a6e6a7b6e2c195112b9384fbb2eed26dc62)).
+- After "stop", Ben heard how his payment ended once he texted "start" ([`77a9982d…64b7`](https://stellar.expert/explorer/testnet/tx/77a9982dab3c438a5bbdb4ad42647df9e02e94164e81d4ccfdf39cfd24d764b7)).
+- We broke 96 of the rules in the code, one at a time, and a test caught each one. A review that tried to attack it found nine things to fix, none of which paid twice or gave away a number. Each has a test now.
 
 ## 9. One file, one server
 

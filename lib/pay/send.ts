@@ -8,6 +8,7 @@ import { payOnce, type Result, type Steps, type Tell, type Why } from "./once.ts
 import {
   FACE_RULE, REASON, Refused, addPasskey, askFor, balanceOf, faceSignature, hasPasskey, network, prepare, quote, sendDollars, sendEuros, toCents, units, type Approval,
 } from "./stellar.ts";
+import { EXPLORER_URL } from "../site.ts";
 import type { Agreed, Key, Signer } from "./signing.ts";
 import { addressOf, book, channelOf, leftDesk, penny, reserveEuros, retry, returnEuros, withChannel, type Visitor } from "./treasury.ts";
 import net from "./network.json" with { type: "json" };
@@ -74,7 +75,7 @@ async function deliver(v: Visitor, o: Order, byFace: boolean, approve: (agreed: 
     landed({ hash, euros }) {
       if (inEuros) leftDesk(euros ?? units(o.eurCents!));
       return {
-        status: "landed", ...(hash ? { receipt: `https://stellar.expert/explorer/testnet/tx/${hash}` } : {}),
+        status: "landed", ...(hash ? { receipt: EXPLORER_URL + hash } : {}),
         ...(inEuros ? { eurCents: euros != null ? toCents(euros) : o.eurCents } : {}),
       };
     },

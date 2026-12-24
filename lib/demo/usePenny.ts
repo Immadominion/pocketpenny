@@ -8,8 +8,8 @@ import type { Side } from "./link";
 export type Who = Side;
 type Face = { make: string } | { credentialId: string; challenges: string[] };
 export type Code = { code: string; until: number };
-/** `telegram` is the bot's name, when Penny is on Telegram. */
-type Seen = View & { telegram?: string };
+/** `telegram` is the bot's name, when Penny is on Telegram. `imessage` is her number, for whoever was invited there. */
+type Seen = View & { telegram?: string; imessage?: string };
 type Answer = Seen & { face?: Face; code?: Code };
 /** A text of theirs. The key goes along, so the server knows it when it comes twice.
     So does the payment that was on the screen, so a yes sent again can never mean a newer one. */
@@ -21,7 +21,8 @@ class Failed extends Error {
 }
 type Body = { do: string; [more: string]: unknown };
 async function ask(body?: Body): Promise<Answer> {
-  const res = await fetch("/api/penny", {
+  const invited = new URLSearchParams(window.location.search).has("imessage");
+  const res = await fetch(`/api/penny${invited ? "?imessage" : ""}`, {
     ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
     // a passkey takes a payment of its own to add. Anything else is quick or lost.
     signal: AbortSignal.timeout(body?.do.startsWith("face") ? 180_000 : 30_000),

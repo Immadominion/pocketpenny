@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { smallBody } from "@/lib/body";
 import { whoIsAsking } from "@/lib/demo/address";
 import { IDLE, isBusy } from "@/lib/demo/demo";
 import type { Side } from "@/lib/demo/link";
 import { demo } from "@/lib/demo/live";
+import { imessageNumber } from "@/lib/imessage/live";
 import { telegramName } from "@/lib/telegram/live";
 
 export const runtime = "nodejs";
@@ -12,22 +14,10 @@ const COOKIE = "penny";
 const MAX_BODY = 12_000;
 const no = (status: number, error: string) => NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 
-/** Stops reading as soon as it is too long, whatever the sender said about its size. */
-async function smallBody(req: NextRequest): Promise<string | null> {
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return null;
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  const reader = req.body?.getReader();
-  for (let next = await reader?.read(); next && !next.done; next = await reader!.read()) {
-    size += next.value.length;
-    if (size > MAX_BODY) { await reader!.cancel(); return null; }
-    parts.push(next.value);
-  }
-  return Buffer.concat(parts).toString("utf8");
-}
-
 function answer(req: NextRequest, session: ReturnType<ReturnType<typeof demo>["open"]>, extra: object = {}) {
-  const res = NextResponse.json({ ...demo().view(session), telegram: telegramName(), ...extra }, { headers: { "Cache-Control": "no-store" } });
+  // only people Joel added can text Penny there, so the page says nothing of it unless it was opened with his invitation
+  const imessage = req.nextUrl.searchParams.has("imessage") ? imessageNumber() : undefined;
+  const res = NextResponse.json({ ...demo().view(session), telegram: telegramName(), imessage, ...extra }, { headers: { "Cache-Control": "no-store" } });
   res.cookies.set(COOKIE, session.id, {
     httpOnly: true, sameSite: "lax", path: "/", maxAge: IDLE / 1_000,
     // anything but a plain http visit, which only happens on your own machine or network
@@ -55,7 +45,7 @@ function fromHere(req: NextRequest): boolean {
 
 export async function POST(req: NextRequest) {
   if (!fromHere(req)) return no(403, "not from here");
-  const raw = await smallBody(req);
+  const raw = await smallBody(req, MAX_BODY);
   if (raw == null) return no(413, "too long");
   let body: Record<string, unknown>;
   try { body = JSON.parse(raw); } catch { return no(400, "not understood"); }
@@ -83,7 +73,7 @@ export async function POST(req: NextRequest) {
       d.limit(mine, body.cents as number);
       return answer(req, mine);
     }
-    if (body.do === "link") return telegramName() ? answer(req, mine, { code: d.linkCode(mine, side(body.side)) }) : no(404, "not on Telegram");
+    if (body.do === "link") return telegramName() || imessageNumber() ? answer(req, mine, { code: d.linkCode(mine, side(body.side)) }) : no(404, "in no chat app");
     if (body.do === "unlink") {
       d.unlink(mine, side(body.side));
       return answer(req, mine);

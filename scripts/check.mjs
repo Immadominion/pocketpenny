@@ -1,6 +1,7 @@
 /* Looks at a live Penny from outside, the way a visitor and a chat app would:
      npm run check -- https://its.address
-   It only reads. The one thing it sends is a text from a made-up site, which Penny has to turn away. */
+   It only reads. What it sends is a text from a made-up site, and one that pretends to come
+   from iMessage. Penny has to turn both away. */
 const base = process.argv[2];
 if (!base || !URL.canParse(base)) {
   console.error("Which address? npm run check -- https://its.address");
@@ -88,6 +89,9 @@ say(!front.headers.has("set-cookie"), "looking at a page leaves no cookie");
 // empty on purpose: were it let in, there would still be nothing in it to do
 const stranger = await get("/api/penny", { method: "POST", headers: { origin: "https://somewhere-else.example", "content-type": "application/json" }, body: "{}" });
 say(stranger.status === 403, "another site cannot text Penny for you", `${stranger.status || stranger.why}`);
+// the same answer whether Penny is on iMessage or not, so this does not say which. A 410 would make the real sender forget her.
+const forged = await get("/api/imessage/not-the-address", { method: "POST", headers: { "sb-signing-secret": "not-the-secret", "content-type": "application/json" }, body: "{}" });
+say(forged.status === 404, "nobody can make up an iMessage", `${forged.status || forged.why}`);
 
 // ---------- what a chat shows when somebody sends the link ----------
 for (const at of PAGES) {

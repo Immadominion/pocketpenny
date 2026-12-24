@@ -57,6 +57,22 @@ test("two visitors at once keep their own money and chats", async () => {
   assert.equal(money(b.maya).length, 1);
 });
 
+test("started over while Penny was looking up the rate: the yes from before pays nothing", async () => {
+  let rate = () => {}, slow = false;
+  const market = { rateMicros: 934_632, euroRoom: 2_300, fresh: true };
+  const { demo, orders, keep } = pretend({ market: () => (slow ? new Promise((r) => { rate = () => r(market); }) : Promise.resolve(market)) });
+  const s = demo.open();
+  await texts(demo, s, "leo", "send dad 5");
+  slow = true;
+  const yes = texts(demo, s, "leo", "yes");
+  demo.open(undefined, s);
+  rate();
+  await yes;
+  await tick();
+  assert.deepEqual([orders, demo.moving(s)], [[], false]);
+  assert.equal(keep.get("chat", s.id), undefined);
+});
+
 test("starting over is a new chat, and one address cannot use up all the accounts", async () => {
   const { demo } = pretend();
   let s = demo.open("1.2.3.4");

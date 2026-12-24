@@ -11,5 +11,6 @@ export async function register() {
       process.exit(1);
     }
     (await import("./lib/telegram/live")).startTelegram();
+    (await import("./lib/imessage/live")).startIMessage();
   }
 }

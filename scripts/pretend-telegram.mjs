@@ -25,11 +25,8 @@
    milliseconds after the last line, and starts it again. "ada leaves", "ben is now Ada" and "group moves"
    do what they say. Telegram's rule is kept: Penny gets commands and replies to her, never the talk. */
 
-import { spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { ownPenny, pause } from "./own-penny.mjs";
 
 const inGroup = process.argv[2] === "group";
 const lines = process.argv.slice(inGroup ? 3 : 2);
@@ -52,8 +49,7 @@ const script = lines.length ? lines : inGroup ? [
   "did maya get it", "send dad 60", "5", "yh", "how much do i have left",
 ];
 
-const PORT = 5214, SITE = inGroup ? `http://127.0.0.1:${PORT}` : process.env.PENNY_URL ?? "http://127.0.0.1:5210";
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const SITE = process.env.PENNY_URL ?? "http://127.0.0.1:5210";
 const penny = { id: 1, is_bot: true, first_name: "Penny", username: "pretend_penny" };
 const people = {
   joel: { id: 11, is_bot: false, first_name: "Joel", username: "joel" },
@@ -131,34 +127,11 @@ const now = () => Math.floor(Date.now() / 1_000);
 
 // ---------- Penny herself, when this script is the one that starts her ----------
 
-const home = inGroup ? mkdtempSync(join(tmpdir(), "penny-group-")) : "";
-if (inGroup && existsSync(".penny-seed")) copyFileSync(".penny-seed", join(home, ".penny-seed"));
-let server;
-async function start() {
-  const listening = new Promise((r) => { arrived = r; });
-  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", `${PORT}`], {
-    env: { ...process.env, PENNY_DATA: home, TELEGRAM_BOT_TOKEN: "1:pretend-token-pretend-token-pretend", TELEGRAM_API_URL: "http://localhost:5299" },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  server.stderr.on("data", (d) => process.stdout.write(`server        ${d}`));
-  await Promise.race([listening, pause(40_000).then(() => { throw new Error("Penny did not start"); })]);
-}
-const stop = () => new Promise((r) => { server.once("exit", r); server.kill("SIGKILL"); });
-
-// ---------- Leo's phone, with Penny's own app on it ----------
-
-let cookie = "", seen;
-async function app(body) {
-  const res = await fetch(`${SITE}/api/penny`, {
-    method: body ? "POST" : "GET", headers: { cookie, origin: SITE, "content-type": "application/json" },
-    ...(body ? { body: JSON.stringify({ ...body, seen }) } : {}),
-  });
-  cookie = res.headers.get("set-cookie")?.split(";")[0] ?? cookie;
-  if (!res.ok) throw new Error(`the app got ${res.status}`);
-  const view = await res.json();
-  seen = view.waiting?.id;
-  return view;
-}
+const own = ownPenny({
+  port: 5214, name: "group", site: inGroup ? undefined : SITE,
+  env: { TELEGRAM_BOT_TOKEN: "1:pretend-token-pretend-token-pretend", TELEGRAM_API_URL: "http://localhost:5299" },
+});
+const start = () => own.start(() => new Promise((r) => { arrived = r; }));
 
 // ---------- what people do ----------
 
@@ -211,10 +184,9 @@ async function step(line) {
   const who = inGroup ? name : "ada", chat = inGroup && !alone ? group : { id: people[who]?.id, type: "private" }, what = inGroup ? words : line;
   const inApp = !inGroup && /^app (.+)$/.exec(line), link = !inGroup && /^link (leo|maya)$/.exec(line);
   if (inApp || link) {
-    if (!cookie) await app();
-    if (link) return say("ada", `/start ${(await app({ do: "link", side: link[1] })).code.code.replace("-", "")}`, chat);
-    let view = await app({ do: "text", from: "leo", text: inApp[1] });
-    while (view.moving) { await pause(700); view = await app(); }
+    if (link) return say("ada", `/start ${(await own.app({ do: "link", side: link[1] })).code.code.replace("-", "")}`, chat);
+    let view = await own.app({ do: "text", from: "leo", text: inApp[1] });
+    while (view.moving) { await pause(700); view = await own.app(); }
     const last = view.leo.findLast((l) => l.from !== "me");
     console.log(`app    Penny: ${last.kind === "text" ? last.text : last.status}   ($${view.balance / 100} left, linked to ${JSON.stringify(view.linked)})`);
     lastHeard = Date.now();
@@ -250,7 +222,7 @@ for (const [i, line] of script.entries()) {
   const plug = /^plug (\d+)$/.exec(script[i + 1] ?? "");
   if (plug) {
     await pause(Number(plug[1]));
-    await stop();
+    await own.stop();
     console.log(`> the server is stopped ${plug[1]} ms later, and started again`);
     await start();
     lastHeard = Date.now() + 2_000;
@@ -262,21 +234,9 @@ if (!inGroup) { console.log(`Yes buttons left: ${yeses}`); process.exit(0); }
 
 // ---------- the ledger's word against Penny's ----------
 
-await stop();
-const { DatabaseSync } = await import("node:sqlite");
-const { balanceOf, net } = await import("../lib/pay/stellar.ts");
-const db = new DatabaseSync(join(home, "penny.db"));
-const rows = (kind) => db.prepare("SELECT id, value FROM kept WHERE kind = ?").all(kind).map((r) => JSON.parse(r.value));
+await own.stop();
 console.log("");
-let wrong = 0;
-for (const chat of rows("chat")) {
-  const name = Object.keys(people).find((n) => chat.from === `tg${people[n].id}`);
-  let holds;
-  for (let n = 1; holds == null; n++) try { holds = Number(await balanceOf(net.dollar.contract, chat.visitor.account)) / 100_000; } catch (e) { if (n === 8) throw e; await pause(1_000 * n); }
-  const right = holds === chat.account.balance;
-  if (!right) wrong++;
-  console.log(`${right ? "Right" : "WRONG"}: ${name} has $${chat.account.balance / 100} says Penny, $${holds / 100} says the ledger. ${chat.account.sent.length} sent, ${chat.account.got?.length ?? 0} got.`);
-}
-console.log(`Yes buttons left: ${yeses}. Kept about groups: ${rows("telegram 1 chat group").length}. Its folder: ${home}`);
-db.close();
+const { wrong, rows, close } = await own.compare((chat) => Object.keys(people).find((n) => chat.from === `tg${people[n].id}`));
+console.log(`Yes buttons left: ${yeses}. Kept about groups: ${rows("telegram 1 chat group").length}. Its folder: ${own.home}`);
+close();
 process.exit(wrong ? 1 : 0);

@@ -10,10 +10,18 @@ import { Sheet } from "./Sheet";
 
 const SIDES = [["leo", ME.name, ME.photo], ["maya", "Maya", personById("maya")!.photo]] as const;
 
-/** Puts Telegram on this same account. Whoever texts the code to Penny becomes Leo there, or Maya. */
-export function TelegramSheet({ open, bot, linked, link, unlink, onClose }: {
+/** Where Penny can be texted: a bot's name on Telegram, or her number on iMessage. */
+export type There = { app: "Telegram" | "iMessage"; to: string };
+/** +12025550100, the way people write it, and never cut in two at the end of a line. */
+const written = (number: string) => number.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "+1\u00a0($1)\u00a0$2-$3");
+/** Opens their chat with Penny, with the code already in it. */
+const chatWith = ({ app, to }: There, code?: string) =>
+  app === "iMessage" ? `sms:${to}${code ? `?&body=${code}` : ""}` : `https://t.me/${to}${code ? `?start=${code.replace("-", "")}` : ""}`;
+
+/** Puts a chat app on this same account. Whoever texts the code to Penny becomes Leo there, or Maya. */
+export function LinkSheet({ open, there, linked, link, unlink, onClose }: {
   open: boolean;
-  bot: string;
+  there: There;
   linked: View["linked"];
   link(side: Side): Promise<Code | null>;
   unlink(side: Side): Promise<unknown>;
@@ -22,7 +30,7 @@ export function TelegramSheet({ open, bot, linked, link, unlink, onClose }: {
   const [side, setSide] = useState<Side>("leo");
   const [code, setCode] = useState<(Code & { side: Side }) | null>(null);
   const [left, setLeft] = useState(0);
-  const on = linked[side], mine = code?.side === side ? code : null;
+  const on = linked[side], chat = on === "iMessage" ? on : `${on}'s chat`, mine = code?.side === side ? code : null;
 
   // a code for whoever is picked, as soon as they are
   useEffect(() => {
@@ -48,13 +56,13 @@ export function TelegramSheet({ open, bot, linked, link, unlink, onClose }: {
   }, [mine]);
 
   return (
-    <Sheet open={open} onClose={onClose} title="Penny on Telegram.">
+    <Sheet open={open} onClose={onClose} title={`Penny on ${there.app}.`}>
       <p className="mt-1.5 text-[17px] leading-relaxed text-ink/60">
         {on
-          ? side === "leo" ? `${on}'s chat has this same money.` : `Maya's money lands in ${on}'s chat.`
-          : `Text this to @${bot}, nobody else. ${side === "leo" ? "Same money in both." : "Maya's money lands there."}`}
+          ? side === "leo" ? `${chat} has this same money.` : `Maya's money lands in ${chat}.`
+          : `Text this to ${there.app === "iMessage" ? written(there.to) : `@${there.to}`}, nobody else. ${side === "leo" ? "Same money in both." : "Maya's money lands there."}`}
       </p>
-      <div role="group" aria-label="Whose Telegram" className="mt-6 grid grid-cols-2 gap-0.5 rounded-full bg-mist p-[3px]">
+      <div role="group" aria-label={`Whose ${there.app}`} className="mt-6 grid grid-cols-2 gap-0.5 rounded-full bg-mist p-[3px]">
         {SIDES.map(([who, label, photo]) => (
           <button
             key={who}
@@ -88,12 +96,11 @@ export function TelegramSheet({ open, bot, linked, link, unlink, onClose }: {
         </button>
       ) : (
         <a
-          href={`https://t.me/${bot}${mine ? `?start=${mine.code.replace("-", "")}` : ""}`}
-          target="_blank"
-          rel="noreferrer"
+          href={chatWith(there, mine?.code)}
+          {...(there.app === "Telegram" ? { target: "_blank", rel: "noreferrer" } : {})}
           className="press flex h-14 w-full items-center justify-center rounded-[20px] bg-night text-[17px] font-bold text-white"
         >
-          Open Telegram
+          Open {there.app === "iMessage" ? "Messages" : there.app}
         </a>
       )}
     </Sheet>

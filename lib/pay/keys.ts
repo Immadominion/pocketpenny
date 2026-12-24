@@ -1,7 +1,7 @@
 /* Every key the demo holds comes from one secret. It is made on first run and
    kept in a file git ignores, or given as PENNY_SEED where the site is hosted. */
 
-import { createECDH, createHmac, createPrivateKey, randomBytes, sign as nodeSign } from "node:crypto";
+import { createCipheriv, createDecipheriv, createECDH, createHmac, createPrivateKey, randomBytes, sign as nodeSign } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
@@ -32,6 +32,17 @@ const derive = (label: string) => createHmac("sha256", (seed ??= readSeed())).up
 
 /** Stands for something we need to recognise again but not to know, like a visitor's address or a code. */
 export const nameless = (what: string) => derive(`nameless ${what}`).toString("base64url").slice(0, 22);
+
+/** For the little we have to know again and nobody else should read, like where to send an answer. */
+export function sealed(what: string): string {
+  const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", derive("sealed"), iv);
+  return Buffer.concat([iv, c.update(what, "utf8"), c.final(), c.getAuthTag()]).toString("base64url");
+}
+export function unsealed(box: string): string {
+  const all = Buffer.from(box, "base64url"), d = createDecipheriv("aes-256-gcm", derive("sealed"), all.subarray(0, 12));
+  d.setAuthTag(all.subarray(-16));
+  return Buffer.concat([d.update(all.subarray(12, -16)), d.final()]).toString("utf8");
+}
 
 export const keypair = (label: string) => Keypair.fromRawEd25519Seed(derive(label));
 

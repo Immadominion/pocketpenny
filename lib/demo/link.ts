@@ -1,8 +1,8 @@
 /* One account in two places. The app shows a code, and whoever texts it to Penny
-   from Telegram gets that chat joined to the account.
+   from Telegram, or from iMessage, gets that chat joined to the account.
 
    A code works once, for ten minutes, and a new one replaces the old. There are
-   about 400 billion of them, and a Telegram account gets five wrong tries an
+   about 400 billion of them, and a chat gets five wrong tries an
    hour, so guessing one that happens to be alive does not work.
 
    Anybody can send somebody else a link with a code in it. So a code only makes

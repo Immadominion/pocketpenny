@@ -9,6 +9,9 @@ export const APP_URL = "/app";
 /** Leo's and Maya's chats, side by side. */
 export const TRY_URL = "/try";
 
+/** Where the test network shows a payment. A text says our own address for it instead: `/receipt/` and the same end. */
+export const EXPLORER_URL = "https://stellar.expert/explorer/testnet/tx/";
+
 /** Opens a chat with Penny once a bot exists. Until then it opens the two chats,
     so the button is never dead. */
 export const TEXT_PENNY_URL = process.env.NEXT_PUBLIC_TEXT_PENNY_URL || TRY_URL;

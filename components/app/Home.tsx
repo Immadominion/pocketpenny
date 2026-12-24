@@ -9,7 +9,7 @@ import { usd } from "@/lib/money";
 import { ME, PEOPLE } from "@/lib/people";
 import { Balance } from "./Balance";
 import { LimitSheet } from "./LimitSheet";
-import { TelegramSheet } from "./TelegramSheet";
+import { LinkSheet, type There } from "./LinkSheet";
 
 /* One screen. The money is on top, and everything that happens to it is a
    message underneath, with one box to say what you want. */
@@ -44,13 +44,17 @@ export default function Home() {
   };
 
   const openLink = (open: boolean) => { setLinkOpen(open); setLinking(open); };
+  // Telegram is open to everybody. Her number is only told to somebody who came with the invitation.
+  const there: There | null = view?.imessage ? { app: "iMessage", to: view.imessage } : view?.telegram ? { app: "Telegram", to: view.telegram } : null;
+  const invited = !!view?.imessage;
+  useEffect(() => { if (invited) { setLinkOpen(true); setLinking(true); } }, [invited, setLinking]);
 
   return (
     <div ref={root} className="app-root">
       <header className="flex h-14 shrink-0 items-center justify-between px-5">
-        {view?.telegram ? (
-          <button type="button" onClick={() => openLink(true)} aria-label="Penny on Telegram" className="press rounded-full">
-            <Face src={ME.photo} size={44} app="telegram" ring="ring-[#F1F1F2]" priority />
+        {there ? (
+          <button type="button" onClick={() => openLink(true)} aria-label={`Penny on ${there.app}`} className="press rounded-full">
+            <Face src={ME.photo} size={44} app={there.app === "iMessage" ? "imessage" : "telegram"} ring="ring-[#F1F1F2]" priority />
           </button>
         ) : (
           <Face src={ME.photo} size={44} priority />
@@ -117,8 +121,8 @@ export default function Home() {
         onChange={(v) => setShownLimit(v * 100)}
         onClose={closeLimit}
       />
-      {view?.telegram && (
-        <TelegramSheet open={linkOpen} bot={view.telegram} linked={view.linked} link={link} unlink={unlink} onClose={() => openLink(false)} />
+      {there && (
+        <LinkSheet open={linkOpen} there={there} linked={view!.linked} link={link} unlink={unlink} onClose={() => openLink(false)} />
       )}
     </div>
   );

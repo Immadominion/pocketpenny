@@ -34,9 +34,23 @@ npm run kill      # kills its own server in the middle of eight payments, then c
 node scripts/pretend-telegram.mjs group
 ```
 
+And this one, where two people text Penny on a pretend iMessage, with SMS, forged texts, lost ones and late ones among them:
+
+```bash
+node scripts/pretend-sendblue.mjs
+```
+
 The first run fetches five font files from Fontshare, because their licence does not let us keep them here. Without a connection Penny still works, in your system's letters. `npm run fonts` tries again.
 
 No environment variables are needed. They are all listed in `.env.example`. To put Penny on Telegram, set `TELEGRAM_BOT_TOKEN` and start it again.
+
+To put her on iMessage you need an account with Sendblue, who carry iMessages for a server. Set the four `SENDBLUE_` variables, start her on an https address, and tell Sendblue where she is, once:
+
+```bash
+node scripts/imessage-webhook.mjs https://where-penny-lives
+```
+
+On their free plan only phones you added there can text her, so the site does not offer iMessage to visitors. The people you added open `/app?imessage` to put iMessage on the same account as the app.
 
 ## Put it online
 
@@ -69,7 +83,7 @@ Plain code reads the texts and decides, in `lib/brain`. No model is involved.
 ## What is not done, or is pretend for now
 
 - **It is test money.** Each visitor gets an account with $100 in test dollars. The euros come from a small stock we put there, and go back to it after each payment so the next person can use them.
-- **Leo and Maya are made up, and so are their chat apps.** The Telegram bot, its group chats, and linking it to the app have only met a stand-in for Telegram (`scripts/pretend-telegram.mjs`), because it needs a token. Penny is not on iMessage. "Text Penny" opens the two chats until there is a bot.
+- **Leo and Maya are made up, and so are their chat apps.** The Telegram bot, its group chats, and linking it to the app have only met a stand-in for Telegram (`scripts/pretend-telegram.mjs`), because it needs a token. iMessage has only met a stand-in too (`scripts/pretend-sendblue.mjs`), so Penny is not on iMessage yet. "Text Penny" opens the two chats until there is a bot.
 - **Our server opens each demo account and keeps an owner key to it**, even after a visitor adds their own passkey. In a real product the passkey would be the only owner from the start.
 - Face ID has been tried with a stand-in key in the browser, not yet with a real face on a real phone.
 - A demo account that nobody uses for a week is forgotten.
@@ -82,7 +96,7 @@ How it was decided, what was tried, and the transactions: `DECISIONS.md`. The co
 ## What existed before the hackathon
 
 - **The landing is adapted from Plinth**, a site by the same maker from July 2026: the bridge scene, road, vans, scroll, cursor, buttons, fonts, and the frames of the sections below. The words and pictures are new.
-- That is about a fifth of the code here, all of it in the landing and the shared styles. The chats, the app, Telegram, the payments, the desk contract and the account contract were written during the hackathon.
+- That is about a fifth of the code here, all of it in the landing and the shared styles. The chats, the app, Telegram, iMessage, the payments, the desk contract and the account contract were written during the hackathon.
 - The account is built on OpenZeppelin's `stellar-accounts`. The spending limit and the two key checkers are theirs, unchanged.
 - The van model was generated with Tripo for Plinth. Here its badge and number plate are replaced.
 
