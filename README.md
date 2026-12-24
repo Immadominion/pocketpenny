@@ -83,7 +83,7 @@ The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. Ev
 
 ## Put it online
 
-One server that stays on, with a disk. The `Dockerfile` builds and starts it, and `railway.json` points Railway at it. Add a volume, set `PENNYWISE_SEED`, `NEXT_PUBLIC_MONEY` and `NEXT_PUBLIC_SITE_URL`, and deploy. Then look at it from outside:
+One server that stays on, with a disk. The `Dockerfile` builds and starts it, and `/api/health` says whether it is up. Never run two copies. Add a volume, set `PENNYWISE_SEED`, `NEXT_PUBLIC_MONEY` and `NEXT_PUBLIC_SITE_URL`, and deploy. Then look at it from outside:
 
 ```bash
 npm run check -- https://your-address
