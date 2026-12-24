@@ -1,9 +1,9 @@
-# Penny: how it looks
+# Pennywise: how it looks
 
 One page. If a screen disagrees with this, the screen is wrong.
 
 ## Two places, one Pennywise
-- **The landing is the road.** A bridge at dusk, yellow vans, one huge line of type. It is loud and has one job: text Penny.
+- **The landing is the road.** A bridge at dusk, yellow vans, one huge line of type. It is loud and has one job: text Pennywise.
 - **The app is quiet.** One screen: your money, your people, what happened, one box. No tab bar, no send form.
 
 The two share the coin, the green, the sky, and the bubble. Nothing else.
@@ -42,7 +42,7 @@ Every number is tabular, so it keeps its width while it changes.
 - With reduced motion on, things appear in place.
 
 ## The coin
-Penny is a copper coin shaped like a speech bubble. The face is always calm. Penny appears once per view, never as a pattern, and never next to an amount as if it were the currency.
+The face of Pennywise is a copper coin shaped like a speech bubble. The face is always calm. It appears once per view, never as a pattern, and never next to an amount as if it were the currency.
 
 ## Words
 Fewest words, the way you would say it to a friend. No chain or company names, no "secure" or "seamless", no emoji. The exact lines are fixed before a screen is drawn.
