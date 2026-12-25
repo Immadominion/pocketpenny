@@ -15,7 +15,7 @@ import { takeOut, type Account } from "../brain/brain.ts";
 import { fitting, nameTrouble, tidyName } from "../brain/names.ts";
 import { cleanNote } from "../brain/read.ts";
 import { total } from "../brain/say.ts";
-import { appOf, inWords, type AppId, type Handle } from "../handles.ts";
+import { appOf, inWords, sameHandle, type AppId, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
 import { tidyLook, type Look } from "../looks.ts";
 import { usd, type Cents } from "../money.ts";
@@ -31,6 +31,8 @@ import { bare, createUsernames, type From } from "./usernames.ts";
 export type House = {
   /** whether Pennywise has started, and one more account can be opened */
   room(): boolean;
+  /** there is no room only because the server has just started */
+  soon?(): boolean;
   holds(account: string): Promise<{ dollars: Cents; euros: Cents }>;
   saltFor(credentialId: string): string;
   addressFor(salt: string): string;
@@ -103,7 +105,13 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     return name;
   }
 
-  const friendsOf = (s: Member) => s.me.friends.map((f) => f.name);
+  /** What they call people. A name somebody gave themselves keeps nobody else from having it. */
+  const friendsOf = (s: Member) => s.me.friends.filter((f) => !f.given).map((f) => f.name);
+  /** Whoever gave themselves a name that is taken now goes by another one. */
+  function makeWay(s: Member) {
+    const taken = friendsOf(s);
+    for (const f of s.me.friends) if (f.given) taken.push((f.name = fitting(f.name, taken) ?? fitting("Friend", taken) ?? f.name));
+  }
   const invitesOf = (s: Member) => keep.all<Invite>(INVITE).filter(([, i]) => i.by === s.id);
 
   const room = () => members().length < rules.most && house.room();
@@ -150,7 +158,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   function guest({ code, ticket, claim }: { code?: string; ticket?: string; claim?: string } = {}) {
     const by = from(code, true), proved = names.look(ticket), here = proved && names.hasStill(proved)?.passkey.credentialId;
     return {
-      invited: !!by, from: by?.from, spent: !!code && !by, closed: !room(), open: !!rules.open, apps: names.apps(),
+      invited: !!by, from: by?.from, spent: !!code && !by, closed: !room(), ...(!house.room() && house.soon?.() ? { soon: true as const } : {}), open: !!rules.open, apps: names.apps(),
       ...(proved ? { proved: bare(proved), here, waiting: names.waiting(proved) } : {}), claim: names.claim(claim, proved ? [proved] : []),
     };
   }
@@ -161,7 +169,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     if (!isKey(w.publicKey)) throw new No("I can't use that passkey. Try another phone.");
     const invited = invitation(w.code, true), handle = names.look(w.ticket);
     if (!invited && !rules.open && !(handle && names.waiting(handle).length)) throw new No(w.code ? NO_INVITE : handle ? "Nothing is waiting for you. Ask a friend for an invitation." : "You need an invitation from a friend first.");
-    if (!room()) throw new No("Pennywise is full for now.");
+    if (!room()) throw new No(!house.room() && house.soon?.() ? "I'm just waking up. Try again in a few seconds." : "Pennywise is full for now.");
     // a ticket says who somebody is, and never lets them into an account that is there
     if (handle && names.hasStill(handle)) throw new No(`${inWords(handle)} has an account already. Open that one.`);
     const name = checkName(w.name);
@@ -175,7 +183,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     if (first) keep.drop("mode", "first");
     if (invited?.by) {
       invited.by.me.brought = (invited.by.me.brought ?? 0) + 1;
-      meet(invited.by, invited.name!, s, unlike(s, invited.by.me.name), w.code!);
+      meet(invited.by, invited.name!, s, invited.by.me.name, w.code!, true);
     }
     if (handle) { names.drop(w.ticket!); names.take(s, handle); }
     return s;
@@ -183,22 +191,19 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
 
   // ---------- who knows whom ----------
 
-  /** Somebody else picked this name for themselves, so it may get in the way here. */
-  function unlike(s: Member, name: string): string {
-    const fits = fitting(name, friendsOf(s));
-    if (!fits) throw new No("Pick another name for them.");
-    return fits;
-  }
-  function meet(by: Member, theirName: string, s: Member, byName: string, code: string) {
+  /** `given`: nobody said what they call whoever invited them, so it is the name on the invitation. */
+  function meet(by: Member, theirName: string, s: Member, byName: string, code: string, given = false) {
     by.me.friends.push({ chat: s.id, name: theirName });
-    s.me.friends.push({ chat: by.id, name: byName });
+    s.me.friends.push({ chat: by.id, name: byName, ...(given ? { given } : {}) });
+    makeWay(by);
+    makeWay(s);
     accounts.save(by);
     accounts.save(s);
     // last, so that a stop in between loses an invitation and never a friend. With the name taken it opens nothing twice
     keep.drop(INVITE, named(INVITE, code));
     // anybody could have used that invitation, so they hear who says they did
     accounts.say(by, s.me.name === theirName ? `${theirName} is here. You can pay them now.` : `${theirName} is here, and goes by ${s.me.name}. You can pay them now.`);
-    accounts.say(s, `You can pay ${byName}. Like: send ${byName.toLowerCase()} 5 for coffee.`);
+    accounts.say(s, given ? `${byName} brought you in. Tap them to say what you call them, and you can pay them.` : `You can pay ${byName}. Like: send ${byName.toLowerCase()} 5 for coffee.`);
   }
 
   function invite(s: Member, said: string) {
@@ -227,6 +232,16 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     if (s.me.friends.length >= MOST_FRIENDS) throw new No("That's as many people as I can keep.");
     const name = checkName(said, friendsOf(s));
     meet(invited.by, invited.name!, s, name, code);
+  }
+  /** What they call somebody they know. A name they typed themselves cannot have been picked to look like somebody else's. */
+  function call(s: Member, chat: string, said: string) {
+    accounts.hear(s);
+    const f = s.me.friends.find((x) => x.chat === chat);
+    if (!f) throw new No("I don't know them anymore.");
+    f.name = checkName(said, s.me.friends.filter((x) => x !== f && !x.given).map((x) => x.name));
+    delete f.given;
+    makeWay(s);
+    accounts.touch(s);
   }
   /** From then on neither can pay the other. */
   function remove(s: Member, chat: string) {
@@ -331,7 +346,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
       if (them === s) throw new No("That's you.");
       if (them) {
         if (!accounts.befriend(s, them, bare(to))) throw new No("That's as many people as I can keep.");
-        return accounts.pay(s, { chat: them.id }, cents, note);
+        return accounts.pay(s, { chat: them.id, by: bare(to) }, cents, note);
       }
       if (!names.apps().includes(to.app)) throw new No(`Nobody can get money by ${appOf(to.app)!.label} yet.`);
       return accounts.pay(s, { to: bare(to) }, cents, note);
@@ -445,18 +460,18 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     return () => clearInterval(t);
   }
 
-  /** Where a friend can be found by the username they were found by, whatever it is now. */
-  const foundBy = (them: Member, h?: Handle) => { const now = h && handlesOf(them).find((x) => x.app === h.app); return now ? { handle: bare(now) } : {}; };
+  /** The username a friend was found by, while it is still theirs. Which others they have is theirs to tell. */
+  const foundBy = (them: Member, h?: Handle) => (h && handlesOf(them).some((x) => sameHandle(x, h)) ? { handle: bare(h) } : {});
   const view = (s: Member, claim?: string) => ({
     ...accounts.view(s), apps: names.apps(), claim: names.claim(claim, handlesOf(s)),
     me: {
       name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), practised: !!s.me.practised,
-      people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...foundBy(them, f.handle) }] : []; }),
+      people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...(f.given ? { given: f.given } : {}), ...foundBy(them, f.handle) }] : []; }),
     },
   });
 
   return {
-    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, ask: () => questions.ask(), invite, accept, remove, setName, setLook, setCoin, setLimit,
+    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, ask: () => questions.ask(), invite, accept, call, remove, setName, setLook, setCoin, setLimit,
     pay, callBack, practice, add, out, look, fetch, rounds, view, names,
   };
 }

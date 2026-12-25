@@ -6,6 +6,7 @@ import { inMemory } from "../keep.ts";
 import { FACES, lookOf } from "../looks.ts";
 import { sealedBytes, unsealedBytes } from "../pay/keys.ts";
 import { handlesOf, type MoneyLine } from "./accounts.ts";
+import { SHOWN_FOR } from "./usernames.ts";
 import { comes, done, join, last, moneyOf, phone, pretend, refused, rich, says, tick, yes, type P } from "./pretend.ts";
 import { createVoices, soundOf } from "./voice.ts";
 
@@ -83,9 +84,9 @@ test("paying somebody here by username: they become friends both ways, once it l
   await tick();
   await p.m.pay(maya, leo, 2_000, "lunch http://bad.example/x now");
   const { waiting } = p.accounts.view(maya);
-  assert.deepEqual([waiting!.legs[0].name, waiting!.legs[0].person, waiting!.legs[0].note, waiting!.legs[0].look], ["Leo", mine.id, "lunch", lookOf("Leo")]);
+  assert.deepEqual([waiting!.legs[0].name, waiting!.legs[0].person, waiting!.legs[0].note, waiting!.legs[0].look], ["@leo_test on X", mine.id, "lunch", lookOf("Leo")], "by the username she typed, not by a name he picked");
   assert.deepEqual([p.orders.length, mine.me.friends.length], [0, 0], "nothing has happened yet for them");
-  assert.deepEqual(p.m.view(maya).me.people, [{ id: mine.id, name: "Leo", look: lookOf("Leo"), handle: leo }]);
+  assert.deepEqual(p.m.view(maya).me.people, [{ id: mine.id, name: "Leo", look: lookOf("Leo"), given: true, handle: leo }]);
   yes(p, maya);
   await done(p, maya, mine);
   assert.deepEqual([mine.account.balance, mine.me.friends.map((f) => f.name), moneyOf(mine)[0].name, moneyOf(mine)[0].person], [2_000, ["Maya"], "Maya", maya.id]);
@@ -101,6 +102,88 @@ test("a name they picked that is like a friend's gets a word more", async () => 
   comes(p, "Leo", { ticket: p.m.names.ticket(LEO), ph: phone("k2") });
   await p.m.pay(maya, leo, 100);
   assert.deepEqual(maya.me.friends.map((f) => f.name), ["Leo", "Leofriend"]);
+});
+
+test("somebody who sends a dollar and calls themselves Maya is not who gets paid as Maya", async () => {
+  const p = open(), fake = await rich(p, "Maya"), ph = phone("the real one"), real = comes(p, "Maya", { ph }), mine = comes(p, "Leo", { ticket: p.m.names.ticket(LEO) });
+  await tick();
+  await p.m.pay(fake, leo, 100);
+  yes(p, fake);
+  await done(p, fake, mine);
+  p.held(mine.wallet!.account).dollars = 10_000;
+  mine.account = { ...mine.account, balance: 10_000 };
+  await says(p, mine, "send maya 20");
+  assert.match(last(mine), /^Maya picked that name themselves/);
+  await says(p, mine, "20");
+  await says(p, mine, "yes");
+  await assert.rejects(p.m.pay(mine, { person: fake.id }, 2_000), refused(/picked that name themselves/));
+  assert.deepEqual([mine.account.draft, p.orders.length], [null, 1]);
+  // and having the name first keeps the real one from nothing
+  const { code } = p.m.invite(real, "Leo");
+  p.m.accept(mine, code, "Maya");
+  assert.deepEqual(mine.me.friends.map((f) => [f.chat, f.name, !!f.given]), [[fake.id, "Mayafriend", true], [real.id, "Maya", false]]);
+  await says(p, mine, "send maya 20");
+  assert.equal(mine.account.draft!.legs[0].person.id, `m ${real.id}`);
+});
+test("what they call somebody is theirs to say, and then it takes payments", async () => {
+  const p = open(), maya = await rich(p, "Maya"), mine = comes(p, "Leo", { ticket: p.m.names.ticket(LEO) }), kim = comes(p, "Kim");
+  p.accounts.befriend(maya, mine);
+  p.accounts.befriend(maya, kim);
+  p.m.call(maya, kim.id, "Kim");
+  assert.throws(() => p.m.call(maya, mine.id, "Kim"), refused(/too close to Kim/));
+  assert.throws(() => p.m.call(maya, mine.id, "yes"), refused(/word I use/));
+  assert.throws(() => p.m.call(maya, "nobody", "Zed"), refused(/don't know them/));
+  assert.equal(maya.me.friends[0].given, true, "none of that counted");
+  p.m.call(maya, mine.id, "lee");
+  assert.deepEqual([maya.me.friends[0].name, mine.me.name], ["Lee", "Leo"]);
+  await says(p, maya, "send lee 5");
+  assert.equal(maya.account.draft!.legs[0].person.id, `m ${mine.id}`);
+});
+
+test("a month after it was shown a username takes showing again, and until then the money waits", async (t) => {
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const p = open(), maya = await rich(p, "Maya"), mine = comes(p, "Leo", { ticket: p.m.names.ticket(LEO) });
+  await tick();
+  t.mock.timers.setTime(start + SHOWN_FOR);
+  await p.m.pay(maya, leo, 1_000);
+  assert.equal(maya.account.draft!.legs[0].to, undefined, "still his");
+  t.mock.timers.setTime(start + SHOWN_FOR + 1);
+  await p.m.pay(maya, leo, 1_000);
+  assert.deepEqual([maya.account.draft!.legs[0].to, names(p, mine)], [leo, []]);
+  assert.match(last(mine), /a month since you showed me @leo_test on X/);
+  yes(p, maya);
+  await tick();
+  assert.deepEqual([maya.account.held.length, p.orders.length], [1, 0]);
+  p.m.names.redeem(mine, p.m.names.ticket(LEO));
+  await done(p, maya, mine);
+  assert.deepEqual([names(p, mine), mine.account.balance], [["x leo_test"], 1_000]);
+});
+test("an old ticket takes a username from nobody who showed it later", async (t) => {
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: start });
+  const p = open(), old = p.m.names.ticket(LEO), before = comes(p, "Ben");
+  t.mock.timers.setTime(start + 60_000);
+  const now = comes(p, "Leo", { ticket: p.m.names.ticket({ ...leo, uid: "901" }) });
+  p.m.names.redeem(before, old);
+  assert.deepEqual([names(p, before), names(p, now)], [[], ["x leo_test"]]);
+  assert.match(last(before), /on another account already/);
+});
+test("a friend sees the username they paid, and never another one", async () => {
+  const mail = (name: string): Handle => ({ app: "email", name }), p = open(), maya = await rich(p, "Maya"), mine = comes(p, "Leo", { ticket: p.m.names.ticket(mail("leo@example.com")) });
+  await tick();
+  await p.m.pay(maya, mail("leo@example.com"), 100);
+  assert.deepEqual(p.m.view(maya).me.people[0].handle, mail("leo@example.com"));
+  p.m.names.redeem(mine, p.m.names.ticket(mail("private@example.com")));
+  p.m.names.leave(mine, mail("leo@example.com"));
+  assert.deepEqual([names(p, mine), p.m.view(maya).me.people[0].handle], [["email private@example.com"], undefined]);
+  assert.ok(!JSON.stringify(p.m.view(maya)).includes("private"));
+});
+test("a link that says a username is theirs is asked about first", () => {
+  const p = open(), mine = comes(p, "Leo"), word = p.m.names.ticket(LEO);
+  assert.deepEqual([p.m.names.offered(mine, word), p.m.names.offered(mine, "made up"), p.m.names.offered(mine), names(p, mine)], [leo, undefined, undefined, []]);
+  p.m.names.redeem(mine, word);
+  assert.deepEqual([names(p, mine), p.m.names.offered(mine, p.m.names.ticket(LEO))], [["x leo_test"], undefined], "nothing to ask about one they have");
 });
 
 test("an app nobody can show a username in today takes no money", async () => {
@@ -285,4 +368,16 @@ test("a link that is passed on does not give away somebody's address", async () 
   assert.equal(seen({ ticket: p.m.names.ticket({ app: "email", name: "leo@example.com" }) }), "l•••@example.com", "not for another address either");
   assert.equal(seen({ ticket: p.m.names.ticket(to) }), to.name);
   assert.equal(p.m.view(comes(p, "Eve"), code).claim!.to.name, "l•••@example.com");
+});
+
+test("a server that has just started says so, and not that it is full", () => {
+  let step = "starting";
+  const p = open({ house: { room: () => step === "open", soon: () => step === "starting" } });
+  assert.deepEqual([p.m.guest().closed, p.m.guest().soon], [true, true]);
+  assert.throws(() => comes(p, "Ada"), refused(/waking up/));
+  step = "empty";
+  assert.deepEqual([p.m.guest().closed, p.m.guest().soon], [true, undefined]);
+  assert.throws(() => comes(p, "Ada"), refused(/full/));
+  step = "open";
+  comes(p, "Ada");
 });

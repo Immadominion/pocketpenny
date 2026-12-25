@@ -173,6 +173,11 @@ try {
   await ada.until((x) => !x.moving, "the payment");
   const got = await ben.until((x) => x.me.euros > 0, "his euros", 20);
   check(ada.view.balance === 3_000 && got.lines.at(-1).name === "Ada", `Ben got €${got.me.euros / 100} from Ada`, ada.view.balance);
+  await ben.text("send ada 1");
+  check(!ben.view.waiting && /picked that name/.test(ben.last), "Ben never said who Ada is to him, so her name takes no payments");
+  await ben.must({ do: "call", id: ben.view.me.people[0].id, name: "Ada" });
+  await ben.text("send ada 1");
+  check(!ben.view.me.people[0].given && !/picked that name/.test(ben.last), "now he has, and it does");
 
   const less = await ada.must({ do: "limit", cents: 1_500 });
   check((await ada.ask({ do: "limit", cents: 1_500, answer: eve.signs(less.prove) })).status !== 200 && ada.view.dailyLimit === 5_000, "nobody else changes her limit");

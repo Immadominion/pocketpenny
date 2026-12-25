@@ -59,6 +59,12 @@ until Joel opens it (`PENNYWISE_OPEN=yes`).
 The real Home, dimmed, with one thing lit at a time and an arrow at it: your card (name, coin, sky, Face ID), then money, then
 the box you pay from. Doing the thing moves the light. "Skip" is always there.
 
+## Names
+
+A name somebody gave themselves takes no payments. Otherwise anybody could call themselves Maya, send you a dollar, and be who you pay the next time you type "maya 20".
+So the first time you pay a friend you did not name, the box asks "Who is this to you?" After that the name works, here and in a chat.
+Paid by username, it says the username and not the name they picked.
+
 ## After a payment
 
 "What was it for?" Press and say it, 30 seconds at most. We keep the sound, the words and a label with the payment, for you only.
@@ -81,13 +87,14 @@ Everything goes through `/api/account`, as before. New:
 // in what GET answers, for somebody who is in
 email: { google: boolean, code: boolean }   // which of email's two ways are on
 apps: AppId[]                       // where a username can be claimed today
-me: { …, handles: Handle[], look: Look, people: { id, name, look: Look, handle?: Handle }[] }
+me: { …, handles: Handle[], look: Look, people: { id, name, look: Look, handle?: Handle, given?: true }[] }   // given: they picked that name, and cannot be paid by it yet
 waiting: { id, needs, legs: { name, cents, eurCents?, coin?, note?, out?: string, person?: string, look?: Look, to?: Handle }[] } | null
 held: { id, to: Handle, cents, note?, at, until, code, told?: true }[]   // set aside, newest first
 // money lines
 { …, at: number, person?: string, to?: Handle, said?: { words: string, tag: Tag, seconds: number, wave: number[], voice?: true } }
 // for somebody who is not in
-guest: { invited, from?, spent?, closed?, open: boolean, apps: AppId[],
+offered?: Handle                    // of the link a signed-in person came by: asked about before it goes on their account
+guest: { invited, from?, spent?, closed?, soon?: true, open: boolean, apps: AppId[],
          proved?: Handle,                                             // this browser showed it has that username
          here?: string,                                               // … and an account has it already: its passkey, to unlock
          claim?: { from: string, look: Look, by?: Handle, cents, note?, to: Handle, state: "waiting" | "gone" },   // of the link it came with
@@ -97,6 +104,8 @@ guest: { invited, from?, spent?, closed?, open: boolean, apps: AppId[],
 { do: "pay", to: Handle | { person: string }, cents, note? }   // reads it back: `waiting` is set, and "yes"/"face" go on as before
 { do: "call back", id }                                         // a held one
 { do: "look", look }        { do: "say", line, words, tag, seconds, wave }
+{ do: "call", id, name }                                       // what they call somebody. After that the name takes payments
+{ do: "take on" }                                               // the username in `offered`, which their link says is theirs
 { do: "take off", app, name }                                   // that username is not on this account anymore
 { do: "prove", app, name? } // → { go: string }  where to send them, or { sent: true } for email
 { do: "code", code }        // email's six numbers

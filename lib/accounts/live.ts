@@ -1,6 +1,6 @@
 import { keep } from "../keep.ts";
 import { REAL } from "../mode.ts";
-import { addressFor, builtOn, carryIn, doorFor, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, roomInTheHouse, saltFor } from "../pay/house.ts";
+import { addressFor, almostOpen, builtOn, carryIn, doorFor, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, roomInTheHouse, saltFor } from "../pay/house.ts";
 import { nameless, sealedBytes, unsealedBytes } from "../pay/keys.ts";
 import { practiceDollars } from "../pay/practice.ts";
 import { begun, carryOn, challengeFor, limitFor, limitOf, passkeyFrom, sendOnYes } from "../pay/send.ts";
@@ -23,7 +23,7 @@ const AT_ONCE = 20_000;
 /** We pay a fee for each payment. This is far more than anybody sends to friends, and far less than it takes to empty the house. */
 const LEAST = 50, A_DAY = 30;
 export const members = () => (store.__members ??= createMembers(accounts(), {
-  room: roomInTheHouse, holds, saltFor, addressFor, ownerOf, openDoor, doorFor, carryIn, mayGo, nameless,
+  room: roomInTheHouse, soon: almostOpen, holds, saltFor, addressFor, ownerOf, openDoor, doorFor, carryIn, mayGo, nameless,
   limitOf: (account) => limitOf({ account }), limitFor: (account, cents, passkey) => limitFor({ account }, cents, passkeyFrom(passkey)),
   ...(REAL ? {} : { practice: practiceDollars }),
 }, keep(), { most: MOST, open: OPEN, apps: signIns, account: { most: AT_ONCE, least: LEAST, aDay: A_DAY } }));

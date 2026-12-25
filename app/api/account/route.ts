@@ -29,9 +29,17 @@ const word = (req: NextRequest, header: string, max: number) => { const v = str(
 /** In a header, because hosts write addresses down, and some of these open something. */
 const invitationIn = (req: NextRequest) => str(req.headers.get("x-invitation"), 60), claimIn = (req: NextRequest) => word(req, "x-claim", 40);
 /** That a username is theirs: from our bot's own link, or from when they came back from another app. */
+const linkTicket = (req: NextRequest) => word(req, "x-ticket", 80);
 function ticketIn(req: NextRequest) {
-  const [link, held] = [word(req, "x-ticket", 80), heldBy(req, "in")];
-  return members().names.look(link) ? link : held;
+  const link = linkTicket(req);
+  return members().names.look(link) ? link : heldBy(req, "in");
+}
+/** For whoever is signed in. This browser came back from the app itself, so that counts at once.
+    A link can come from anybody, so it only counts by itself for a username that is on this account already. */
+function redeemed(req: NextRequest, s: Member) {
+  const { names } = members(), link = linkTicket(req);
+  names.redeem(s, heldBy(req, "in"));
+  if (names.look(link) && !names.offered(s, link)) names.redeem(s, link);
 }
 
 /** `key` lets this browser in from now on. */
@@ -44,7 +52,8 @@ function answer(req: NextRequest, s: Member | undefined, extra: object = {}, { k
     const from = code ? m.from(code) : undefined, invitation = code ? { invitation: from ? { from: from.from } : { spent: true } } : {};
     // our number is only told to somebody who came with the invitation to iMessage
     const imessage = req.nextUrl.searchParams.has("imessage") ? imessageNumber() : undefined;
-    body = { ...m.view(s, claim), telegram, imessage, email, ...invitation, ...extra };
+    const offered = m.names.offered(s, linkTicket(req));
+    body = { ...m.view(s, claim), telegram, imessage, email, ...(offered ? { offered } : {}), ...invitation, ...extra };
   } else body = { guest: { ...m.guest({ code, ticket, claim }), telegram, email }, ...extra } satisfies Guest;
   const res = NextResponse.json(body, { headers: HEADERS });
   if (s && key) hold(req, res, "", key);
@@ -58,7 +67,7 @@ export function GET(req: NextRequest) {
   if (s) {
     accounts().warmUp();
     // a username they just showed us goes on their account
-    members().names.redeem(s, ticketIn(req));
+    redeemed(req, s);
     // behind the reply: what came in is told the next time the page asks
     void members().fetch(s, req.nextUrl.searchParams.has("watch") ? 4_000 : 10_000).catch((e) => console.warn(`pennywise: looking for money: ${(e as Error).message}`));
   }
@@ -151,7 +160,7 @@ const centsOf = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 &&
 /** Everything a person can do with their own account. */
 async function inside(req: NextRequest, s: Member, body: Body) {
   const a = accounts(), m = members(), id = str(body.id, 60);
-  m.names.redeem(s, ticketIn(req));
+  redeemed(req, s);
   const done = (extra?: object) => answer(req, s, extra);
   switch (body.do) {
     // the page asked before it knew that it was in already
@@ -208,6 +217,7 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     // ---------- friends ----------
     case "invite": return done({ invite: m.invite(s, str(body.name, 40) ?? "") });
     case "accept": m.accept(s, str(body.from, 60) ?? "", str(body.name, 40) ?? ""); return done();
+    case "call": m.call(s, id ?? "", str(body.name, 40) ?? ""); return done();
     case "remove": m.remove(s, id ?? ""); return done();
 
     // ---------- them ----------
@@ -222,6 +232,8 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       hold(req, res, "code", null);
       return res;
     }
+    // the username their link says is theirs, once they say so too
+    case "take on": m.names.redeem(s, linkTicket(req)); return done();
     case "take off": {
       const h = handleOf(str(body.app, 20) ?? "", str(body.name, 300) ?? "");
       a.hear(s);

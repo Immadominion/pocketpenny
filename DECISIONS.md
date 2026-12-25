@@ -71,7 +71,9 @@ Anybody whose username you know. On which app, you say. Somebody who is here alr
 
 What that costs: the sender could take the money out in the meantime with their face, past our counting. Then it is not there when somebody claims it, the claim is tried again for a week, and it never lands. We say "waiting", never "sent".
 
-**Showing that a username is yours.** On the app's own sign-in page, by six numbers to an email address, or by writing to our bot. We ask for the least each app has, look once, and throw the key away. What the app calls the person for good is kept, because a username can pass to somebody else. On Telegram we ask again before a payment. The other apps do not let us.
+**Showing that a username is yours.** On the app's own sign-in page, by six numbers to an email address, or by writing to our bot. We ask for the least each app has, look once, and throw the key away. What the app calls the person for good is kept, because a username can pass to somebody else. On Telegram we ask again before a payment. The other apps do not let us, so there it counts for 30 days, and then it takes showing it again. A link from our bot is asked about before it puts a username on an account that is open.
+
+**What somebody is called.** By whoever pays them. Anybody can call themselves Maya and send you a dollar, so a name like that takes no payments, in the app or in a chat, until you say who they are to you.
 
 - Google is only believed for its own mail and for companies whose mail it runs. Anybody can open an account there with an address they once had.
 - An old Discord name with a number after it can be on many people, so it does not count.

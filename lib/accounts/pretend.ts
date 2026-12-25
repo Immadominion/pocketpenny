@@ -67,6 +67,7 @@ export async function two(p: P, coin: "USD" | "EUR" = "USD", dollars = 10_000) {
   await tick();
   p.held(ada.wallet!.account).dollars = dollars;
   ada.account = { ...ada.account, balance: dollars };
+  p.m.call(ben, ada.id, "Ada");
   return { ada, ben, code };
 }
 

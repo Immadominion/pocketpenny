@@ -19,7 +19,7 @@ export type Leg = { name: string; cents: Cents; eurCents?: Cents; coin?: "EUR"; 
 export type Waiting = { id: string; needs: "yes" | "face"; legs: Leg[] };
 /** Money of theirs that is waiting for somebody. `code` is the end of the link for them. */
 export type Held = { id: string; to: Handle; cents: Cents; note?: string; at: number; until: number; code: string; told?: true };
-export type Friend = { id: string; name: string; look: Look; handle?: Handle };
+export type Friend = { id: string; name: string; look: Look; handle?: Handle; /** they gave themselves that name. Before they can be paid by it, we ask what they are called here */ given?: true };
 export type Me = { name: string; coin: "USD" | "EUR"; ready: boolean; /** they had their practice money */ practised: boolean; euros: Cents; people: Friend[]; handles: Handle[]; look: Look };
 export type Claim = { from: string; look: Look; by?: Handle; cents: Cents; note?: string; to: Handle; state: "waiting" | "gone" };
 /** how an address can be shown to be theirs: Google says so, or a code in the mail */
@@ -29,10 +29,12 @@ export type View = {
   me: Me; apps: AppId[]; held: Held[]; claim?: Claim;
   /** the bot's name, when we are on Telegram, and our number for whoever was invited there */
   telegram?: string; imessage?: string; email?: MailWays; invitation?: { from?: string; spent?: true };
+  /** the username that the link they came by says is theirs */
+  offered?: Handle;
 };
 /** What a page may know that nobody is signed in on. */
 export type Guest = {
-  invited: boolean; from?: string; spent?: boolean; closed?: boolean; open: boolean; apps: AppId[]; telegram?: string; email?: MailWays;
+  invited: boolean; from?: string; spent?: boolean; closed?: boolean; /** only for a few seconds, while the server starts */ soon?: true; open: boolean; apps: AppId[]; telegram?: string; email?: MailWays;
   proved?: Handle; here?: string; claim?: Claim; waiting?: { from: string; look: Look; by?: Handle; cents: Cents; note?: string }[];
 };
 export type Invited = { code: string; name: string; until: number };

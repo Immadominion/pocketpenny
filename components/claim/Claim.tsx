@@ -21,7 +21,7 @@ const STAMP = `M0 0${"h2.4a2.6 2.6 0 0 0 5.2 0h2.4".repeat(6)}${"v2.4a2.6 2.6 0 
 export default function Claim() { return <PennywiseProvider><Envelope /></PennywiseProvider>; }
 
 function Envelope() {
-  const { view, guest, problem } = useHere(), router = useRouter();
+  const { view, guest, problem, act } = useHere(), router = useRouter();
   const { busy, signIn } = useSignIn();
   /** kept, because once it is theirs the server has nothing more to say about it */
   const [kept, setKept] = useState<Waits | null>(null), [mine, setMine] = useState(false);
@@ -38,13 +38,23 @@ function Envelope() {
   if (!place || (!view && !guest)) return <main className="app grid place-items-center">{problem ? <p className="text-[17px] font-medium text-ink/60">{problem}</p> : <Coin look={PENNYWISE} size={64} />}</main>;
   // they have shown who they are, and have no account to put it in yet
   const making = proved && !view && !guest!.here && !mine;
+  /** their link says that this username is theirs. Links get passed on, so they say so too before it goes on their account */
+  const offered = view?.offered, takes = !!offered && (!claim || sameHandle(offered, claim.to));
+  const takeOn = <button type="button" className="btn enter" onClick={async () => { if (await act({ do: "take on" }) && !claim) { forget(); router.push("/app/you"); } }}>{claim ? `Get my ${usd(claim.cents)}` : "It's mine"}</button>;
   const shownOn = claim ?? (other && { ...other, to: guest!.proved!, state: "waiting" as const });
   return (
     <div className="app">
       <Sky place={place} className="scene !h-auto min-h-[100dvh]">
         <header className="nav"><a href="/" className="winks flex h-11 items-center gap-2.5 rounded-full font-display text-[22px] font-semibold tracking-[-0.02em]"><Coin look={PENNYWISE} size={36} />{SITE_NAME}</a></header>
         <main className={`mx-auto flex w-full flex-1 flex-col items-center px-4 pb-[14vh] pt-[2vh] text-center ${making ? "max-w-[1080px] lg:flex-row lg:justify-between lg:gap-14 lg:pb-[8vh]" : "max-w-[560px]"}`}>
-          {!shownOn || gone ? (
+          {offered && !claim ? (
+            <>
+              <AppMark app={offered.app} size={92} className="mt-[8vh]" />
+              <h1 className="mt-6 max-w-[16ch] text-balance break-words font-display text-[40px] font-semibold leading-[1] tracking-[-0.03em] sm:text-[56px]">Is {shown(offered)} yours?</h1>
+              <p className="mb-8 mt-4 max-w-[34ch] text-balance text-[18px] leading-snug opacity-80">Then money sent to it comes to your account, {view.me.name}. If not, just close this page.</p>
+              {takeOn}
+            </>
+          ) : !shownOn || gone ? (
             <>
               <h1 className="mt-[8vh] max-w-[14ch] text-balance font-display text-[44px] font-semibold leading-[1] tracking-[-0.03em] sm:text-[60px]">{gone ? "This one is gone" : "Nothing is waiting here"}</h1>
               <p className="mt-4 max-w-[34ch] text-[18px] leading-snug opacity-80">{gone ? "It was claimed, called back, or waited too long. Ask them to send it again." : "Open the whole link they sent you."}</p>
@@ -70,6 +80,7 @@ function Envelope() {
               </div>
               <div className={making ? "mt-9 w-full max-w-[440px] shrink-0 lg:mt-0" : "mt-9 w-full"}>
                 {landed || mine ? <button type="button" className="btn enter" onClick={() => { startTour("pay"); router.push("/app"); }}>Go to your money</button>
+                  : view && takes ? <div className="grid justify-items-center gap-3">{takeOn}<p className="max-w-[36ch] text-[15px] leading-snug opacity-80">You&apos;re in as {view.me.name}. {shown(shownOn.to)} goes on this account, so only take it if it&apos;s yours.</p></div>
                   : view ? (
                     <div className="grid justify-items-center gap-3"><Prove apps={view.apps} only={shownOn.to} /><p className="text-[15px] opacity-80">You&apos;re in as {view.me.name}. It comes to this account.</p></div>
                   ) : !proved ? (

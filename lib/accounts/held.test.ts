@@ -57,6 +57,9 @@ test("it is claimed once, however often somebody asks, and both can pay each oth
   assert.deepEqual([rest.length, out.status, out.name, out.person], [0, "landed", "Leo", mine.id], "the same line goes on");
   assert.deepEqual([got.name, got.note, got.person], ["Maya", "lunch", maya.id]);
   await says(p, mine, "send maya 5");
+  assert.match(last(mine), /picked that name themselves/);
+  p.m.call(mine, maya.id, "Maya");
+  await says(p, mine, "send maya 5");
   await says(p, mine, "yes");
   await done(p, maya, mine);
   assert.equal(maya.account.balance, 9_500);
@@ -126,6 +129,7 @@ test("what waits counts for the daily limit as long as it waits, so there is alw
   await done(p, maya, mine);
   assert.deepEqual([mine.account.balance, maya.account.sentToday], [3_000, 5_000], "it still counts after it left");
   // anything on top of that takes a face
+  p.m.call(maya, mine.id, "Leo");
   await says(p, maya, "send leo 1");
   assert.equal(maya.account.draft?.needs, "face");
 });
@@ -181,6 +185,7 @@ test("neither a payment nor taking out can touch it", async () => {
   await aside(p, maya);
   await assert.rejects(p.m.out(maya, 600, "USD", "GSOMEWHERE"), refused(/more than you have/));
   p.accounts.befriend(maya, kim);
+  p.m.call(maya, kim.id, "Kim");
   await assert.rejects(p.m.pay(maya, { person: kim.id }, 600), refused(/\$5/));
   await says(p, maya, "send kim 6");
   assert.equal(maya.account.draft, null);
@@ -266,7 +271,7 @@ test("words cannot turn it into something else, a new one takes its place, and a
   const { id } = maya.account.draft!;
   await says(p, maya, "make it 40");
   assert.ok(!maya.account.draft || maya.account.draft.legs[0].cents === 1_000);
-  await p.m.pay(maya, { person: (p.accounts.befriend(maya, kim), kim.id) }, 700);
+  await p.m.pay(maya, { person: (p.accounts.befriend(maya, kim), p.m.call(maya, kim.id, "Kim"), kim.id) }, 700);
   assert.deepEqual([maya.account.draft!.legs.length, maya.account.draft!.legs[0].cents, maya.account.draft!.legs[0].to], [1, 700, undefined]);
   p.accounts.button(maya, "yes", id);
   assert.deepEqual([maya.account.held.length, p.orders.length], [0, 0]);

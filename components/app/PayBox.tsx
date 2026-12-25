@@ -57,7 +57,7 @@ export const PayBox = forwardRef<PayBoxHandle, { picked?: string; onPicked(id?: 
   }, []);
 
   const readBack = useCallback(async (d: Draft) => {
-    if (!d.who || !d.cents) return setDraft(d);
+    if (!d.who || !d.cents || d.who.person?.given) return setDraft(d);
     setBusy(true); setWhy(null);
     const a = await pay(d.who.handle ?? { person: d.who.person!.id }, d.cents, d.note, setWhy);
     setBusy(false);
@@ -70,7 +70,7 @@ export const PayBox = forwardRef<PayBoxHandle, { picked?: string; onPicked(id?: 
     if (!text.trim() || busy || ghost) return;
     setSent(null); setWhy(null);
     const d = draftOf(text, me.people, view.apps[0] ?? "telegram");
-    if (d) return void readBack(d);
+    if (d) { setSince(Infinity); return void readBack(d); }
     setSince(lastId);
     void send(text.trim());
     setText("");
@@ -116,7 +116,7 @@ export const PayBox = forwardRef<PayBoxHandle, { picked?: string; onPicked(id?: 
             <input
               ref={line}
               value={text}
-              onChange={(e) => { setText(e.target.value); setWhy(null); }}
+              onChange={(e) => { setText(e.target.value.replace(/^\//, "")); setWhy(null); }}
               aria-label="Who are we paying, and how much?"
               autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="go" maxLength={200}
               className="h-full min-w-0 flex-1 text-[20px] font-medium tracking-[-0.01em] sm:text-[24px]"
@@ -191,7 +191,7 @@ export const within = (dollars: number, have: number) => (have < 100 ? dollars :
 function Hint({ people, onTake, box }: { people: Friend[]; onTake(t: string): void; box: React.RefObject<HTMLInputElement | null> }) {
   const { me, view } = useMine(), who = /^leo$/i.test(me.name) ? "@maya" : "@leo", have = view.balance;
   const ideas = useMemo(() => [
-    ["Who are we paying?", ""], [`${who} ${within(20, have)} for lunch`, "@"], ...people.slice(0, 2).map((p, i) => { const t = `${p.name.toLowerCase()} ${i ? `${within(12, have)} for the taxi` : `${within(15, have)} for coffee`}`; return [t, t]; }), [`${who} on X ${within(5, have)}`, "@"],
+    ["Who are we paying?", ""], [`${who} ${within(20, have)} for lunch`, "@"], ...people.filter((p) => !p.given).slice(0, 2).map((p, i) => { const t = `${p.name.toLowerCase()} ${i ? `${within(12, have)} for the taxi` : `${within(15, have)} for coffee`}`; return [t, t]; }), [`${who} on X ${within(5, have)}`, "@"],
   ], [people, who, have]);
   const [n, setN] = useState(0);
   useEffect(() => { const t = window.setInterval(() => document.visibilityState === "visible" && setN((i) => i + 1), 3_400); return () => clearInterval(t); }, []);
@@ -204,6 +204,36 @@ function Hint({ people, onTake, box }: { people: Friend[]; onTake(t: string): vo
     return () => el.removeEventListener("keydown", key);
   }, [box, take, onTake]);
   return <span aria-hidden className="hint text-[20px] font-medium tracking-[-0.01em] sm:text-[24px]"><span key={n}>{said}{take.length > 1 && <kbd className="key hidden sm:inline-grid">tab</kbd>}</span></span>;
+}
+
+/** The first time only. They gave themselves that name, so whoever pays them says who they are. */
+function Naming({ person, onClose, onNamed }: { person: Friend; onClose(): void; onNamed(p: Friend): void }) {
+  const { act } = useMine();
+  const [name, setName] = useState(""), [why, setWhy] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const now = (await act({ do: "call", id: person.id, name }, undefined, setWhy))?.me.people.find((p) => p.id === person.id);
+    setBusy(false);
+    if (now && !now.given) onNamed(now);
+  };
+  return (
+    <form onSubmit={save} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }} className="enter px-6 pb-6 pt-5 sm:px-9 sm:pb-8 sm:pt-7">
+      <div className="flex items-start gap-4">
+        <Coin look={person.look} size={72} />
+        <div className="min-w-0 flex-1 pt-1">
+          <h2 className="font-display text-[26px] font-semibold leading-[1.08] tracking-[-0.02em] sm:text-[30px]">Who is this to you?</h2>
+          <p className="mt-1.5 max-w-[42ch] text-[16px] leading-snug text-ink/60">They call themselves {person.name}. {person.handle ? <>You paid them as <b className="break-words font-bold text-ink">{inWords(person.handle)}</b>.</> : "Anyone can pick a name, so be sure it's them."}</p>
+        </div>
+        <button type="button" aria-label="Close" onClick={onClose} className="press -mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full bg-mist text-ink/70"><XIcon className="h-4 w-4" /></button>
+      </div>
+      <div className="mt-5 flex items-center gap-3 border-t border-ink/10 pt-4">
+        <input autoFocus value={name} maxLength={20} autoComplete="off" autoCapitalize="words" spellCheck={false} aria-label="What you call them" placeholder="What you call them" onChange={(e) => { setName(e.target.value); setWhy(null); }} className="h-12 min-w-0 flex-1 text-[22px] font-bold tracking-[-0.02em]" />
+        <button type="submit" disabled={busy || !name.trim()} className="btn !min-h-[50px]">Next<ArrowRightIcon /></button>
+      </div>
+      {why && <p role="alert" className="enter mt-3 text-[16px] font-medium text-[#B3372B]">{why}</p>}
+    </form>
+  );
 }
 
 const QUICK = [5, 10, 20, 50];
@@ -224,6 +254,7 @@ function Fill({ draft, people, apps, busy, why, setWhy, onGo, onClose }: { draft
     setWho(to);
     onGo({ who: to, cents, note: note.trim() || undefined });
   };
+  if (who?.person?.given) return <Naming person={who.person} onClose={onClose} onNamed={(person) => { setWho({ person }); if (cents) onGo({ who: { person }, cents, note: note.trim() || undefined }); }} />;
   return (
     <form onSubmit={go} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }} className="enter px-6 pb-6 pt-5 sm:px-9 sm:pb-8 sm:pt-7">
       <div className="flex min-h-[48px] items-center gap-3">
@@ -307,7 +338,7 @@ function Went({ lines, legs, held }: { lines: MoneyLine[]; legs: Leg[]; held: He
   const mine = l.status === "held" ? held.find((h) => l.to && h.to.app === l.to.app && h.to.name === l.to.name && h.cents === l.cents) : undefined;
   return (
     <div className="text-center" aria-live="polite">
-      <p key={said} className="enter mx-auto max-w-[18ch] font-display text-[34px] font-semibold leading-[1.05] tracking-[-0.02em] sm:text-[44px]">{said}</p>
+      <p key={said} className="enter mx-auto max-w-[18ch] text-balance break-words font-display text-[34px] font-semibold leading-[1.05] tracking-[-0.02em] sm:text-[44px]">{said}</p>
       {mine && <ShareClaim held={mine} />}
     </div>
   );

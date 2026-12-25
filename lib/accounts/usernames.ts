@@ -22,6 +22,8 @@ export type From = { from: string; look: Look; by?: Handle; cents: Cents; note?:
 const MOST_HANDLES = 20;
 /** Long enough for reading a payment back and saying yes. */
 const STILL = 60_000;
+/** Where the app cannot be asked again, a username counts for this long after it was shown. Then it takes showing it once more. */
+export const SHOWN_FOR = 30 * 86_400_000;
 
 export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what: string) => string, more: () => AppId[] = () => []) {
   const proofs = createProofs(keep, nameless), members = accounts.all;
@@ -35,7 +37,8 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
   /** Whose account a username is on, for somebody who just showed that it is theirs. Not the one who had it before them. */
   function hasStill(p: Proved): Member | undefined {
     const them = has(p), was = them && on(them, p)!;
-    return was?.uid && p.uid && was.uid !== p.uid ? undefined : them;
+    // whoever showed it last has it: an old ticket takes it from nobody
+    return was?.uid && p.uid && was.uid !== p.uid && (was.at ?? 0) <= (p.at ?? Date.now()) ? undefined : them;
   }
   function forget(s: Member, h: Handle) {
     s.me.handles = handlesOf(s).filter((x) => !sameHandle(x, h));
@@ -52,15 +55,22 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     said.set(`${app} ${uid}`, { name: now?.name ?? null, at: Date.now() });
     if (now && on(s, now)) return;
     const free = now && !has(now);
-    s.me.handles = handlesOf(s).flatMap((h) => (h.app === app && h.uid === uid ? (free ? [{ ...now, uid }] : []) : [h]));
+    s.me.handles = handlesOf(s).flatMap((h) => (h.app === app && h.uid === uid ? (free ? [{ ...now, uid, at: Date.now() }] : []) : [h]));
     accounts.touch(s);
     if (free) collect(s, [now]);
   }
 
   /** Who here has this username now. The app is asked, where it can be, and what it says counts. */
   async function whose(h: Handle): Promise<Member | undefined> {
-    const them = has(h), uid = them && on(them, h)!.uid;
-    if (!uid || h.app !== "telegram") return them;
+    const them = has(h), was = them && on(them, h)!, uid = was?.uid;
+    if (!them || !was) return;
+    if (h.app !== "telegram") {
+      if (Date.now() - (was.at ?? 0) <= SHOWN_FOR) return them;
+      // it may be somebody else's by now, so the money waits until one of them shows it
+      forget(them, h);
+      return void accounts.say(them, `It's been a month since you showed me ${inWords(h)}. Sign in with it again, and people can pay you by it.`);
+    }
+    if (!uid) return them;
     const known = said.get(`${h.app} ${uid}`);
     if (!known || Date.now() - known.at > STILL) {
       const name = await asks.get(h.app)?.(uid).catch(() => undefined);
@@ -80,13 +90,15 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     if (rest.length >= MOST_HANDLES) return "That's as many usernames as I can keep.";
     const before = has(p);
     if (before && before !== s) forget(before, p);
-    s.me.handles = [...rest, p];
+    s.me.handles = [...rest, { ...p, at: p.at ?? Date.now() }];
     accounts.touch(s);
     // a ticket is good for a while, and the name may be somebody else's by now. Where the app can be asked, it is, before any money goes
     if (asks.has(p.app)) void pickUp(s); else collect(s, [p]);
   }
   /** They do not want to be paid by this one anymore. Whoever shows that it is theirs can have it. */
   function leave(s: Member, h: Handle) { if (on(s, h)) forget(s, h); }
+  /** Whose username a link says this is, when that is news. Links get passed on, so whoever is signed in is asked first. */
+  const offered = (s: Member, word?: string): Handle | undefined => { const p = proofs.look(word); return p && !on(s, p) ? bare(p) : undefined; };
   /** A ticket, in a browser that is signed in. It counts once, whatever comes of it. */
   function redeem(s: Member, word?: string) {
     const p = proofs.look(word);
@@ -136,7 +148,7 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
   }
 
   return {
-    apps, whose, hasStill, nowCalled, take, leave, redeem, pickUp, collect, waiting, claim,
+    apps, whose, hasStill, nowCalled, take, leave, redeem, offered, pickUp, collect, waiting, claim,
     /** The newest link to something that waits for this username. */
     codeFor: (h: Handle) => waitsFor(h).at(-1)?.[1].code,
     ticket: proofs.make, look: proofs.look, drop: proofs.drop,

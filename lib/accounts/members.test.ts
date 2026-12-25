@@ -167,6 +167,7 @@ test("somebody with an account takes an invitation, and either can end it", asyn
   const cy = join(p, p.m.invite(ada, "Cy").code, "Cy");
   const { code } = p.m.invite(ben, "Cy");
   assert.throws(() => p.m.accept(ben, code, "Me"), refused(/your own/));
+  p.m.call(cy, ada.id, "Ada");
   assert.throws(() => p.m.accept(cy, code, "Adaa"), refused(/too close to Ada/));
   p.m.accept(cy, code, "Ben");
   assert.throws(() => p.m.accept(cy, code, "Ben"), refused(/invitation/));
@@ -235,6 +236,7 @@ test("two friends who each pay for the first time are both heard, by name", asyn
   await tick();
   p.held(cy.wallet!.account).dollars = 5_000;
   cy.account = { ...cy.account, balance: 5_000 };
+  p.m.call(cy, ben.id, "Ben");
   for (const [who, words] of [[ada, "send benji 10"], [cy, "send ben 40"]] as const) { await says(p, who, words); await says(p, who, "yes"); await done(p, who, ben); }
   assert.equal(ben.account.balance, 5_000);
   assert.deepEqual(ben.lines.flatMap((l) => (l.kind === "money" ? [[l.name, l.cents]] : [])), [["Ada", 1_000], ["Cy", 4_000]]);

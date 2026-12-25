@@ -12,7 +12,7 @@ import {
 } from "../brain/brain.ts";
 import { fitting } from "../brain/names.ts";
 import { much } from "../brain/say.ts";
-import { shown, type Handle } from "../handles.ts";
+import { inWords, shown, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
 import { lookOf, type Look, type Tag } from "../looks.ts";
 import { usd, type Cents } from "../money.ts";
@@ -92,7 +92,7 @@ export type Money = {
 type Job = { pay: { id: string; line: number }[]; face: boolean; via?: Via; why?: Why; said?: boolean; /** the accounts it is going to */ into?: string[]; /** it was set aside, and somebody claimed it */ claimed?: true };
 export type Passkey = { credentialId: string; publicKey: string };
 /** A username somebody showed us they have. `uid` is what that app itself calls the person for good, because a username can pass to somebody else. */
-export type Proved = Handle & { uid?: string };
+export type Proved = Handle & { uid?: string; /** when they showed it */ at?: number };
 
 export type Me = {
   /** what they told us to call them, and what friends hear */
@@ -102,7 +102,7 @@ export type Me = {
   /** their account grows from this */
   salt: string;
   /** who they can pay, by the name they picked for them */
-  friends: { chat: string; name: string; /** the username they were found by */ handle?: Handle }[];
+  friends: { chat: string; name: string; /** the username they were found by */ handle?: Handle; /** the name is the one they gave themselves */ given?: true }[];
   /** the usernames that are theirs. Each is on one account only */
   handles?: Proved[];
   /** until they pick one, it follows from their name */
@@ -217,9 +217,9 @@ export function createAccounts(money: Money, keep: Keep) {
     return s;
   }
   /** Who can be paid from here. */
-  const peopleOf = (s: Member): Person[] => s.me.friends.flatMap(({ chat, name }) => {
+  const peopleOf = (s: Member): Person[] => s.me.friends.flatMap(({ chat, name, given }) => {
     const them = find(chat)?.me;
-    return them ? [{ id: `m ${chat}`, name, currency: them.coin }] : [];
+    return them ? [{ id: `m ${chat}`, name, currency: them.coin, ...(given ? { given } : {}) }] : [];
   });
 
   function add(s: Member, line: Line) {
@@ -307,7 +307,7 @@ export function createAccounts(money: Money, keep: Keep) {
 
   /** A payment whose parts were filled in on the page. It is read back like one that was typed, and takes the place of any that was waiting.
       What stops it comes back in words. */
-  async function pay(s: Member, to: { chat: string } | { to: Handle }, cents: Cents, note?: string): Promise<string | undefined> {
+  async function pay(s: Member, to: { chat: string; by?: Handle } | { to: Handle }, cents: Cents, note?: string): Promise<string | undefined> {
     hear(s);
     s.account = { ...s.account, draft: null, open: null };
     walletOf(s).catch(() => {});
@@ -317,8 +317,10 @@ export function createAccounts(money: Money, keep: Keep) {
     let o: Outcome | { why: string };
     if ("to" in to) o = forSomebody(s.account, { to: to.to, code: randomBytes(16).toString("base64url"), cents, note });
     else {
-      const person = peopleOf(s).find((p) => p.id === `m ${to.chat}`);
-      if (!person) return "I don't know them anymore.";
+      const known = peopleOf(s).find((p) => p.id === `m ${to.chat}`);
+      if (!known) return "I don't know them anymore.";
+      // by a username we made sure of, it is read back by that username and not by a name they could have picked
+      const person = known.given && to.by ? { id: known.id, name: inWords(to.by), currency: known.currency } : known;
       if (!m.fresh && person.currency === "EUR") return `${NO_LINE} Nothing has left your account.`;
       o = fillIn({ ...s.account, rateMicros: m.rateMicros }, { person, cents, note });
     }
@@ -342,13 +344,14 @@ export function createAccounts(money: Money, keep: Keep) {
     const chat = person.id.replace(/^m /, ""), them = find(chat), known = them?.me.friends.find((f) => f.chat === s.id)?.name;
     return { chat, from: known ?? s.me.name, account: them?.wallet?.account, ...(them && !known ? { meet: true as const } : {}) };
   }
-  /** From now on they can pay them, under a name that gets in nobody's way. What they call them already stays.
+  /** From now on they know each other, under a name that gets in nobody's way. What they call them already stays.
+      It is only the name the other one gave, so it takes no payments yet: a cent from "Mum" would make them Mum.
       Nothing when they know too many people, or no name fits. */
   function befriend(s: Member, them: Member, handle?: Handle): string | undefined {
     const known = s.me.friends.find((f) => f.chat === them.id);
     if (known) { if (handle) known.handle = handle; touch(s); return known.name; }
     const name = s.me.friends.length < MOST_FRIENDS ? fitting(them.me.name || "Friend", s.me.friends.map((f) => f.name)) : undefined;
-    if (name) s.me.friends.push({ chat: them.id, name, ...(handle ? { handle } : {}) });
+    if (name) s.me.friends.push({ chat: them.id, name, given: true, ...(handle ? { handle } : {}) });
     touch(s);
     return name;
   }
@@ -470,7 +473,7 @@ export function createAccounts(money: Money, keep: Keep) {
     if (!m.fresh || !m.rateMicros) return;
     // whoever is not a friend any more is not offered again
     const now = peopleOf(s);
-    const legs: Leg[] = failed.flatMap(({ person, cents, note }) => { const them = now.find((x) => x.id === person.id); return them ? [{ person: them, cents, note }] : []; });
+    const legs: Leg[] = failed.flatMap(({ person, cents, note }) => { const them = now.find((x) => x.id === person.id); return them ? [{ person: them.given ? { id: them.id, name: person.name, currency: them.currency } : them, cents, note }] : []; });
     if (!legs.length) return;
     reply(s, readBack({ ...s.account, rateMicros: m.rateMicros }, legs), via);
   }

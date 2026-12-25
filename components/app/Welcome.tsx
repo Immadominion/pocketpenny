@@ -27,8 +27,8 @@ export function Welcome({ guest }: { guest: Guest }) {
           </>
         ) : (
           <div className="enter grid justify-items-center gap-6 pt-[12vh] text-center text-white">
-            <p className="max-w-[16ch] font-display text-[38px] font-semibold leading-[1.04] tracking-[-0.02em]">
-              {guest.closed ? "Every seat is taken for now" : guest.here ? `${guest.proved ? shown(guest.proved) : "You"} already live${guest.proved ? "s" : ""} here` : guest.spent ? "That invitation is used up" : "Did somebody pay you?"}
+            <p className="max-w-[16ch] text-balance font-display text-[38px] font-semibold leading-[1.04] tracking-[-0.02em]">
+              {guest.soon ? "Just waking up" : guest.closed ? "Every seat is taken for now" : guest.here ? `${guest.proved ? shown(guest.proved) : "You"} already live${guest.proved ? "s" : ""} here` : guest.spent ? "That invitation is used up" : "Did somebody pay you?"}
             </p>
             {!guest.closed && !guest.here && guest.apps.length > 0 && (
               <>
@@ -36,7 +36,7 @@ export function Welcome({ guest }: { guest: Guest }) {
                 <Prove apps={guest.apps} />
               </>
             )}
-            {(guest.closed || guest.here) && <button type="button" disabled={busy} onClick={signIn} className="btn" data-kind="soft">{busy ? "Waiting" : "Unlock it"}</button>}
+            {(guest.closed || guest.here) && !guest.soon && <button type="button" disabled={busy} onClick={signIn} className="btn" data-kind="soft">{busy ? "Waiting" : "Unlock it"}</button>}
           </div>
         )}
       </section>

@@ -143,7 +143,8 @@ export function createBot(accounts: Accounts, api: Api, keep: Keep, { app, kind 
   function receive(u: Update): Promise<void> {
     const tap = u.callback_query, message = u.message ?? u.edited_message, done = Promise.resolve();
     const from = tap?.from ?? message?.from, place = tap?.message?.chat ?? message?.chat ?? u.my_chat_member?.chat;
-    if (from && !from.is_bot) names?.nowCalled("telegram", `${from.id}`, from.username);
+    // what waited for us while we were away says what they were called then
+    if (from && !from.is_bot && message && Date.now() / 1_000 - message.date < 120) names?.nowCalled("telegram", `${from.id}`, from.username);
     if (place?.type === "group" || place?.type === "supergroup") return groups.receive(u);
     // only a person, alone with us
     if (!from || from.is_bot || place?.type !== "private" || place.id !== from.id) return done;

@@ -38,6 +38,8 @@ async function aside(p: P, s: Member, cents = 1_000, note?: string) {
   await tick(5);
   return s.account.held.at(-1)!;
 }
+/** Their usernames, without when they showed them. */
+const shown = (s: { me: { handles?: { at?: number }[] } }) => s.me.handles!.map(({ at, ...h }) => (assert.ok(at), h));
 const ticketIn = (url = "") => /#in=([\w-]+)/.exec(url)?.[1];
 
 test("they press Start: hello, what waits, and a button only they get", async () => {
@@ -53,7 +55,7 @@ test("they press Start: hello, what waits, and a button only they get", async ()
   await tick(5);
   await done(t.p, maya, mine);
   assert.equal(mine.account.balance, 1_000);
-  assert.deepEqual(mine.me.handles, [{ ...leo, uid: "7" }]);
+  assert.deepEqual(shown(mine), [{ ...leo, uid: "7" }]);
   assert.ok(!JSON.stringify(t.keep.all("telegram chat")).includes(ticketIn(hello.button!.url)!), "and it is not in the file");
 });
 
@@ -85,7 +87,7 @@ test("the name went to somebody else while the ticket was still good: the money 
   const before = comes(t.p, "Leo", { ticket });
   await tick(5);
   await done(t.p, maya, before);
-  assert.deepEqual([before.account.balance, maya.account.held.length, before.me.handles], [0, 1, [{ app: "telegram", name: "leo_new", uid: "7" }]]);
+  assert.deepEqual([before.account.balance, maya.account.held.length, shown(before)], [0, 1, [{ app: "telegram", name: "leo_new", uid: "7" }]]);
   // Telegram says nothing at all: it waits, and nobody loses it
   t.users.delete(7);
   await t.p.m.pay(maya, { app: "telegram", name: "eve_test" }, 500);
@@ -183,7 +185,7 @@ test("a chat that is on an account: the username is theirs, and what waits for i
   await t.bot.quiet();
   await done(t.p, maya, mine);
   await t.bot.quiet();
-  assert.deepEqual([mine.account.balance, mine.me.handles], [1_000, [{ ...leo, uid: "7" }]]);
+  assert.deepEqual([mine.account.balance, shown(mine)], [1_000, [{ ...leo, uid: "7" }]]);
   assert.equal(t.to(LEO).at(-1)!.text, "Maya sent you $10 for lunch.");
   assert.ok(!t.to(LEO).some((x) => ticketIn(x.button?.url)));
   await t.texts(LEO, "/start in");
@@ -199,4 +201,15 @@ test("a sender who is linked reads in the chat how it goes on", async () => {
   await t.bot.quiet();
   assert.equal(t.to(who).at(-1)!.text, "Set aside: $10 to @leo_test for lunch.");
   assert.equal(moneyOf(maya)[0].status, "held");
+});
+
+test("a text that waited while we were away says nothing about who has a username now", async () => {
+  const t = telegram(), mine = comes(t.p, "Leo", { ticket: t.p.m.names.ticket({ ...leo, uid: "7" }) });
+  await tick(5);
+  const late = (from: typeof EVE, date: number) => t.bot.receive({ update_id: 9_000 + date % 7, message: { message_id: 900, date, from, chat: { id: from.id, type: "private" }, text: "hi" } });
+  await late({ ...EVE, username: "leo_test" }, Date.now() / 1_000 - 3_600);
+  assert.deepEqual(shown(mine), [{ ...leo, uid: "7" }]);
+  await late({ ...EVE, username: "leo_test" }, Date.now() / 1_000);
+  assert.deepEqual(shown(mine), [], "just now, it does");
+  await t.bot.quiet();
 });

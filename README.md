@@ -28,7 +28,7 @@ To see all of it without a second person, made-up people do it, with somebody tr
 
 ```bash
 npm run people    # about three minutes. Needs the build, and prints what held and what did not
-npm test          # 386 tests: what it understands, limits, repeats, bad networks, restarts
+npm test          # 394 tests: what it understands, limits, repeats, bad networks, restarts
 ```
 
 The contracts have tests of their own (`cd contracts && cargo test`). The market contract also has some that run it against a copy of the real network (`cd contracts/market-fork && cargo test`).
@@ -82,9 +82,9 @@ The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. Ev
 
 ## What can go wrong with usernames
 
-- **Usernames change hands.** We keep the number an app has for a person, and on Telegram we ask again before anybody pays by username. The other apps do not let us ask, so there a payment goes to whoever showed us last that the name was theirs.
+- **Usernames change hands.** We keep the number an app has for a person, and on Telegram we ask again before anybody pays by username. The other apps do not let us ask, so there a username counts for 30 days after it was shown. If it passes to somebody else inside those days, a payment can still go to the one who had it before.
 - **Money that waits lets somebody in without an invitation.** With real money that is the only way in besides one. There can be 25 people in all.
-- **A link from our bot puts a username on whichever account opens it.** If you open one that somebody sent you, their username is on your account until you take it off. It cannot move money.
+- **A name can be picked to look like somebody you know.** So a name somebody gave themselves takes no payments until you say who they are to you. Paid by username, you read the username back and not their name.
 
 ## Put it online
 

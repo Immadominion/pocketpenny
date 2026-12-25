@@ -15,8 +15,9 @@ export function spent(lines: MoneyLine[]): { total: Cents; parts: { tag: Tag; ce
 }
 spent.tag = (l: MoneyLine): Tag => l.said?.tag ?? tagOf(l.note ?? "");
 
-/** A cell. One that starts like a sum would be run by a spreadsheet, and the words are sometimes somebody else's. */
-const cell = (s: string) => { const v = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; return /[",\n\r]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v; };
+/** A cell. One that starts like a sum would be run by a spreadsheet, and the words are sometimes somebody else's.
+    Half the world's spreadsheets cut at another mark than a comma, so it counts after any of those too. */
+const cell = (s: string) => `"${s.replace(/(^|[,;|\t\r\n])(\s*)(?=[=+\-@])/g, "$1$2'").replaceAll('"', '""')}"`;
 const STATE: Record<MoneyLine["status"], string> = { going: "on its way", unsure: "on its way", landed: "done", failed: "did not go through", held: "waiting to be claimed", back: "came back" };
 /** One row for each payment, oldest first. Money out is under zero. */
 export function sheetOf(lines: MoneyLine[]): string {

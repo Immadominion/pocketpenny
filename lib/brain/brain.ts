@@ -299,6 +299,8 @@ function review(account: Account, wants: Want[], now: number, later = false, why
 
 /** Why a payment cannot go out at all. With `amount`, another one might. */
 function stops(account: Account, legs: Leg[], now: number): { why: string; amount?: true } | undefined {
+  const given = legs.find((l) => l.person.given);
+  if (given) return { why: `${given.person.name} picked that name themselves. Tap them in the app and say what you call them first.` };
   const often = tooOften(account, legs, now);
   if (often) return { why: often };
   if (legs[0].out) {

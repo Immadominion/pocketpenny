@@ -65,6 +65,7 @@ function PersonCard({ person, lines }: { person: Friend; lines: MoneyLine[] }) {
       </CardTop>
       <div className="flex flex-1 flex-col px-7">
         <h2 className="mt-3 truncate pl-[122px] font-display text-[28px] font-semibold leading-[44px] tracking-[-0.02em]">{person.name}</h2>
+        {person.given && <p className="mt-4 text-[16px] leading-snug text-ink/60">That&apos;s what they call themselves.</p>}
         {person.handle && <p className="mt-4 flex items-center gap-2 text-[16px] text-ink/60"><AppMark app={person.handle.app} size={22} /><span className="truncate">{inWords(person.handle)}</span></p>}
         <dl className="mt-auto grid pt-5 grid-cols-3">
           {[["You sent", usd(sum("out"))], ["They sent", usd(sum("in"))], ["Last", when(lines.at(-1)?.at).replace(/ ago$/, "") || "Never"]].map(([k, v]) => <div key={k}><dd className="truncate pr-2 text-[18px] font-bold tabular-nums tracking-[-0.01em]">{v}</dd><dt className="text-[14px] text-ink/60">{k}</dt></div>)}

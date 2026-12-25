@@ -19,7 +19,7 @@ export function createProofs(keep: Keep, nameless: (what: string) => string) {
     make(handle: Proved, now = Date.now()): string {
       for (const [old, t] of keep.all<Ticket>(KIND)) if (t.until <= now) keep.drop(KIND, old);
       const word = randomBytes(32).toString("base64url");
-      keep.put(KIND, id(word), { handle, until: now + TICKET_FOR } satisfies Ticket);
+      keep.put(KIND, id(word), { handle: { ...handle, at: now }, until: now + TICKET_FOR } satisfies Ticket);
       return word;
     },
     /** Whose it is, for as long as it is good. */

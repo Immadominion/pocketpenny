@@ -57,7 +57,9 @@ export function SayIt({ line, autoFocus }: { line: MoneyLine; autoFocus?: boolea
   const [deaf, setDeaf] = useState(false), [picking, setPicking] = useState(false);
   const stop = useRef<((keep: boolean) => void) | null>(null);
   const saved = useRef(said?.words ?? "");
-  useEffect(() => () => stop.current?.(false), []);
+  /** the browser can take a while to hand over the microphone. By then they may have gone, and then nobody is listening */
+  const here = useRef(true), asking = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; stop.current?.(false); }; }, []);
 
   const keep = (more: { words?: string; tag?: Tag; seconds?: number; wave?: number[] }, sound?: Blob) => {
     const w = (more.words ?? words).trim(), t = more.tag ?? tag ?? tagOf(`${w} ${line.note ?? ""}`);
@@ -67,8 +69,11 @@ export function SayIt({ line, autoFocus }: { line: MoneyLine; autoFocus?: boolea
   };
 
   const record = async () => {
+    if (asking.current || stop.current) return;
+    asking.current = true;
     let mic: MediaStream;
-    try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return setDeaf(true); }
+    try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return setDeaf(true); } finally { asking.current = false; }
+    if (!here.current) return mic.getTracks().forEach((t) => t.stop());
     const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t));
     const tape = new MediaRecorder(mic, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32_000 }), parts: Blob[] = [], all: number[] = [], began = Date.now();
     const room = new AudioContext(), ear = room.createAnalyser(), buf = new Uint8Array(1_024);

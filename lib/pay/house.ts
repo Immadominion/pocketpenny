@@ -169,6 +169,8 @@ export const saltFor = (credentialId: string) => sha256(Buffer.from(`pennywise a
 export const addressFor = (salt: string) => contractAddress(net.passphrase, bank.publicKey(), Buffer.from(salt, "hex"));
 /** Whether there is enough in the house for one more person, with their door. It is counted again before anything is spent. */
 export const roomInTheHouse = () => house.step === "open" && house.has > Number(KEPT_BACK);
+/** Just started, and still looking at what is there. That takes seconds, and is not the same as being full. */
+export const almostOpen = () => house.step === "looking" || house.step === "setting up";
 /** Asked in the bank's queue, right before spending, so two people at once cannot both have the last of it. */
 async function mustHaveRoom() {
   const has = await spendable(bank.publicKey());

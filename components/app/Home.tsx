@@ -40,7 +40,7 @@ function Mine() {
       {lit && <button type="button" aria-label="Skip" className="dim" onClick={() => light(null)} />}
       <div className="ledge home-ledge">
         <Crew people={me.people} picked={picked} onPick={(p) => { light(null); box.current?.pay({ person: p }); }} onNew={() => { light(null); box.current?.pay(undefined); }} />
-        <PayBox ref={box} onPicked={setPicked} lit={lit === "pay" ? <Tip side="below" onSkip={() => light(null)} more={<>Try <b className="text-white">{me.people[0]?.name.toLowerCase() ?? "@leo"} {within(5, view.balance)} for coffee</b></>}>Say who, and how much</Tip> : undefined} />
+        <PayBox ref={box} onPicked={setPicked} lit={lit === "pay" ? <Tip side="below" onSkip={() => light(null)} more={<>Try <b className="text-white">{me.people.find((p) => !p.given)?.name.toLowerCase() ?? "@leo"} {within(5, view.balance)} for coffee</b></>}>Say who, and how much</Tip> : undefined} />
       </div>
       <main className="mx-auto grid w-full max-w-[784px] gap-10 px-3 pb-24 pt-12">
         {view.held.length > 0 && (
