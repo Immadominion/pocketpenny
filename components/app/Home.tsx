@@ -34,7 +34,7 @@ function Mine() {
   useEffect(() => { const said = carriedLine(); if (said) box.current?.type(said); }, []);
   // they paid, or were about to: the light has done its work
   const waiting = !!view.waiting;
-  useEffect(() => { if (waiting && lit === "pay") light(null); }, [waiting, lit, light]);
+  useEffect(() => { if ((waiting || picked) && lit === "pay") light(null); }, [waiting, picked, lit, light]);
 
   return (
     <>
