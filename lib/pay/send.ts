@@ -9,9 +9,9 @@ import { wayToEuros, type Way } from "./euros.ts";
 import { net } from "./network.ts";
 import { payOnce, type Result, type Steps, type Tell, type Why } from "./once.ts";
 import {
-  REASON, Refused, askFor, askUntil, balanceOf, changeLimit, dryRun, faceSignature, housekeep, letHelp, limitOn, moveEuros, network, prepare, sendDollars, sendEuros, toCents, units, type Approval,
+  REASON, Refused, askFor, askUntil, balanceOf, carryOut, changeLimit, dryRun, faceSignature, letHelp, limitOn, moveEuros, network, prepare, sendDollars, sendEuros, toCents, units, type Approval,
 } from "./stellar.ts";
-import { opOf, signedWith, withApproval, type Agreed, type Key, type Signer } from "./signing.ts";
+import { signedWith, type Agreed, type Key, type Signer } from "./signing.ts";
 
 export type { Result, Tell };
 export type Order = {
@@ -173,7 +173,7 @@ export async function limitFor({ account }: From, cents: Cents, passkey: Key): P
     async set(answer) {
       const approval = signed(answer);
       if (!approval) return false;
-      await withChannel((channel) => housekeep(channel, [withApproval(opOf(approval.entry), [approval.entry])]));
+      await withChannel((channel) => carryOut(approval, channel));
       return true;
     },
   };

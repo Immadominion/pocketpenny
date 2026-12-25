@@ -242,6 +242,8 @@ try {
   await ada.must({ do: "sign in", credentialId: ada.passkey.credentialId, answer: ada.signs(q) });
   check(ada.view.balance === 1_900, "Ada does");
 
+  // until then somebody new is told that we are just waking up
+  await open();
   if ((await eve.join()).status !== 200) throw new Error("Eve could not get in, and it is open");
   await eve.until((x) => x.me.ready, "an account");
   check(true, "now that it is open, Eve comes in without an invitation");

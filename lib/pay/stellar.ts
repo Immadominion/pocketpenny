@@ -4,10 +4,11 @@ import {
   Account, Address, Asset, Horizon, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc, scValToNative, xdr, type Transaction,
 } from "@stellar/stellar-sdk";
 import { itLeft, type Found, type Network, type Ticket } from "./courier.ts";
+import { createCover } from "./cover.ts";
 import { contractAddress, net } from "./network.ts";
 import {
   APPROVAL_LEDGERS, MAX_FEE, addr, assertion, call, checkFee, draftApproval, i128, ledgerNow, list, opOf, rawSignature, signedMark, signerValue,
-  struct, symbol, u32, withApproval, type Agreed, type Key,
+  struct, symbol, u32, whose, withApproval, type Agreed, type Key,
 } from "./signing.ts";
 import { REAL } from "../mode.ts";
 
@@ -153,11 +154,15 @@ export const askUntil = (agreed: Agreed, paymentId: string, until: number) => dr
 /** The same, good for about a minute from now. */
 export const askFor = async (agreed: Agreed, paymentId: string) => askUntil(agreed, paymentId, (await network.ledger()) + APPROVAL_LEDGERS);
 
+const cover = createCover();
 /** Puts the approval on the call it is for and has the network check it. Nothing is sent yet. */
 export async function prepare({ entry, until }: Approval, channel: Keypair): Promise<Ticket> {
   const tx = await withResources(await build(channel.publicKey(), [withApproval(opOf(entry), [entry])]));
+  if (!cover(whose(entry), BigInt(tx.fee))) throw new Refused(`${Number(tx.fee) / 1e7} XLM is more than we pay for that account`, []);
   return seal(tx, [channel], until);
 }
+/** Sends something its owner approved that is not a payment, and waits for it. */
+export const carryOut = async (approval: Approval, channel: Keypair) => landed(await prepare(approval, channel));
 
 /** A signed approval and the last ledger it is good in. */
 export type Approval = { entry: xdr.SorobanAuthorizationEntry; until: number };
@@ -166,7 +171,9 @@ export type Approval = { entry: xdr.SorobanAuthorizationEntry; until: number };
 export async function housekeep(source: Keypair, ops: xdr.Operation[], signers: Keypair[] = [], most = MAX_FEE, about?: xdr.SorobanTransactionData): Promise<string> {
   const contractCall = !!about || (ops.length === 1 && ops[0].body.type === "invokeHostFunction");
   const tx = await build(source.publicKey(), ops, about);
-  const ticket = seal(contractCall ? await withResources(tx) : tx, [source, ...signers], undefined, most);
+  return landed(seal(contractCall ? await withResources(tx) : tx, [source, ...signers], undefined, most));
+}
+async function landed(ticket: Ticket): Promise<string> {
   const deadline = Date.now() + 70_000;
   await network.submit(ticket).then((r) => { if (r === "rejected") throw new Error("housekeeping was refused"); });
   while (Date.now() < deadline) {

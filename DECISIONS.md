@@ -115,6 +115,8 @@ One account, the house, pays every fee. Nobody else ever needs XLM. Until it is 
 | A payment in dollars | 0.005 |
 | A payment in euros | 0.02 to 0.05 |
 
+**What one person can cost us.** An account is its owner's, so they can give it rules or code of their own that make it dear to use, and we pay. So one payment may cost us half an XLM at most, and one account 2 XLM a day (3 where there are euros). `lib/pay/cover.ts` keeps count. Above that we do not send it, and the money stays where it was.
+
 **Contracts fall asleep.** The network puts a contract away when nobody has paid to keep it. Many others use the same ones, and any of them may pay first, so we wait until 14 days are left. While one we all share is asleep, no payment moves. So the server looks every day and pays for more time before that happens, wakes one that is asleep already, and warns in the log when it could not. A person's own account wakes by itself with their next payment.
 
 ## 9. Telegram and iMessage

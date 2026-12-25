@@ -28,7 +28,7 @@ To see all of it without a second person, made-up people do it, with somebody tr
 
 ```bash
 npm run people    # a little over three minutes. Needs the build, and prints what held and what did not
-npm test          # 441 tests: what it understands, limits, repeats, bad networks, restarts
+npm test          # 444 tests: what it understands, limits, repeats, bad networks, restarts
 ```
 
 The contracts have tests of their own (`cd contracts && cargo test`). The market contract also has some that run it against a copy of the real network (`cd contracts/market-fork && cargo test`).

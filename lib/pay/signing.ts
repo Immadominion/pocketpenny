@@ -135,6 +135,12 @@ export function draftApproval(a: Agreed, paymentId: string, until: number, passp
   return { digest, until, signedBy };
 }
 
+/** The account that approved it, and which is asked when it is sent. */
+export function whose({ credentials }: xdr.SorobanAuthorizationEntry): string {
+  if (credentials.type !== "sorobanCredentialsAddressV2") throw new Error("wrong kind of approval");
+  return Address.fromScAddress(credentials.addressV2.address).toString();
+}
+
 /** The same call, carrying its approvals. */
 export function withApproval(op: xdr.Operation, auth: xdr.SorobanAuthorizationEntry[]) {
   if (op.body.type !== "invokeHostFunction") throw new Error("not a contract call");
@@ -162,7 +168,7 @@ export function ledgerNow(rpcSays: number, horizonSays: number) {
   return Math.min(rpcSays, horizonSays);
 }
 
-/** A payment costs about 0.005 XLM. Opening an account has cost up to 0.1. */
+/** The most our own housekeeping may cost. Opening an account takes about 0.2 XLM. What people approve has a lower one, in cover.ts. */
 export const MAX_FEE = 50_000_000n;
 export function checkFee(fee: string, most = MAX_FEE) {
   if (BigInt(fee) > most) throw new Error(`asked to pay a fee of ${Number(fee) / 1e7} XLM`);

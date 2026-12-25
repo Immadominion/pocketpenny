@@ -15,9 +15,9 @@ import { channels, pause, queue, retry, withChannel } from "./channels.ts";
 import { keypair } from "./keys.ts";
 import { MARKET, MARKET_AT, MARKET_SALT, DESK_SALT, VENUE, contractAddress, net, wasmOf } from "./network.ts";
 import { wayToEuros } from "./euros.ts";
-import { addr, call, i128, opOf, sha256, struct, u32, u64, withApproval, type Key } from "./signing.ts";
+import { addr, call, i128, sha256, struct, u32, u64, type Key } from "./signing.ts";
 import { canReceive, readBegin } from "./send.ts";
-import { DOLLAR, EURO, Refused, balanceOf, codeOf, daysAwake, exists, friendbot, giveBack, heldBy, helped, housekeep, isUp, keepAwake, needsMemo, network, openAccount, priceEnds, readContract, spendable, toCents, units, type Up } from "./stellar.ts";
+import { DOLLAR, EURO, Refused, balanceOf, carryOut, codeOf, daysAwake, exists, friendbot, giveBack, heldBy, helped, housekeep, isUp, keepAwake, needsMemo, network, openAccount, priceEnds, readContract, spendable, toCents, units, type Up } from "./stellar.ts";
 
 /** Somebody's account, and what its address and its door grow from. */
 export type Wallet = { account: string; salt: string };
@@ -196,7 +196,7 @@ async function letUsHelp(account: string, begin: string): Promise<boolean> {
     const now = await network.ledger();
     if (await helped(account)) return true;
     if (now > until || no > 5) return false;
-    await withChannel((channel) => housekeep(channel, [withApproval(opOf(entry), [entry])]));
+    await withChannel((channel) => carryOut({ entry, until }, channel));
   } catch (e) {
     // a server that has not heard of the new account yet says no as well
     if (e instanceof Refused) no++;
