@@ -12,29 +12,21 @@
   display: inline-block;
   flex: none;
 }
-/* the picture is bigger than the coin, so hats have room */
-.coin img {
-  position: absolute;
-  left: -30%;
-  top: -35%;
-  width: 160%;
-  height: 160%;
-  max-width: none;
-  user-select: none;
+/* a hat may go over the edge */
+.coin svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   pointer-events: none;
 }
-.coin-wink {
-  opacity: 0;
+.coin .lid {
+  transition: transform 0.11s ease-out;
 }
-.coin[data-wink="true"] .coin-wink,
-.winks:hover .coin .coin-wink,
-.winks:focus-visible .coin .coin-wink {
-  opacity: 1;
-}
-.coin[data-wink="true"] .coin-open,
-.winks:hover .coin .coin-open,
-.winks:focus-visible .coin .coin-open {
-  opacity: 0;
+.coin[data-wink="true"] [data-last] .lid,
+.winks:hover .coin [data-last] .lid,
+.winks:focus-visible .coin [data-last] .lid {
+  transform: translateY(calc(var(--r) * 0.45));
 }
 
 /* ---------- a place, and its weather ---------- */
@@ -414,7 +406,7 @@
   }
 }
 .amount {
-  font-family: "Clash Display", "Satoshi", sans-serif;
+  font-family: "Rubik", "Satoshi", sans-serif;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;

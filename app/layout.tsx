@@ -2,10 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 
-/* Plain @font-face (globals.css) keeps the real family names, which the road
-   caption needs because it is drawn on a canvas. The critical cuts preload. */
+/* What the first screen is written in. */
 const PRELOAD_FONTS = [
-  "/fonts/ClashDisplay-Bold.woff2",
+  "/fonts/Rubik-Variable.woff2",
   "/fonts/Satoshi-Regular.woff2",
   "/fonts/Satoshi-Medium.woff2",
   "/fonts/Satoshi-Bold.woff2",

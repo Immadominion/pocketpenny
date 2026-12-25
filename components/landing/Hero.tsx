@@ -1,154 +1,74 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
-import Image from "next/image";
-import gsap from "gsap";
-import { BridgeSceneBoundary, BridgeFallback } from "./BridgeSceneBoundary";
-import { isWebglAvailable } from "@/lib/webgl";
+import { useEffect, useRef } from "react";
+import { Head } from "@/components/cast/Head";
+import { Someone, type Handle } from "@/components/cast/Someone";
+import { AT_BOWL, AT_TAIL, Tube } from "@/components/cast/Tube";
+import { onFrame, still } from "@/lib/motion/frame";
+import { onScroll } from "@/lib/motion/scroll";
 import { APP_URL, SITE_NAME } from "@/lib/site";
-import { PayLine } from "./PayLine";
+import { Bit } from "./bits/Bit";
 
-const BridgeScene = dynamic(() => import("./BridgeScene"), { ssr: false });
-
-/* a slim long arrow that nudges forward (paired with `animate-nudge`) */
-function LongArrow({ className = "" }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      width="26"
-      height="10"
-      viewBox="0 0 26 10"
-      fill="none"
-      aria-hidden
-    >
-      <path
-        d="M0 5h23M19.5 1 24 5l-4.5 4"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+const LINKS = [["How it works", "#how-it-works"], ["Your card", "#card"], ["Questions", "#faq"]] as const;
+/** Where on the ring the runner turns round, in degrees. 0 is the right, -90 the top. On a wide window it is before the button. */
+const FROM = -164, TO = -88, FAR = -38, RING = 419;
 
 export default function Hero() {
-  const root = useRef<HTMLElement>(null);
-  const [reduce, setReduce] = useState(false);
-  const [webglOk, setWebglOk] = useState(true);
+  const root = useRef<HTMLElement>(null), at = useRef<HTMLDivElement>(null), runner = useRef<HTMLDivElement>(null), penny = useRef<Handle>(null), eye = useRef<Handle>(null);
 
   useEffect(() => {
-    setReduce(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-    setWebglOk(isWebglAvailable());
-  }, []);
-
-  useLayoutEffect(() => {
-    if (new URLSearchParams(window.location.search).has("still")) return; // freeze for capture
-    // respect reduced-motion: skip the intro tween so .intro elements stay at
-    // their natural (visible) state rather than animating in from opacity:0
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    // on a slow line the words have been up for a while: hiding them now to bring them in again would only be in the way
-    const words = performance.getEntriesByName("first-contentful-paint")[0];
-    if (words && performance.now() - words.startTime > 700) return;
-    const ctx = gsap.context(() => {
-      gsap.from(".intro", {
-        y: 24,
-        opacity: 0,
-        duration: 0.9,
-        ease: "power3.out",
-        stagger: 0.08,
-        delay: 0.15,
-      });
-    }, root);
-    return () => ctx.revert();
+    const ring = at.current!, el = runner.current!;
+    let u = ring.offsetWidth / 1_000, dir = 1, a = FROM + 40, run = 0, wait = 0;
+    const put = () => { const r = (a * Math.PI) / 180; el.style.transform = `translate3d(${((500 + Math.cos(r) * RING) * u).toFixed(2)}px,${((500 + Math.sin(r) * RING) * u).toFixed(2)}px,0) rotate(${(a + 90).toFixed(2)}deg)`; };
+    const ro = new ResizeObserver(() => { u = ring.offsetWidth / 1_000; put(); });
+    ro.observe(ring);
+    if (still()) { a = -112; put(); return () => ro.disconnect(); }
+    let off = () => {};
+    const tick = (_: number, dt: number) => {
+      if (wait > 0) { wait -= dt; if (wait <= 0) { dir = -dir; penny.current?.turn(dir < 0); penny.current?.act("run", "smile"); } put(); return; }
+      const step = 40 * dt;
+      a += dir * step; run += step;
+      // a leg's length at a time, however big it is drawn
+      penny.current?.stride(run / 21);
+      if ((dir > 0 && a > (window.innerWidth < 768 ? FAR : TO)) || (dir < 0 && a < FROM)) { wait = 1.1; penny.current?.act(dir > 0 ? "wave" : "cheer", "grin"); }
+      put();
+    };
+    const io = new IntersectionObserver(([e]) => { off(); off = e.isIntersecting ? onFrame(tick) : () => {}; });
+    io.observe(root.current!);
+    const layers = [...root.current!.querySelectorAll<HTMLElement>("[data-slow]")];
+    const stop = onScroll(root.current!, ({ top }) => { for (const l of layers) l.style.transform = `translate3d(0,${(-top * Number(l.dataset.slow)).toFixed(1)}px,0)`; });
+    return () => { off(); io.disconnect(); ro.disconnect(); stop(); };
   }, []);
 
   return (
-    <section ref={root} className="relative min-h-[100svh] overflow-hidden">
-      {/* base sky — a quiet wash so there's no flash before the 3D scene mounts.
-          Once the bridge canvas loads it paints its own (opaque) sky over this. */}
-      <div
-        className="absolute inset-0 -z-10"
-        style={{
-          background:
-            "linear-gradient(180deg,#84bde3 0%,#9ec8e0 32%,#c4dbe1 62%,#ece3cf 100%)",
-        }}
-      />
-
-      {/* live 3D bridge and vans —
-          falls back to a static photo if WebGL is unavailable or the scene
-          throws (unsupported GPU, driver crash, lost context). */}
-      <div className="absolute inset-0 z-0">
-        {webglOk ? (
-          <BridgeSceneBoundary>
-            <BridgeScene reduce={reduce} />
-          </BridgeSceneBoundary>
-        ) : (
-          <BridgeFallback />
-        )}
-      </div>
-
-      {/* ── nav ── plain links, no capsule; wordmark in the poster face ── */}
-      <header className="relative z-20 mx-auto flex max-w-6xl items-center justify-between px-5 pt-6">
-        <a href="#" className="flex items-center gap-2.5">
-          <Image
-            src="/brand/coin.webp"
-            alt=""
-            width={36}
-            height={36}
-            priority
-            className="h-9 w-9 object-contain"
-          />
-          <span className="font-display text-2xl font-bold leading-none tracking-tight text-ink">
-            {SITE_NAME}
-          </span>
+    <section ref={root} className="hero">
+      <header className="site-nav">
+        <a href="#" className="flex h-11 items-center gap-2.5" aria-label={SITE_NAME}>
+          <svg aria-hidden viewBox="30 30 180 192" className="h-10 w-10 overflow-visible"><Head look={{ face: "smile", metal: "copper" }} /></svg>
+          <span className="font-display text-[25px] font-black tracking-[-0.045em]">{SITE_NAME}</span>
         </a>
-
-        <nav className="hidden items-center gap-7 text-sm font-medium text-ink/65 md:flex">
-          {[
-            { l: "How it works", href: "#how-it-works" },
-            { l: "Your card", href: "#card" },
-            { l: "Questions", href: "#faq" },
-          ].map(({ l, href }) => (
-            <a key={l} href={href} className="transition-colors hover:text-ink">
-              {l}
-            </a>
-          ))}
-        </nav>
-
-        <a
-          href={APP_URL}
-          className="press group inline-flex h-11 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full bg-ink px-5 text-sm font-medium text-bone shadow-sm hover:bg-ink-700"
-        >
-          Open<span className="-ml-1.5 hidden sm:inline">{SITE_NAME}</span>
-          <LongArrow className="animate-nudge text-bone/90" />
-        </a>
+        <nav className="ml-[4vw] mr-auto hidden items-center gap-8 text-[17px] font-bold md:flex">{LINKS.map(([l, href]) => <a key={l} href={href} className="site-link">{l}</a>)}</nav>
+        <a href={APP_URL} className="fat" data-small>Open<span className="hidden sm:inline">&nbsp;{SITE_NAME}</span></a>
       </header>
 
-      {/* ── copy (centered) ── */}
-      <div className="pointer-events-none relative z-10 mx-auto max-w-6xl px-5 pt-16 md:pt-20">
-        <div className="mx-auto max-w-4xl text-center">
-          {/* the first line is set to the width of SEND, so the pylon stays clear, and the last tucks to the final M */}
-          <h1 className="mx-auto w-max max-w-full font-display font-bold uppercase leading-[0.9] tracking-tight text-ink">
-            <span className="intro block text-left text-[7vw] tracking-[0.01em] md:text-[clamp(20px,3.6vw,45px)]">
-              Got their @?
-            </span>
-            {/* the big line: stretched ~12% taller than the face draws it, with a hairline
-                stroke (em-scaled) fattening the 700 cut a touch beyond its native weight.
-                Mobile stacks SEND over THEM; md+ restores the side-by-side frame. */}
-            <span className="intro my-[0.05em] flex scale-y-[1.12] flex-col items-start [-webkit-text-stroke:0.012em_currentColor] md:flex-row md:items-baseline md:gap-[clamp(40px,9vw,150px)]">
-              <span className="text-[clamp(74px,21vw,134px)] md:text-[clamp(60px,10.4vw,128px)]">Send</span>
-              <span className="-mt-[0.1em] text-[clamp(74px,21vw,134px)] md:mt-0 md:text-[clamp(52px,10vw,122px)]">them</span>
-            </span>
-            <span className="intro block text-right text-[clamp(44px,6.4vw,82px)] tracking-[0.01em]">money.</span>
-          </h1>
-
-          <p className="intro mx-auto mt-6 max-w-[25ch] text-balance text-[21px] font-bold leading-snug tracking-[-0.01em] text-ink">
-            They sign in with that username, and it&apos;s theirs.
-          </p>
-          <div className="intro pointer-events-auto mx-auto mt-7 max-w-[540px]"><PayLine /></div>
+      <div className="hero-at" data-slow="0.28">
+        <div ref={at} className="hero-ring">
+          <svg aria-hidden viewBox="0 0 1000 1000" className="hero-hole"><circle cx="500" cy="500" r="130" fill="#6C46DB" /></svg>
+          <Someone ref={eye} look={{ face: "smile", metal: "violet" }} bare size="33%" className="hero-eye" />
+          <svg aria-hidden viewBox="0 0 1000 1000" className="absolute inset-0 h-full w-full overflow-visible"><Tube d={AT_BOWL} w={104} /><Tube d={AT_TAIL} w={104} /></svg>
+          <div ref={runner} className="hero-runner"><Someone ref={penny} look={{ face: "smile", metal: "copper" }} act="run" watch={false} size="100%" /></div>
         </div>
+      </div>
+
+      <Someone look={{ face: "flower", metal: "rose" }} seed={3} act="hang" mouth="grin" className="hero-top" />
+      <Bit kind="plus" fill="#FFC42E" className="hero-b1" /><Bit kind="blob" fill="#00B368" className="hero-b2" /><Bit kind="ring" fill="#fff" className="hero-b3" /><Bit kind="plus" fill="#fff" className="hero-b4" />
+
+      <div className="hero-words" data-slow="-0.12">
+        <h1>
+          <span>Got</span> <span>their @?</span> <span>Send them</span>{" "}
+          <span>money.<Someone look={{ face: "cap", metal: "gold" }} seed={1} act="point" size="0.74em" shoes="#0B4FE0" className="hero-gold" /></span>
+        </h1>
+        <a href={APP_URL} className="fat mt-[3.4vh]">Send money</a>
       </div>
     </section>
   );

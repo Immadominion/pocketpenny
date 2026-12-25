@@ -5,9 +5,10 @@ import FinalCTA from "@/components/landing/sections/FinalCTA";
 import Footer from "@/components/landing/sections/Footer";
 import Limit from "@/components/landing/sections/Limit";
 import Stickers from "@/components/landing/sections/Stickers";
-import Story from "@/components/landing/sections/Story";
+import HowItWorks from "@/components/landing/sections/HowItWorks";
 import Voice from "@/components/landing/sections/Voice";
 import YourCard from "@/components/landing/sections/YourCard";
+import Yours from "@/components/landing/sections/Yours";
 import { worksIn } from "@/lib/apps/live";
 
 export default async function Page() {
@@ -18,11 +19,14 @@ export default async function Page() {
     <>
       <main>
         <Hero />
-        <Story />
-        <Stickers on={on} />
-        <Voice />
+        <HowItWorks />
+        <div>
+          <Stickers on={on} />
+          <Voice />
+        </div>
         <YourCard />
         <Limit />
+        <Yours />
         <FAQ on={on} />
         <FinalCTA />
       </main>

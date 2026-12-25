@@ -46,7 +46,7 @@ say(health.status === 200 && health.text() === '{"ok":true}', "it says it is wel
 // ---------- do the pages have their looks ----------
 // The main stylesheet is the one with the letters and the page colour in it. A build once left it out,
 // and every page still answered 200. So: each page has to link it, and it has to come.
-const isMain = (css) => /font-family:\s*["']?Clash Display/.test(css) && /\.bg-bone\b/.test(css);
+const isMain = (css) => /font-family:\s*["']?Rubik/.test(css) && /\.bg-bone\b/.test(css);
 const shown = {}, main = {};
 for (const at of PAGES) {
   const page = await get(at), html = shown[at] = page.text();
@@ -78,11 +78,9 @@ const dead = (await Promise.all(doors.map(async (u) => ({ u, r: await once(u) })
 say(doors.length > 0 && !dead.length, "every button that stays here opens", dead.map(({ u, r }) => `${u} ${r.status || r.why}`).join(", ") || `${doors.length}`);
 
 // ---------- what a slow line gets first ----------
-const heavy = ["/danfo-3d.glb"];
-const early = heavy.filter((u) => shown["/"]?.includes(`href="${u}"`));
-say(!early.length, "the words do not wait for the van", early.join(", "));
-const late = (await Promise.all([...heavy, "/brand/badge.webp"].map(async (u) => ({ u, r: await get(u, { method: "HEAD" }) })))).filter(({ r }) => r.status !== 200);
-say(!late.length, "the van is there when asked for", late.map(({ u, r }) => `${u} ${r.status || r.why}`).join(", "));
+// the people in the pictures are most of what the front page weighs, and none of them is on the first screen
+const people = tags(shown["/"] ?? "", "img").filter((i) => i.src?.startsWith("/people/")), eager = people.filter((i) => i.loading !== "lazy" && !["/people/keycap.webp", "/people/finger.webp"].includes(i.src));
+say(people.length > 0 && !eager.length, "the words do not wait for the pictures", eager.map((i) => i.src).join(", ") || `${people.length} come later`);
 
 // ---------- headers ----------
 const front = await get("/app"), want = {

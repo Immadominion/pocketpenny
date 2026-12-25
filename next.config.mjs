@@ -1,4 +1,4 @@
-// Fonts, pictures and the van are all served from /public, so the page asks nothing of any other host.
+// Fonts and pictures are all served from /public, so the page asks nothing of any other host.
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
@@ -45,7 +45,7 @@ const nextConfig = {
     const KEEP = [{ key: "Cache-Control", value: "public, max-age=604800" }];
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
-      { source: "/:path(fonts/.*|apps/.*|coin/.*|land/.*|things/.*|danfo-3d\\.glb|brand/.*)", headers: KEEP },
+      { source: "/:path(fonts/.*|apps/.*|land/.*|people/.*|things/.*)", headers: KEEP },
     ];
   },
 };

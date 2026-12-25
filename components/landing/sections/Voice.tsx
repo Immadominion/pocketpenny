@@ -1,68 +1,154 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { MicIcon } from "@/components/app/icons";
-import { TAG_WORDS, Thing } from "@/components/app/tags";
-import { Wave } from "@/components/app/Wave";
-import { tagOf } from "@/lib/looks";
+import { useEffect, useRef } from "react";
+import { TAG_WORDS } from "@/components/app/tags";
+import { Someone, type Handle } from "@/components/cast/Someone";
+import { Tube } from "@/components/cast/Tube";
+import { tagOf, type Look } from "@/lib/looks";
+import { useBox } from "@/lib/motion/box";
+import { clamp, easeInOut, easeOut, follow, mix, onFrame, part, still } from "@/lib/motion/frame";
+import { onScroll } from "@/lib/motion/scroll";
 
-const NOTES = [
-  { who: "@jay", much: 14, words: "Taxi from the airport. Jay paid first." },
-  { who: "@noor", much: 26, words: "Dinner with the girls, my half." },
-  { who: "@sam", much: 35, words: "Birthday present for Mum." },
-  { who: "@leo", much: 9, words: "Wifi, December." },
-].map((n, i) => ({ ...n, tag: tagOf(n.words), wave: Array.from({ length: 44 }, (_, k) => 0.16 + 0.84 * Math.abs(Math.sin(k * (0.55 + i * 0.13)) * Math.sin(k * 0.21 + i))) }));
-const TINT = { ride: "#FFD66B", food: "#FFB27A", gift: "#F59A8C", bills: "#8FD6B4", rent: "#9CC7F0", fun: "#F3A2BE", work: "#B9A5EC", other: "#D3D4DA" };
-const LONG = 3_000;
+/** Everybody looks at the words, so where they stand depends on which way they look. */
+const NOTES = ([
+  { who: "sam", much: 35, say: "Birthday present for Mum.", room: "pink", side: "left", metal: "rose", face: "bow" },
+  { who: "jay", much: 14, say: "Taxi from the airport.", room: "tomato", side: "right", metal: "gold", face: "cap" },
+  { who: "leo", much: 9, say: "Wifi. December.", room: "yellow", side: "left", metal: "violet", face: "smile" },
+  { who: "noor", much: 26, say: "Dinner with the girls, my half.", room: "lilac", side: "right", metal: "jade", face: "phones" },
+] as const).map((n) => ({ ...n, words: n.say.split(" "), tag: TAG_WORDS[tagOf(n.say)], look: { face: n.face, metal: n.metal } as Pick<Look, "face" | "metal"> }));
+const TOTAL = NOTES.reduce((n, x) => n + x.much, 0), MOST = Math.max(...NOTES.map((n) => n.much));
 
-/** Says what a payment was for, and watches it find its place. */
-export default function Voice() {
-  const root = useRef<HTMLElement>(null);
-  const [at, setAt] = useState(0), [p, setP] = useState(0), [seen, setSeen] = useState(false);
-  useEffect(() => { const io = new IntersectionObserver(([e]) => setSeen(e.isIntersecting), { threshold: 0.4 }); io.observe(root.current!); return () => io.disconnect(); }, []);
-  useEffect(() => {
-    if (!seen) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return setP(1);
-    let raf = 0;
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const k = (now - t0) / LONG;
-      setP(Math.min(1, k));
-      if (k < 1.5) raf = requestAnimationFrame(tick); else { setP(0); setAt((i) => (i + 1) % NOTES.length); }
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [seen, at]);
+/* In screens of scroll: the hole is open at OPEN, each of them has the floor for TURN, and then they are added up. */
+const OPEN = 0.72, TURN = 0.92, WIPE = 0.4, SUM = OPEN + TURN * NOTES.length, LONG = SUM + 1.15;
+/** The side of a curtain, 1000 tall and 100 wide: the line, with the next colour behind it. */
+const EDGE = "M50 -60C112 90 -12 210 50 340S112 610 50 720S-10 930 50 1060", FLAT = "M-60 50C90 -12 210 112 340 50S610 -12 720 50S930 110 1060 50S1300 -10 1420 50S1700 110 1800 50S1960 0 2060 50";
 
-  const note = NOTES[at], words = note.words.split(" "), done = p >= 1;
-  const shown = NOTES.filter((_, i) => i < at || (i === at && done)), sum = shown.reduce((n, x) => n + x.much, 0);
+/** The same side as a hole to look through, for a window this big. The curtain is a line's width wider than the window on both sides. */
+function hole(w: number, h: number, flip: boolean) {
+  const k = h / 1000, all = w + 228 * k, P = EDGE.replace("S112 610 50 720", "C112 470 112 610 50 720").replace("S-10 930 50 1060", "C-12 830 -10 930 50 1060");
+  let i = 0;
+  const d = P.replace(/-?\d+/g, (n) => { const v = Number(n) * k; return (i++ % 2 ? v : flip ? all - v : v).toFixed(1); });
+  return `path("${d}H${flip ? 0 : all.toFixed(1)}V${(-60 * k).toFixed(1)}Z")`;
+}
+
+function Edge({ room, flip, lying }: { room: string; flip?: boolean; lying?: boolean }) {
   return (
-    <section ref={root} id="notes" className="bg-[#FFF3E6] py-[16vh]">
-      <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 lg:grid-cols-[1fr_520px]">
-        <div>
-          <h2 className="max-w-[9ch] font-display text-[clamp(48px,7.4vw,100px)] font-bold leading-[0.92] tracking-[-0.03em]">What was that ${note.much} for?</h2>
-          <p className="mt-6 max-w-[30ch] text-[clamp(18px,1.7vw,21px)] font-medium leading-snug text-ink/65">Say it while you still remember. We write it down, sort it, and add it up.</p>
-        </div>
-        <div aria-hidden>
-          <div className="rounded-[34px] bg-night p-5 text-white shadow-[0_40px_70px_-40px_rgb(120_60_10/0.6)]">
-            <p className="flex items-baseline justify-between px-2 text-[17px] font-bold"><span>{note.who}</span><span className="amount text-[34px]">${note.much}</span></p>
-            <div className="mt-4 flex items-center gap-4 rounded-[24px] bg-white/10 p-3">
-              <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-white text-night"><MicIcon className="h-7 w-7" /></span>
-              <Wave wave={note.wave} past={p} className="min-w-0 flex-1" />
-              <Thing key={`${at}${done}`} tag={done ? note.tag : "other"} size={46} className={done ? "enter" : "opacity-0"} />
-            </div>
-            <p className="min-h-[64px] px-2 pb-1 pt-4 text-[22px] font-medium leading-snug">{words.map((w, i) => <span key={`${at}-${i}`} className="transition-opacity duration-200" style={{ opacity: p * (words.length + 1) > i + 1 || done ? 1 : 0.16 }}>{w} </span>)}</p>
-          </div>
-          <div className="mt-12 flex h-[92px] items-end gap-1.5">
-            {shown.map((n) => (
-              <div key={n.who} className="enter relative h-[68px] min-w-[52px] text-center" style={{ flexGrow: n.much, flexBasis: 0 }}>
-                <Thing tag={n.tag} size={50} className="absolute left-1/2 top-0 z-[1] -translate-x-1/2" />
-                <span className="absolute inset-x-0 bottom-0 h-8 rounded-[11px]" style={{ background: TINT[n.tag] }} />
-                <span className="absolute inset-x-0 top-full pt-1.5 text-[15px] font-bold">{TAG_WORDS[n.tag]}</span>
+    <svg aria-hidden viewBox={lying ? "0 0 2000 100" : "0 0 100 1000"} className="curtain-edge" data-lying={lying || undefined} data-flip={flip || undefined}>
+      {lying && <path d={`${FLAT}V120H-60Z`} fill={`var(--${room})`} />}
+      <Tube d={lying ? FLAT : EDGE} w={lying ? 52 : 44} />
+    </svg>
+  );
+}
+
+/** One question, four people, and what became of it. */
+export default function Voice() {
+  const root = useRef<HTMLElement>(null), stage = useRef<HTMLDivElement>(null), sum = useRef<HTMLDivElement>(null), total = useRef<HTMLSpanElement>(null), penny = useRef<Handle>(null), runner = useRef<HTMLDivElement>(null);
+  const rooms = useRef<(HTMLDivElement | null)[]>([]), bars = useRef<(HTMLDivElement | null)[]>([]);
+  const { w, h, flat } = useBox(stage);
+
+  useEffect(() => {
+    if (still()) return;
+    const el = stage.current!, small = w < 768;
+    const parts = rooms.current.map((r) => ({ in: r!.querySelector<HTMLElement>("[data-in]")!, who: r!.querySelector<HTMLElement>("[data-who]")!, ask: r!.querySelector<HTMLElement>("[data-ask]")!, said: r!.querySelector<HTMLElement>("[data-said]")!, words: [...r!.querySelectorAll<HTMLElement>("[data-word]")], line: [...r!.querySelectorAll<SVGPathElement>("[data-line] path")], on: -1 }));
+    const inside = sum.current!.querySelector<HTMLElement>("[data-in]")!, lineY = h * (small ? 0.9 : 0.86), tall = h * 0.075;
+    let t = 0, at = 0, loud = 0, x = -1, strides = 0, seen = "", off = () => {};
+    // the line, talking: high in the middle of a word and still at both ends of the page
+    const wave = (now: number, a: number) => {
+      const N = 12, p: [number, number][] = [];
+      for (let i = 0; i <= N; i++) { const u = i / N, env = Math.sin(u * Math.PI) ** 0.6; p.push([mix(-w * 0.05, w * 1.05, u), lineY + Math.sin(u * 15 - now * 7) * Math.sin(u * 7.3 + now * 3.1) * tall * a * env]); }
+      let d = `M${p[0][0].toFixed(0)} ${p[0][1].toFixed(1)}`;
+      for (let i = 0; i < N; i++) { const [ax, ay] = p[Math.max(0, i - 1)], [bx, by] = p[i], [cx, cy] = p[i + 1], [ex, ey] = p[Math.min(N, i + 2)]; d += `C${(bx + (cx - ax) / 6).toFixed(0)} ${(by + (cy - ay) / 6).toFixed(1)} ${(cx - (ex - bx) / 6).toFixed(0)} ${(cy - (ey - by) / 6).toFixed(1)} ${cx.toFixed(0)} ${cy.toFixed(1)}`; }
+      return d;
+    };
+    const yAt = (now: number, a: number, px: number) => { const u = clamp((px + w * 0.05) / (w * 1.1)); return lineY + Math.sin(u * 15 - now * 7) * Math.sin(u * 7.3 + now * 3.1) * tall * a * Math.sin(u * Math.PI) ** 0.6; };
+    const tick = (now: number, dt: number) => {
+      const was = at;
+      at += (t - at) * follow(16, dt);
+      if (Math.abs(t - at) < 0.0004) at = t;
+      // 1. a hole opens in the heap
+      const open = easeInOut(part(at, 0.02, OPEN)), r = open * Math.hypot(w, h) * 1.02;
+      const clip = open >= 1 ? "none" : `circle(${r.toFixed(0)}px at 50% ${mix(82, 46, open).toFixed(1)}%)`;
+      if (clip !== seen) { el.style.clipPath = clip; el.style.visibility = open <= 0.0005 ? "hidden" : "visible"; seen = clip; }
+      // 2. one after the other, from the side they are not standing on
+      let talk = 0, floor = 0;
+      parts.forEach((p, i) => {
+        const start = OPEN + TURN * i, k = i ? easeInOut(part(at, start - WIPE, start)) : 1, gone = part(at, start + TURN - WIPE, start + TURN) >= 1 && (i < NOTES.length - 1 || at > SUM);
+        const room = rooms.current[i]!, show = k > 0 && !gone, dir = NOTES[i].side === "right" ? -1 : 1;
+        if (room.dataset.show !== String(show)) { room.dataset.show = String(show); room.style.visibility = show ? "visible" : "hidden"; }
+        if (!show) return;
+        if (k > 0.5) floor = i;
+        const from = i ? (1 - k) * dir * 118 : 0;
+        room.style.transform = `translate3d(${from.toFixed(3)}%,0,0)`;
+        p.in.style.transform = `translate3d(${(-from * 0.72).toFixed(3)}%,0,0)`;
+        const mine = part(at, start - 0.2, start + TURN - 0.05);
+        p.who.style.transform = `translate3d(${((1 - easeOut(part(at, start - WIPE, start + 0.1))) * dir * -w * 0.1).toFixed(1)}px,${((0.5 - mine) * h * 0.03).toFixed(1)}px,0)`;
+        p.ask.style.transform = `translate3d(0,${((0.5 - mine) * h * 0.11).toFixed(1)}px,0)`;
+        const told = part(at, start - 0.02, start + TURN * 0.42), n = Math.round(told * p.words.length + 0.35 * Math.sign(told));
+        if (n !== p.on) { p.words.forEach((s, j) => { s.dataset.on = String(j < n); }); p.said.dataset.on = String(n > 0); p.on = n; }
+        if (k > 0.5 && told > 0 && told < 1) talk = 1;
+      });
+      loud += ((talk && Math.abs(at - was) > 0.0002 ? 1 : talk ? 0.55 : 0.08) - loud) * follow(6, dt);
+      const d = wave(now, loud);
+      parts.forEach((p, i) => { if (rooms.current[i]!.dataset.show === "true") for (const l of p.line) l.setAttribute("d", d); });
+      // 3. somebody writes it down, on whichever side there is room
+      const to = NOTES[floor].side === "right" ? w * (small ? 0.14 : 0.065) : w * (small ? 0.86 : 0.935);
+      if (x < 0) x = to;
+      const step = clamp((to - x) * 3.4, -w * 1.5, w * 1.5) * dt;
+      x += step; strides += Math.abs(step) / (h * 0.15);
+      const fast = Math.abs(step) / dt > w * 0.05;
+      penny.current?.turn(fast ? step < 0 : x > w / 2); penny.current?.stride(strides); penny.current?.act(fast ? "run" : talk ? "point" : "stand", talk ? "oh" : "smile");
+      runner.current!.style.transform = `translate3d(${x.toFixed(1)}px,${(yAt(now, loud, x) - h * 0.03).toFixed(1)}px,0)`;
+      // 4. all of it, added up
+      const s = easeInOut(part(at, SUM - WIPE, SUM + 0.05));
+      sum.current!.style.transform = `translate3d(0,${((1 - s) * 114).toFixed(3)}%,0)`;
+      sum.current!.style.visibility = s > 0 ? "visible" : "hidden";
+      inside.style.transform = `translate3d(0,${(-(1 - s) * 60).toFixed(3)}%,0)`;
+      let now$ = 0;
+      bars.current.forEach((b, i) => { const g = easeOut(part(at, SUM - 0.1 + i * 0.09, SUM + 0.5 + i * 0.09)); b!.style.transform = `translate3d(${((g - 1) * 100).toFixed(2)}%,0,0)`; now$ += g * NOTES[i].much; });
+      total.current!.textContent = `$${Math.round(now$)}`;
+    };
+    const stop = onScroll(root.current!, ({ top, h: vh }) => { t = -top / vh; });
+    // the pictures are unpacked before their turn, not in it
+    const io = new IntersectionObserver(([e]) => { off(); off = () => {}; if (!e.isIntersecting) return; off = onFrame(tick); for (const p of parts) (p.who as HTMLImageElement).decode().catch(() => {}); });
+    io.observe(root.current!);
+    return () => { off(); io.disconnect(); stop(); };
+  }, [w, h]);
+
+  return (
+    <section ref={root} id="notes" className="say" data-flat={flat || undefined} style={{ height: flat ? undefined : `${(LONG + 1) * 100}svh` }}>
+      <div ref={stage} className="say-stage">
+        {NOTES.map((n, i) => (
+          <div key={n.who} ref={(e) => { rooms.current[i] = e; }} className="curtain" data-side={n.side}>
+            <div className="curtain-in" data-wide style={{ background: `var(--${n.room})`, clipPath: i && !flat ? hole(w, h, n.side === "right") : undefined }}><div data-in className="say-room">
+              <div data-ask className="say-ask">
+                {i ? <p className="big">What was that ${n.much} for?</p> : <h2 className="big">What was that ${n.much} for?</h2>}
               </div>
-            ))}
+              <svg data-line aria-hidden className="absolute inset-0 h-full w-full overflow-visible"><Tube d={`M0 ${h * 0.86}H${w}`} w={Math.max(22, w * 0.03)} shine={false} /></svg>
+              <img data-who src={`/people/${n.who}.webp`} alt="" decoding="async" loading="lazy" className="say-who" />
+              <p data-said className="say-said">{n.words.map((x, j) => <span key={j} data-word>{x} </span>)}</p>
+            </div></div>
+            {i > 0 && <Edge room={n.room} flip={n.side === "right"} />}
           </div>
-          <p className="mt-10 min-h-[36px] text-[17px] font-medium text-ink/60">{sum > 0 && <><span className="amount mr-2 text-[32px] text-ink">${sum}</span>this week</>}</p>
+        ))}
+        <div ref={runner} aria-hidden className="say-penny"><Someone ref={penny} look={{ face: "smile", metal: "copper" }} size="100%" watch={false} /></div>
+        <div ref={sum} className="curtain say-sum" data-sum>
+          <Edge room="white" lying />
+          <div className="curtain-in"><div data-in className="say-sum-in">
+            <div className="flex items-end justify-between gap-6">
+              <h3 className="big max-w-[8.4em] text-[clamp(38px,5.6vw,92px)]">Say it. It&apos;s written down, sorted and added up.</h3>
+              <p className="big shrink-0 text-right text-[clamp(72px,13vw,214px)] tabular-nums"><span ref={total}>${TOTAL}</span></p>
+            </div>
+            <ul className="say-bars">
+              {NOTES.map((n, i) => (
+                <li key={n.who} style={{ width: `${w < 768 ? 38 + (n.much / MOST) * 36 : 13 + (n.much / MOST) * 69}%` }}>
+                  <div ref={(e) => { bars.current[i] = e; }} className="say-bar">
+                    <span style={{ background: `var(--${n.room})` }}><b>{n.tag}</b><b className="tabular-nums">${n.much}</b></span>
+                    <Someone look={n.look} act={i % 2 ? "sit" : "cheer"} mouth="grin" seed={i} size="auto" className="say-rider" />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div></div>
         </div>
       </div>
     </section>

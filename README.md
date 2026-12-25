@@ -96,16 +96,16 @@ npm run check -- https://your-address
 
 ## What existed before the hackathon
 
-- **The bridge at the top and the end of the front page is adapted from Plinth**, a site by the same maker from July 2026: the scene, the road, the vans, and the fonts. Everything between is new.
-- The web app, the chats, claiming, the payments and the contracts were written during the hackathon.
+- Nothing you see. The front page, the people on it, the web app, the chats, claiming, the payments and the contracts were made during the hackathon.
+- The first versions of the front page, in this history until 25 December, had a bridge and a van adapted from Plinth, a site by the same maker from July 2026. They are gone.
 - The account is built on OpenZeppelin's `stellar-accounts`. The spending limit and the two key checkers are theirs, unchanged.
-- The van model was generated with Tripo for Plinth. Here its badge and number plate are replaced.
 
 ## Credits
 
-- The coins, the skies, the cap, the headphones and the closing picture are AI-generated, then cut and coloured by us.
-- The other hats and glasses, and the small 3D things on labels, are from Microsoft's [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), MIT.
+- **The people in the photos do not exist.** They, the pigeon, the hand and the keys are AI-generated, then cut out by us. The skies in the app are AI-generated too.
+- The coins with arms and legs, everything they wear and the blue line are drawn in code, here.
+- The small 3D things on labels are from Microsoft's [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), MIT.
 - The app marks are from [Simple Icons](https://simpleicons.org), CC0. The marks belong to their owners, and only show where a username is from. None of those companies has anything to do with Pennywise.
-- Clash Display and Satoshi by Indian Type Foundry, under the [ITF Free Font License](https://www.fontshare.com/licenses/itf-ffl). The files are not in this repository: `npm run fonts` gets them from Fontshare.
-- JetBrains Mono, under the SIL Open Font License. Icons from Phosphor, MIT.
+- Satoshi by Indian Type Foundry, under the [ITF Free Font License](https://www.fontshare.com/licenses/itf-ffl). Its files are not in this repository: `npm run fonts` gets them from Fontshare.
+- Rubik and JetBrains Mono, under the SIL Open Font License. Icons from Phosphor, MIT. The wheel glides with [Lenis](https://github.com/darkroomengineering/lenis), MIT.
 - Those licences, and OpenZeppelin's, are in `licenses/`.

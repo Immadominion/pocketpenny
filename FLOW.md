@@ -19,10 +19,10 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
 
 ## The places
 
-1. **`/`** says what it is, and lets you start paying before you have an account: the box in it is the real one.
-   From the top: the box to pay from, a street of every app a name can come from. How it goes, as one scene you scroll through.
+1. **`/`** says what it is, and lets you start paying before you have an account: the box at the end of it is the real one.
+   From the top: the @, and one button. How it goes, in four rooms you scroll through sideways.
    The apps as stickers, with a line that says which of them work today. That line is the server's to say, never typed in.
-   "What was that $14 for?" Your own card, which you can make right there. The limit. Questions. The bridge, and the box again.
+   "What was that $14 for?" Your own card, which you can make right there. The limit. Three promises to try. Questions. The @ again, and this time you write on it.
 2. **`/claim#…`** an envelope with your name on it. Prove the name, it opens.
 3. **`/app`** Home, People, History, and You. One frame, three places, and sheets for the rest.
 
@@ -73,7 +73,8 @@ The words are read by the browser, and the page says that some do it online. His
 ## Small things to find
 
 - The sky is the one outside: morning, noon, dusk, night. Stars at night answer to the pointer.
-- The coins look at the pointer, and wink when you leave them alone.
+- The coins look at the pointer, and blink when you leave them alone.
+- On the front page: the one inside the @ watches you. Push a payment past the line and somebody wakes up. Pull the key, and it goes back. Type at the end, and they all cheer.
 - Hold to send: the coin rolls along and lands.
 - The stickers on the front page can be thrown.
 - Type a name in the front page's card and it becomes yours.

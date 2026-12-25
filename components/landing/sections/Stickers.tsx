@@ -6,10 +6,17 @@ import { MARKS, labelOf, listed } from "../marks";
 type Body = { x: number; y: number; vx: number; vy: number; a: number; va: number; r: number };
 /** Every app a name can come from, dropped in a heap. Pick one up and throw it. */
 export default function Stickers({ on }: { on: string[] }) {
-  const floor = useRef<HTMLDivElement>(null), els = useRef<(HTMLButtonElement | null)[]>([]);
+  const root = useRef<HTMLElement>(null), floor = useRef<HTMLDivElement>(null), els = useRef<(HTMLButtonElement | null)[]>([]);
   const all = useRef<Body[]>([]), held = useRef<{ i: number; x: number; y: number; t: number } | null>(null), wake = useRef(() => {});
   const [still, setStill] = useState(false), [name, setName] = useState<string | null>(null);
 
+  // when its end is in view it waits there, and the next part opens over it
+  useEffect(() => {
+    const el = root.current!, put = () => { el.style.top = `${Math.min(0, window.innerHeight - el.offsetHeight)}px`; };
+    const ro = new ResizeObserver(put);
+    ro.observe(el); window.addEventListener("resize", put);
+    return () => { ro.disconnect(); window.removeEventListener("resize", put); };
+  }, []);
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return setStill(true);
     const box = floor.current!;
@@ -74,9 +81,9 @@ export default function Stickers({ on }: { on: string[] }) {
   const drop = () => { held.current = null; wake.current(); };
 
   return (
-    <section id="apps" className="relative overflow-hidden bg-white pt-[14vh]">
-      <div className="pointer-events-none relative z-[1] mx-auto max-w-5xl px-5 text-center">
-        <h2 className="mx-auto max-w-[15ch] text-balance font-display text-[clamp(42px,7vw,96px)] font-bold leading-[0.94] tracking-[-0.03em]">If they have a username, you can pay them.</h2>
+    <section ref={root} id="apps" className="apps">
+      <div className="pointer-events-none relative z-[1] mx-auto max-w-6xl px-5 text-center">
+        <h2 className="big mx-auto max-w-[13ch] text-[clamp(46px,8.4vw,132px)]">If they have a username, you can pay them.</h2>
         <p className="mx-auto mt-6 max-w-[36ch] text-balance text-[clamp(18px,1.7vw,21px)] font-medium leading-snug text-ink/60">{on.length ? `${listed(on)} ${on.length > 1 ? "work" : "works"} today. The rest are on their way.` : "They're switched on one at a time."} <span aria-live="polite" className="text-ink">{name && !on.some((a) => name === listed([a])) ? `Even ${name}.` : ""}</span></p>
       </div>
       <div ref={floor} data-still={still} className="stickers">

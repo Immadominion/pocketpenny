@@ -146,13 +146,19 @@ Accounts, chats, codes and payments on their way are in one SQLite file, `pennyw
 
 **A web page first, not a phone in a frame.** The first app was one phone screen, and on a computer it was drawn inside a phone. People will open this from a link, on whatever they are holding. So every page is a real desktop page and a real phone page now, with an address of its own. `FLOW.md` has all of it.
 
-**You can start before you have an account.** The box on the front page is the real one. What you type there is carried through opening the account, and is the first thing waiting when you are in.
+**You can start before you have an account.** The box at the end of the front page is the real one. What you type there is carried through opening the account, and is the first thing waiting when you are in.
 
 **Learning it by doing it.** The first time in is the real page, dimmed, with one thing lit. Doing that thing moves the light. There are no welcome screens.
 
-Words and buttons load first. The van, which is the biggest file, loads only near the end of the page.
+**The front page is ours from end to end.** It used to begin and end on a bridge from an older site. It was a good bridge, and it said nothing about paying a username. Now one line, which starts as the @ itself, goes through all of it.
 
-**The fonts are not in the repository.** Clash Display and Satoshi are under the ITF Free Font License, which lets us serve them on our site and forbids passing the files on. `npm run fonts` fetches the five we use and checks that each is the exact file. A deploy without them stops, so the live site never changes its letters.
+**The people on it are drawn in code, not pictures and not video.** One skeleton, a list of poses, and it moves from any of them to any other, so they can answer to the pointer, to typing and to the scroll. All of them together weigh less than one photo.
+
+**How smooth it is, was measured.** On 25 December, scrolled four times from end to end in Chrome on a MacBook Pro with an M2 Pro, a normal frame took 8.3 ms, as fast as its screen goes. The slowest frame that came back at the same place every time took 25 ms. A weaker computer and a real phone were not measured.
+
+Words and buttons load first. The photos load on the way to them.
+
+**Satoshi is not in the repository.** It is under the ITF Free Font License, which lets us serve it on our site and forbids passing the files on. `npm run fonts` fetches the three we use and checks that each is the exact file. A deploy without them stops, so the live site never changes its letters.
 
 ## 12. What it was for
 

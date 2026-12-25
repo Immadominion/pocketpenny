@@ -2,7 +2,7 @@
 # Makes the copy of this repository that may be shown to everybody. Yours stays as it is.
 #   sh scripts/public-copy.sh <new folder> [address to show on the commits]
 # Same commits, dates and words. Left out of every one of them:
-#   - Clash Display and Satoshi. Their licence does not let us pass the files on (npm run fonts fetches them)
+#   - Satoshi, and Clash Display from the first days. Their licence does not let us pass the files on (npm run fonts fetches what we use)
 #   - JOEL.md and ENTRY.md, which are notes to ourselves
 # Every commit gets a new number, because what is in it changed. It pushes nothing.
 set -eu

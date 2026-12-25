@@ -10,21 +10,12 @@
   border-radius: 8px;
 }
 
-/* ---------- Type (The Touchline system) ----------
-   Self-hosted with REAL family names (not next/font's hashed ones) so
-   canvas-drawn text (RoadLogos median caption) can use the same faces.
-   Clash Display — headings · Satoshi — body/UI · JetBrains Mono — numbers */
+/* ---------- Type ----------
+   Rubik: headings, as fat as it goes. Satoshi: everything you read. JetBrains Mono: codes */
 @font-face {
-  font-family: "Clash Display";
-  src: url("/fonts/ClashDisplay-Semibold.woff2") format("woff2");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Clash Display";
-  src: url("/fonts/ClashDisplay-Bold.woff2") format("woff2");
-  font-weight: 700;
+  font-family: "Rubik";
+  src: url("/fonts/Rubik-Variable.woff2") format("woff2");
+  font-weight: 300 900;
   font-style: normal;
   font-display: swap;
 }
@@ -192,4 +183,10 @@ html.has-rive-cursor * {
 /* the display face draws its spaces very narrow */
 .font-display {
   word-spacing: 0.12em;
+}
+
+/* Rubik is wide apart when it is big */
+.font-display {
+  font-weight: 800;
+  letter-spacing: -0.042em;
 }

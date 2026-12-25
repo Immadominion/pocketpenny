@@ -21,13 +21,8 @@ const config: Config = {
         mid: "#737373",
       },
       fontFamily: {
-        // The Touchline type system: Satoshi carries body/UI…
         sans: ['"Satoshi"', "system-ui", "-apple-system", "sans-serif"],
-        // …Clash Display carries every heading (legacy aliases fold onto it)
-        display: ['"Clash Display"', '"Satoshi"', "system-ui", "sans-serif"],
-        poster: ['"Clash Display"', '"Satoshi"', "system-ui", "sans-serif"],
-        serif: ['"Clash Display"', '"Satoshi"', "system-ui", "sans-serif"],
-        // …and JetBrains Mono carries numbers, amounts, and code
+        display: ['"Rubik"', '"Satoshi"', "system-ui", "sans-serif"],
         mono: ['"JetBrains Mono"', "ui-monospace", "monospace"],
       },
       letterSpacing: {
