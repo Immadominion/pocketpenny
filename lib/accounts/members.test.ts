@@ -257,9 +257,7 @@ test("a payment that failed is not offered again to somebody who is not a friend
 
 test("cents all day are not sent, because each payment costs a fee", async () => {
   const p = pretend(), { ada, ben } = await two(p);
-  ada.account = { ...ada.account, least: 50, aDay: 3 };
-  await says(p, ada, "send benji 0.01");
-  assert.match(last(ada), /^The least I can send is \$0\.50\./);
+  ada.account = { ...ada.account, aDay: 3 };
   for (const n of [1, 2, 3]) { await says(p, ada, `send benji ${n}`); await says(p, ada, "yes"); await done(p, ada, ben); }
   await says(p, ada, "send benji 4");
   assert.match(last(ada), /^I can send 3 payments a day/);

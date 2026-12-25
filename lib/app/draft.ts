@@ -12,6 +12,8 @@ export const centsOf = (s: string): Cents => {
   const m = /^\$?(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(s.trim());
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : 0;
 };
+/** "5 pennies", "5 cents", "5p", "50¢" and "a penny" */
+const PENNIES = /(^|[\s,])(?:(\d{1,5})\s?(?:pennies|pennys|cents?|p|c|¢)|(?:a|one|1)\s?penny)(?=$|[\s,.!?])/i;
 /** Something the box should not guess about: more than one person, a question, a yes. Pennywise answers those. */
 const TALK = /\b(and|each|both|everyone|split|yes|no|cancel|how|what|when|who|why|balance|help)\b|\?/i;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -46,16 +48,17 @@ export function draftOf(text: string, people: Friend[], usual?: AppId): Draft | 
     if (named[0]) who = { person: named[0] };
   }
   // the note is taken out first: "for 2 coffees" is not two dollars
-  const said = /\sfor\s+(?!\$?\d+(?:[.,]\d+)?\s*$)(.+?)\s*$/i.exec(rest);
+  const said = /\sfor\s+(?!\$?\d+(?:[.,]\d+)?\s*(?:pennies|pennys|cents?|p|c|¢)?\s*$)(.+?)\s*$/i.exec(rest);
   let note = said?.[1];
   if (said) rest = `${rest.slice(0, said.index)} `;
-  const much = AMOUNT.exec(rest);
-  let cents = much ? centsOf(much[2]) : undefined;
+  const small = PENNIES.exec(rest), much = small ?? AMOUNT.exec(rest);
+  let cents = small ? Number(small[2] ?? 1) : much ? centsOf(much[2]) : undefined;
   if (much) rest = rest.replace(much[0], " ");
   else if (note) {
     // "send leo for lunch 20"
-    const late = /\s\$?(\d{1,5}(?:[.,]\d{1,2})?)$/.exec(note);
+    const late = /\s\$?(\d{1,5}(?:[.,]\d{1,2})?)$/.exec(note), few = PENNIES.exec(note);
     if (late) { cents = centsOf(late[1]); note = note.slice(0, late.index); }
+    else if (few && few.index + few[0].length === note.length) { cents = Number(few[2] ?? 1); note = note.slice(0, few.index); }
   }
   if (!who && TALK.test(` ${rest} ${note ?? ""}`)) return null;
   if (who && /\b(and|each|both|split)\b/i.test(rest)) return null;

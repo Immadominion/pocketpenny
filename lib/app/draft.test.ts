@@ -20,6 +20,15 @@ test("the box takes a line apart the way it was meant", () => {
     ["maya b 15", ["m2", 1_500, undefined]],
     ["pay maya for lunch 9", ["m", 900, "lunch"]],
     ["send 30", [undefined, 3_000, undefined]],
+    // a hundred pennies are a dollar
+    ["@leo_test 5 pennies for luck", ["telegram:leo_test", 5, "luck"]],
+    ["maya 5p", ["m", 5, undefined]],
+    ["send maya 50¢ for gum", ["m", 50, "gum"]],
+    ["maya 25 cents", ["m", 25, undefined]],
+    ["send maya a penny for luck", ["m", 1, "luck"]],
+    ["maya for luck 3 pennies", ["m", 3, "luck"]],
+    ["maya 0.05", ["m", 5, undefined]],
+    ["maya 5 pizza", ["m", 500, "pizza"]],
   ] as const) assert.deepEqual(said(line), want, line);
 });
 test("what should be answered is not guessed at", () => {

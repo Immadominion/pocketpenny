@@ -7,7 +7,7 @@ import { faceWord } from "@/lib/app/face-word";
 import type { Friend, Held, Leg, MoneyLine } from "@/lib/app/types";
 import { APPS, appOf, handleOf, inWords, shown, type AppId, type Handle } from "@/lib/handles";
 import { lookOf, tagOf } from "@/lib/looks";
-import { eur, usd } from "@/lib/money";
+import { eur, pennies, short, usd } from "@/lib/money";
 import { AppMark } from "./AppMark";
 import { Hold } from "./Hold";
 import { Amount } from "./Money";
@@ -242,12 +242,14 @@ function Naming({ person, onClose, onNamed }: { person: Friend; onClose(): void;
   );
 }
 
-const QUICK = [5, 10, 20, 50];
+/** What is one tap away, by what they have. With little in there, it is pennies. */
+const quick = (have: number) => (have < 500 ? [1, 5, 25, 100] : have < 5_000 ? [100, 500, 1_000, 2_000] : [500, 1_000, 2_000, 5_000]);
 /** What the line did not say yet. */
 function Fill({ draft, people, apps, busy, why, setWhy, onGo, onClose }: { draft: Draft; people: Friend[]; apps: AppId[]; busy: boolean; why: string | null; setWhy(w: string | null): void; onGo(d: Draft): void; onClose(): void }) {
+  const { view } = useMine();
   const [who, setWho] = useState<Who | undefined>(draft.who);
   const [app, setApp] = useState<AppId>(draft.who?.handle?.app ?? apps[0] ?? "telegram");
-  const [name, setName] = useState(""), [much, setMuch] = useState(draft.cents ? `${draft.cents / 100}` : ""), [note, setNote] = useState(draft.note ?? "");
+  const [name, setName] = useState(""), [much, setMuch] = useState(draft.cents ? `${draft.cents % 100 ? (draft.cents / 100).toFixed(2) : draft.cents / 100}` : ""), [note, setNote] = useState(draft.note ?? "");
   const amount = useRef<HTMLInputElement>(null);
   const a = appOf(app)!, cents = centsOf(much), typed: Handle | null = name ? handleOf(app, name) : null;
   const like = name && !who ? people.filter((p) => p.name.toLowerCase().startsWith(name.replace(/^@/, "").toLowerCase())).slice(0, 4) : !who ? people.slice(0, 5) : [];
@@ -303,7 +305,8 @@ function Fill({ draft, people, apps, busy, why, setWhy, onGo, onClose }: { draft
         <input ref={amount} autoFocus={!!who} inputMode="decimal" value={much} placeholder="0" aria-label="How much, in dollars" maxLength={7} onChange={(e) => { const v = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,2})?$/.test(v)) { setMuch(v); setWhy(null); } }} className="amount h-[84px] min-w-0 flex-1 text-[76px] sm:h-[108px] sm:text-[100px]" />
       </label>
       <div className="flex gap-1.5">
-        {QUICK.map((q) => <button key={q} type="button" aria-pressed={much === `${q}`} onClick={() => { setMuch(`${q}`); setWhy(null); }} className="press h-11 rounded-full bg-mist px-4 text-[16px] font-bold tabular-nums text-ink/70 aria-pressed:bg-night aria-pressed:text-white">${q}</button>)}
+        {quick(view.balance).map((q) => <button key={q} type="button" aria-pressed={cents === q} onClick={() => { setMuch(q % 100 ? (q / 100).toFixed(2) : `${q / 100}`); setWhy(null); }} className="press h-11 rounded-full bg-mist px-4 text-[16px] font-bold tabular-nums text-ink/70 aria-pressed:bg-night aria-pressed:text-white">{short(q)}</button>)}
+        {pennies(cents) && <span key={cents} className="enter self-center pl-2 text-[16px] text-ink/60">{pennies(cents)}</span>}
       </div>
       <label className="mt-5 flex items-center gap-3 border-t border-ink/10 pt-4">
         <Thing key={tagOf(note)} tag={tagOf(note)} size={30} className="enter" />
@@ -327,7 +330,7 @@ function ReadBack({ legs }: { legs: Leg[] }) {
         {l.to ? `It stays in your account until they sign in as ${shown(l.to)}. You can call it back any time before that.`
           : l.out ? <>It can&apos;t come back. <span className="break-all">{l.out}</span></>
           : legs.length > 1 && same ? `${usd(l.cents)} each.`
-          : l.eurCents != null ? `They get ${eur(l.eurCents)}.` : ""}
+          : l.eurCents != null ? `They get ${eur(l.eurCents)}.` : pennies(total)}
       </p>
     </div>
   );

@@ -52,7 +52,7 @@ const TOKEN =
 const UNITS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const COINS: Record<string, Amount["currency"] | "cents"> = {
-  dollar: "USD", dollars: "USD", buck: "USD", bucks: "USD", usd: "USD", cent: "cents", cents: "cents", c: "cents",
+  dollar: "USD", dollars: "USD", buck: "USD", bucks: "USD", usd: "USD", cent: "cents", cents: "cents", c: "cents", pennies: "cents", pennys: "cents", p: "cents",
   euro: "EUR", euros: "EUR", eur: "EUR",
   pound: "other", pounds: "other", quid: "other", gbp: "other", naira: "other", ngn: "other", yen: "other", pesos: "other",
 };
@@ -100,7 +100,7 @@ function withNumberWords(tokens: Token[]): Token[] {
       const unit = UNITS.indexOf(word(j));
       if (unit > 0 && unit < 10) { n += unit; j++; }
     } else if (UNITS.indexOf(word(j)) > 0) n = UNITS.indexOf(word(j++));
-    else if (word(j) === "a" && word(j + 1) === "hundred") { n = 1; j++; }
+    else if (word(j) === "a" && /^(?:hundred|penny)$/.test(word(j + 1))) { n = 1; j++; }
     if (n && word(j) === "hundred") {
       n *= 100;
       j++;
@@ -112,7 +112,7 @@ function withNumberWords(tokens: Token[]): Token[] {
       }
     }
     // "the last one" and "the two of them" are not amounts
-    if (n && (n > 2 || word(j) in COINS)) {
+    if (n && (n > 2 || word(j) in COINS || word(j) === "penny")) {
       out.push({ kind: "amount", amount: { cents: n * 100, currency: "USD" }, at: tokens[i].at, end: tokens[j - 1].end });
       i = j;
     } else out.push(tokens[i++]);
@@ -120,7 +120,7 @@ function withNumberWords(tokens: Token[]): Token[] {
   return out;
 }
 
-/** "20 euros", "50 cents", and "at 5" or "in 2 days", which are times */
+/** "20 euros", "50 cents", "5 pennies", and "at 5" or "in 2 days", which are times */
 function withCurrencies(tokens: Token[]): Token[] {
   const out: Token[] = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -130,8 +130,9 @@ function withCurrencies(tokens: Token[]): Token[] {
     if (t.kind === "amount" && /^(?:hundred|thousand|grand|million|billion)$/.test(after)) { out.push({ ...t, amount: null, end: next.end }); i++; continue; }
     if (t.kind === "amount" && (before === "at" || (before === "in" && /^(min|hour|day|week|month|year)/.test(after)))) {
       out.push({ kind: "when", at: t.at, end: t.end });
-    } else if (t.kind === "amount" && after in COINS) {
-      const coin = COINS[after];
+    // Penny is a name too, so it is only money when there is one of them
+    } else if (t.kind === "amount" && (after in COINS || (after === "penny" && t.amount?.cents === 100))) {
+      const coin = after === "penny" ? "cents" : COINS[after];
       const amount = t.amount && (coin === "cents" ? (t.amount.cents % 100 ? null : { ...t.amount, cents: t.amount.cents / 100 }) : { ...t.amount, currency: coin });
       out.push({ kind: "amount", amount, at: t.at, end: next.end });
       i++;

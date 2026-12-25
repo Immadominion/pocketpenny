@@ -48,6 +48,13 @@ const FIRST_TEXTS: [string, string | null][] = [
   ["send maya $.50", "maya 0.5"],
   ["send maya 50c", "maya 0.5"],
   ["send maya 50¢", "maya 0.5"],
+  ["send maya 5 pennies for luck", "maya 0.05 luck"],
+  ["send sam a penny", "sam 0.01"],
+  ["sam 1 penny", "sam 0.01"],
+  ["send maya 25p", "maya 0.25"],
+  ["send maya five pennies", "maya 0.05"],
+  ["split 10 pennies between dad and sam", "dad 0.05, sam 0.05"],
+  ["send maya 1.5 pennies", null],
   ["send maya a hundred and fifty", null],
   ["send maya 20 thousand", null],
   ["send maya 5 grand", null],
@@ -383,4 +390,10 @@ test("money from somebody else counts once, however often it is reported", () =>
   const once = receive(start, lunch), twice = receive(once, lunch);
   assert.deepEqual([once.balance, twice.balance, twice.got?.length], [11_000, 11_000, 1]);
   assert.equal(receive(twice, { ...lunch, id: "two" }).balance, 12_000);
+});
+
+test("a penny is a payment, and less than a euro cent is not", () => {
+  assert.equal(waiting(chat(start, "send sam 1 penny")), "sam 0.01");
+  assert.match(said(chat(start, "send maya 1 penny")), /less than one euro cent. Maya gets euros. How much for Maya\?/);
+  assert.equal(waiting(chat(start, "send maya 1 penny", "2 pennies")), "maya 0.02");
 });

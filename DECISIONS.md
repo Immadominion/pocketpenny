@@ -96,7 +96,7 @@ What that costs: the sender could take the money out in the meantime with their 
 
 ## 7. Limits
 
-At most $200 to one person at a time and $0.50 at least. 30 payments a day per person. 25 people (`PENNYWISE_MOST_PEOPLE`), and five invited by any one person except the first. Ten payments waiting for people at once, and all of them have to fit in the daily limit. After money has been carried in from a door 20 times in a day, the next waits for an hour. We pay the fees, so without these one member could send cents in circles until nobody's payment has a fee left.
+At most $200 to one person at a time. A penny is the least, because Joel wants to try it with pennies. It costs us more than it carries, so there are at most 50 payments a day per person. 25 people (`PENNYWISE_MOST_PEOPLE`), and five invited by any one person except the first. Ten payments waiting for people at once, and all of them have to fit in the daily limit. After money has been carried in from a door 20 times in a day, the next waits for an hour. We pay the fees, so without these one member could send cents in circles until nobody's payment has a fee left.
 
 ## 8. What it costs to run
 

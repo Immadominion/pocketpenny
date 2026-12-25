@@ -258,8 +258,8 @@ export async function doorFor(salt: string): Promise<string | undefined> {
   return (await exists(at)) ? at : undefined;
 }
 
-/** Each time costs the house a little, so small change waits for more. */
-export const LEAST_IN: Cents = 100;
+/** Each time costs the house a little, however much it is, so dust waits for more. How often it is done in a day has an end too. */
+export const LEAST_IN: Cents = 5;
 const carrying = new Map<string, Promise<Cents>>();
 /** Carries whatever is at a door to its owner's account, and says how much that was. All of it goes or none does,
     so doing it twice can only find an empty door. */

@@ -52,7 +52,7 @@ function AddSheet() {
   const came = view.lines.findLast((l): l is MoneyLine => l.kind === "money" && !!l.outside && l.id > since);
   return (
     <Sheet open={open} onClose={onClose} art="coin" title={came ? `${came.eurCents != null ? eur(came.eurCents) : usd(came.cents)} is in` : "Add money"}>
-      <Words>{REAL ? "Send USDC on Stellar to this address, $1 or more. Any other coin or network is lost. Try a few dollars first."
+      <Words>{REAL ? "Send USDC on Stellar to this address. Any other coin or network is lost. Try a dollar first."
         : "This is practice, so never send money of your own here. Get free test dollars at faucet.circle.com: choose USDC and Stellar Testnet, and paste this address."}</Words>
       <p className="mt-5 min-h-[88px] select-all rounded-[20px] bg-mist px-5 py-4 font-mono text-[15px] font-medium leading-relaxed [word-break:break-all]">{at ?? <span className="typing text-ink/40"><i /><i /><i /></span>}</p>
       <p aria-live="polite" className="min-h-[52px] py-3.5 text-[15px] font-medium leading-snug text-ink/60">{why ?? (at && !came ? "It takes about a minute to show up here." : "")}</p>

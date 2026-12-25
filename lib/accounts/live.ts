@@ -20,13 +20,13 @@ const MOST = Number(process.env.PENNYWISE_MOST_PEOPLE) || 25;
 export const OPEN = REAL ? process.env.PENNYWISE_OPEN?.trim() === "yes" : process.env.PENNYWISE_OPEN?.trim() !== "no";
 /** The most one person can be sent at once: what the rate is asked for, and what anyone should trust to something this new. */
 const AT_ONCE = 20_000;
-/** We pay a fee for each payment. This is far more than anybody sends to friends, and far less than it takes to empty the house. */
-const LEAST = 50, A_DAY = 30;
+/** We pay a fee for each payment, a penny as much as a hundred dollars. This is far more than anybody sends to friends, and far less than it takes to empty the house. */
+const A_DAY = 50;
 export const members = () => (store.__members ??= createMembers(accounts(), {
   room: roomInTheHouse, soon: almostOpen, holds, saltFor, addressFor, ownerOf, openDoor, doorFor, carryIn, mayGo, nameless,
   limitOf: (account) => limitOf({ account }), limitFor: (account, cents, passkey) => limitFor({ account }, cents, passkeyFrom(passkey)),
   ...(REAL ? {} : { practice: practiceDollars }),
-}, keep(), { most: MOST, open: OPEN, apps: signIns, account: { most: AT_ONCE, least: LEAST, aDay: A_DAY } }));
+}, keep(), { most: MOST, open: OPEN, apps: signIns, account: { most: AT_ONCE, aDay: A_DAY } }));
 /** What people said their payments were for. */
 export const voices = () => (store.__voices ??= createVoices(keep(), { seal: sealedBytes, open: unsealedBytes }, accounts().touch));
 

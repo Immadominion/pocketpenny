@@ -54,7 +54,7 @@ export type House = {
 export type Rules = {
   /** how many people there may be */
   most: number;
-  /** what every account starts with, such as the most one person can be sent at once */
+  /** what every account keeps to, such as the most one person can be sent at once */
   account: Partial<Account>;
   /** anybody may come in, for as long as there is room */
   open?: boolean;
@@ -89,6 +89,8 @@ const NO_INVITE = "That invitation was used, or it's too old. Ask for a new one.
 
 export function createMembers(accounts: Accounts, house: House, keep: Keep, rules: Rules) {
   const questions = createQuestions((what) => house.nameless(`question ${what}`));
+  // whoever was here before a rule changed keeps to the new one
+  for (const s of accounts.all()) s.account = { ...s.account, ...rules.account };
   const members = accounts.all, names = createUsernames(accounts, keep, house.nameless, rules.apps);
   const named = (what: string, code: string) => house.nameless(`${what} ${code}`);
   /** The very first person has nobody to invite them. This gets one person in, while there is nobody.

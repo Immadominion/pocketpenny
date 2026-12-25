@@ -307,7 +307,8 @@ function stops(account: Account, legs: Leg[], now: number): { why: string; amoun
     const [{ coin, cents, eurCents }] = legs;
     return (coin ? eurCents! > account.euros : cents > account.balance) ? { why: `You have ${coin ? eur(account.euros) : usd(account.balance)}.` } : undefined;
   }
-  const cents = total(legs);
+  const cents = total(legs), crumbs = account.rateMicros ? legs.find((l) => l.eurCents === 0) : undefined;
+  if (crumbs) return { why: `${usd(crumbs.cents)} is less than one euro cent. ${crumbs.person.name} gets euros.`, amount: true };
   const moving = legs.map((l) => account.sent.find((s) => isMoving(s) && s.person.id === l.person.id && s.cents === l.cents)).find(Boolean);
   if (moving) return { why: `${usd(moving.cents)} to ${moving.person.name} is still on its way. I won't send it twice.` };
   if (cents > account.balance) return { why: tooMuch(account, cents)!, amount: true };
@@ -322,7 +323,6 @@ function check(account: Account, legs: Leg[], now = Date.now()): Outcome | null 
 
 /** We pay a fee for every payment, so somebody sending cents all day would use up what everybody needs. */
 function tooOften(account: Account, legs: Leg[], now: number): string | undefined {
-  if (account.least && legs.some((l) => !l.out && l.cents < account.least!)) return `The least I can send is ${usd(account.least)}.`;
   if (account.aDay && [...account.sent.filter((s) => !s.held || s.status !== "failed"), ...account.held].filter((s) => now - s.at < 86_400_000).length + legs.length > account.aDay) return `I can send ${account.aDay} payments a day. Try me tomorrow.`;
 }
 
