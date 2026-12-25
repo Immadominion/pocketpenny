@@ -138,11 +138,13 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     if (now - door.at > DAY) keep.put(KEY, id, { ...door, at: now });
     return accounts.find(door.chat);
   }
-  /** This browser. Or everything somebody could have got hold of in it: every browser, every linked chat, codes for new ones, and invitations. */
+  /** This browser. Or everything somebody could have got hold of in it: every browser, every linked chat, codes for new ones, invitations, links, and payments that go by themselves. */
   function signOut(s: Member, word: string, everywhere: boolean) {
     if (!everywhere) return keep.drop(KEY, named(KEY, word));
     for (const [id, door] of keep.all<Door>(KEY)) if (door.chat === s.id) keep.drop(KEY, id);
     for (const [id] of invitesOf(s)) keep.drop(INVITE, id);
+    repeats.stopAll(s);
+    asks.dropLinks(s);
     accounts.cutOff(s);
   }
 

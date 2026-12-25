@@ -521,8 +521,10 @@ export function createAccounts(money: Money, keep: Keep) {
   }
 
   /** A payment they approved once, going again by itself. The same id again changes nothing. */
-  async function sendAgain(s: Member, chat: string, { cents, note, id }: { cents: Cents; note?: string; id: string }): Promise<{ ok: true } | { wait: true } | { why: string }> {
+  async function sendAgain(s: Member, chat: string, { cents, note, id, still }: { cents: Cents; note?: string; id: string; /** whether they still want it */ still(): boolean }): Promise<{ ok: true } | { wait: true } | { why: string }> {
     const m = await money.market();
+    // nothing is waited for between here and the payment being written down
+    if (!still()) return { wait: true };
     if (s.account.sent.some((x) => x.id === id)) return { ok: true };
     const person = peopleOf(s).find((p) => p.id === `m ${chat}`);
     if (!person) return { why: "I don't know them anymore." };

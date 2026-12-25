@@ -48,16 +48,20 @@ export function createAsks(accounts: Accounts, keep: Keep) {
     const them = wanted.map(({ person, cents }) => {
       const name = called(s, person)?.name, to = name && accounts.find(person);
       if (!to) throw new No("I don't know them anymore.");
-      // somebody who has not met you would only see a stranger asking for money
-      if (!called(to, s.id)) throw new No(`${name} hasn't met you here yet. Send them your link instead.`);
+      // anybody can call themselves "Mum" and send somebody a penny. So it only comes under a name that they gave you themselves
+      const you = called(to, s.id);
+      if (!you || you.given) throw new No(`${name} hasn't given you a name here yet. Send them your link instead.`);
       if (cents > most) throw new No(`You can ask one person for up to ${usd(most)}.`);
       return { to, cents };
     });
     room(s, them.length);
     for (const { to, cents } of them) {
       add({ by: s.id, to: to.id, cents, note, until: Date.now() + ASK_DAYS * DAY });
+      const from = called(to, s.id)!.name;
+      // whoever uses a chat reads it there, and can answer there
+      if (to.linked) accounts.say(to, `${from} asks for ${usd(cents)}${note ? ` for ${note}` : ""}. Say "pay ${from} ${cents / 100}" and I'll read it back.`);
       accounts.touch(to);
-      accounts.news(to, { title: `${called(to, s.id)!.name} asks for ${usd(cents)}`, ...(note ? { body: `For ${note}` } : {}) });
+      accounts.news(to, { title: `${from} asks for ${usd(cents)}`, ...(note ? { body: `For ${note}` } : {}) });
     }
   }
   /** A link to pay this much. */
@@ -90,10 +94,12 @@ export function createAsks(accounts: Accounts, keep: Keep) {
     return alive(a) && a.by === person && (isLink(a) || a.to === s.id) && !isOwn(a) && cents >= a.cents! ? id : undefined;
   }
   function landed(s: Member, p: Sent) {
-    const a = p.ask ? all.get(p.ask) : undefined;
-    if (!a) return;
-    if (a.to) drop(p.ask!);
-    else if (!a.paid.includes(s.id)) put(p.ask!, { ...a, paid: [...a.paid, s.id] });
+    // they typed it, or said it in a chat, and it is still what they were asked for
+    const id = p.ask ?? [...all].find(([, x]) => x.to === s.id && x.by === p.into?.chat && x.cents === p.cents)?.[0], a = id ? all.get(id) : undefined;
+    // looked at again, now that the money is there
+    if (!a || a.by !== p.into?.chat || (a.to && a.to !== s.id) || p.cents < (a.cents ?? 0)) return;
+    if (a.to) drop(id!);
+    else if (!a.paid.includes(s.id)) put(id!, { ...a, paid: [...a.paid, s.id] });
     const by = accounts.find(a.by);
     if (by) accounts.touch(by);
   }
@@ -114,10 +120,12 @@ export function createAsks(accounts: Accounts, keep: Keep) {
   }
   /** Once two people do not know each other anymore, neither can ask the other. */
   function part(a: string, b: string) { for (const [id, x] of all) if ((x.by === a && x.to === b) || (x.by === b && x.to === a)) drop(id); }
+  /** Their links, the lasting one too: they let people in, and somebody else may have made or seen one. */
+  function dropLinks(s: Member) { for (const [id, a] of all) if (a.by === s.id && isLink(a)) drop(id); }
   function sweep(now = Date.now()) { for (const [id, a] of all) if ((a.until && a.until <= now) || !accounts.find(a.by) || (a.to && !accounts.find(a.to))) drop(id); }
 
   return {
-    askThem, askAnyone, own, look, shown, fits, landed, off, part, sweep,
+    askThem, askAnyone, own, look, shown, fits, landed, off, part, dropLinks, sweep,
     /** what friends are asking them for, newest first */
     forThem: (s: Member) => [...all].flatMap(([id, a]) => {
       const f = a.to === s.id && alive(a) && !going(s, id) && called(s, a.by);

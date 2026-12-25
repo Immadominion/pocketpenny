@@ -56,7 +56,7 @@ export function createRepeats(accounts: Accounts, keep: Keep) {
     const s = accounts.find(r.by), friend = s?.me.friends.find((f) => f.chat === r.to);
     if (!s || !friend) return drop(id);
     // named after the day it is for: the same day can only go once, however often it is tried
-    const o = await accounts.sendAgain(s, r.to, { cents: r.cents, note: r.note, id: `r${nameOf(id)}.${Math.floor(r.due / DAY)}` });
+    const o = await accounts.sendAgain(s, r.to, { cents: r.cents, note: r.note, id: `r${nameOf(id)}.${Math.floor(r.due / DAY)}`, still: () => all.get(id) === r });
     // they stopped it while we were asking
     if (all.get(id) !== r) return;
     const onward = () => { let due = r.due; while (due <= now) due = after(due, r.every, r.day); return { due, next: due, tries: 0 }; };
@@ -77,8 +77,15 @@ export function createRepeats(accounts: Accounts, keep: Keep) {
     }
   }
 
+  /** All of theirs, and whatever would become one once it lands: somebody else may have set it up. */
+  function stopAll(s: Member) {
+    for (const [id] of of(s)) drop(id);
+    const once = <T extends { every?: Every }>({ every: _, ...rest }: T) => rest as T, { draft, sent } = s.account;
+    s.account = { ...s.account, sent: sent.map(once), draft: draft?.legs.some((l) => l.every) ? null : draft };
+  }
+
   return {
-    room, begin, stop, part, run,
+    room, begin, stop, stopAll, part, run,
     view: (s: Member) => of(s).flatMap(([id, r]) => {
       const f = s.me.friends.find((x) => x.chat === r.to), them = accounts.find(r.to);
       return f && them ? [{ id: nameOf(id), person: r.to, name: f.name, look: lookFor(them.me), cents: r.cents, note: r.note, every: r.every, next: r.next, ...(r.why ? { why: r.why } : {}) }] : [];

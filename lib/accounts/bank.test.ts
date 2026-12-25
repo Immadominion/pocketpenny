@@ -56,7 +56,11 @@ test("not now is said to whoever asked, and nobody else can touch it", async () 
 test("only somebody who has met you can be asked, and not all day", async () => {
   const p = pretend({ open: true, most: 9 }), { ada, ben } = await friends(p), eve = await rich(p, "Eve");
   p.accounts.befriend(eve, ada);
-  assert.throws(() => p.m.asks.askThem(eve, [{ person: ada.id, cents: 100 }]), refused(/Ada hasn't met you here yet/));
+  assert.throws(() => p.m.asks.askThem(eve, [{ person: ada.id, cents: 100 }]), refused(/Ada hasn't given you a name here yet/));
+  // she calls herself what she likes, and that is not enough to ask under it
+  p.accounts.befriend(ada, eve);
+  assert.throws(() => p.m.asks.askThem(eve, [{ person: ada.id, cents: 100 }]), refused(/Ada hasn't given you a name here yet/));
+  p.m.remove(ada, eve.id);
   assert.throws(() => p.m.asks.askThem(ada, [{ person: eve.id, cents: 100 }]), refused(/don't know them/));
   assert.throws(() => p.m.asks.askThem(ada, [{ person: ben.id, cents: 20_001 }]), refused(/up to \$200/));
   for (let i = 0; i < 20; i++) p.m.asks.askThem(ada, [{ person: ben.id, cents: 100 }]);
@@ -218,4 +222,45 @@ test("a restart goes on with what repeats, and does not send the same week twice
 test("more than a yes may send in a day never repeats", async () => {
   const p = pretend(), { ada, ben } = await friends(p);
   await assert.rejects(p.m.pay(ada, { person: ben.id }, 6_000, undefined, { every: "month" }), refused(/fit in your \$50 a day/));
+});
+test("what somebody asked for is paid, also when it was typed and not tapped", async () => {
+  const p = pretend(), { ada, ben } = await friends(p);
+  p.m.asks.askThem(ben, [{ person: ada.id, cents: 1_200 }]);
+  await says(p, ada, "send benji 11");
+  yes(p, ada);
+  await paid(p, ada);
+  assert.equal(p.m.view(ada).asks.length, 1);
+  await says(p, ada, "send benji 12");
+  yes(p, ada);
+  await paid(p, ada);
+  assert.equal(p.m.view(ada).asks.length, 0);
+});
+test("stopped while it was about to go, it does not go", async (t) => {
+  let slow: (() => void) | undefined, wait = false;
+  const { p, ada, on } = await weekly(t, { money: { market: () => new Promise((r) => { const go = () => r({ rateMicros: 1_170_000, fresh: true } as never); if (wait) slow = go; else go(); }) } });
+  yes(p, ada);
+  await paid(p, ada);
+  wait = true;
+  t.mock.method(Date, "now", () => Date.UTC(2026, 11, 25, 12) + 7 * DAY);
+  const going = p.m.repeats.run();
+  p.m.repeats.stop(ada, p.m.view(ada).repeats[0].id);
+  slow!();
+  await going;
+  assert.equal(p.orders.length, 1);
+  assert.equal(p.m.view(ada).repeats.length, 0);
+  void on;
+});
+test("signing out everywhere stops what repeats, also what was still on its way, and every link", async (t) => {
+  const { p, ada, ben, on } = await weekly(t), link = p.m.asks.own(ada);
+  yes(p, ada);
+  await paid(p, ada);
+  await p.m.pay(ada, { person: ben.id }, 700, undefined, { every: "month" });
+  yes(p, ada);
+  p.m.signOut(ada, "any", true);
+  await paid(p, ada);
+  assert.equal(p.m.asks.look(link), undefined);
+  assert.notEqual(p.m.asks.own(ada), link);
+  assert.equal(p.m.view(ada).repeats.length, 0);
+  await on(8);
+  assert.equal(p.orders.length, 2);
 });
