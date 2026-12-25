@@ -1,0 +1,54 @@
+/* What somebody typed in the pay box, taken apart: who, how much, what for. */
+
+import { handleIn, type AppId, type Handle } from "../handles.ts";
+import type { Cents } from "../money.ts";
+import type { Friend } from "./types.ts";
+
+export type Who = { handle: Handle; person?: undefined } | { person: Friend; handle?: undefined };
+export type Draft = { who?: Who; cents?: Cents; note?: string };
+
+const AMOUNT = /(^|[\s,])\$?(\d{1,5}(?:[.,]\d{1,2})?)(?:\s?(?:dollars?|bucks|usd|\$))?(?=$|[\s,.!?])/i;
+export const centsOf = (s: string): Cents => {
+  const m = /^\$?(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(s.trim());
+  return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : 0;
+};
+/** Something the box should not guess about: more than one person, a question, a yes. Pennywise answers those. */
+const TALK = /\b(and|each|both|everyone|split|yes|no|cancel|how|what|when|who|why|balance|help)\b|\?/i;
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Null when it is better answered than guessed at. */
+export function draftOf(text: string, people: Friend[], usual?: AppId): Draft | null {
+  let rest = ` ${text.trim()} `, who: Who | undefined;
+  const found = handleIn(rest, usual);
+  if (found) { who = { handle: found.handle }; rest = ` ${found.rest} `; }
+  else {
+    const named = [...people].sort((a, b) => b.name.length - a.name.length).filter((p) => {
+      const r = new RegExp(`(^|\\s)${escape(p.name)}(?=$|[\\s,.!?])`, "i");
+      if (!r.test(rest)) return false;
+      rest = rest.replace(r, " ");
+      return true;
+    });
+    if (named.length > 1) return null;
+    if (named[0]) who = { person: named[0] };
+  }
+  // the note is taken out first: "for 2 coffees" is not two dollars
+  const said = /\sfor\s+(?!\$?\d+(?:[.,]\d+)?\s*$)(.+?)\s*$/i.exec(rest);
+  let note = said?.[1];
+  if (said) rest = `${rest.slice(0, said.index)} `;
+  const much = AMOUNT.exec(rest);
+  let cents = much ? centsOf(much[2]) : undefined;
+  if (much) rest = rest.replace(much[0], " ");
+  else if (note) {
+    // "send leo for lunch 20"
+    const late = /\s\$?(\d{1,5}(?:[.,]\d{1,2})?)$/.exec(note);
+    if (late) { cents = centsOf(late[1]); note = note.slice(0, late.index); }
+  }
+  if (!who && TALK.test(` ${rest} ${note ?? ""}`)) return null;
+  if (who && /\b(and|each|both|split)\b/i.test(rest)) return null;
+  const left = rest.replace(/\b(send|pay|give|to|please|pls|wire|transfer|for|a|the)\b/gi, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  // "@leo 20 lunch": what is left over is what it is for
+  if (!note && who && left) note = left;
+  if (!who && !cents) return null;
+  if (!who && left) return null;
+  return { who, cents: cents || undefined, note: note?.trim().slice(0, 60) || undefined };
+}

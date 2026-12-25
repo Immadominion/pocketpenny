@@ -1,19 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Guest, MemberView } from "../accounts/members";
+import { appOf, type Handle } from "../handles";
+import type { Look } from "../looks";
 import { canUseFace, showPasskey, signWithFace } from "./face";
+import type { Code, Guest, Invited, MoneyLine, Said, View } from "./types";
 
 type Face = { credentialId: string; challenges: string[] };
-export type Code = { code: string; until: number };
-/** `telegram` is the bot's name, when we are on Telegram. `imessage` is our number, for whoever was invited there. */
-type Seen = MemberView & { telegram?: string; imessage?: string; invitation?: { from?: string; spent?: true } };
-export type Invited = { code: string; name: string; until: number };
-type Answer = Seen & {
+type Stranger = { guest: Guest; question?: string; go?: string; sent?: true };
+type Answer = View & {
   face?: Face; code?: Code;
   invite?: Invited; question?: string; add?: { address: string };
   /** it only happens once they answer this with their passkey */
   prove?: string; credentialId?: string;
+  /** where they show who they are, or that a code is in their mail */
+  go?: string; sent?: true;
 };
 /** A text of theirs. The key goes along, so the server knows it when it comes twice.
     So does the payment that was on the screen, so a yes sent again can never mean a newer one. */
@@ -27,14 +28,23 @@ class Failed extends Error {
 }
 export type Body = { do: string; [more: string]: unknown };
 const here = () => new URLSearchParams(window.location.search);
-/** The invitation this page was opened with. It is behind the #, so it is in nobody's list of addresses. */
-export const invitation = () => new URLSearchParams(window.location.hash.slice(1)).get("from");
-async function ask(body?: Body, watch = false): Promise<Answer | Guest> {
-  const from = invitation(), about = new URLSearchParams();
+/* What this page was opened with. It is behind the #, so it is in nobody's list of addresses:
+   an invitation, money that is waiting for somebody, and the word that says this is them. */
+const behind = (name: string) => { const v = new URLSearchParams(window.location.hash.slice(1)).get(name); return v && /^[\w-]{1,80}$/.test(v) ? v : null; };
+export const invitation = () => behind("from");
+/* The envelope they came for. Signing in goes by another site and back, and this has to be there still. */
+const CLAIM = "pennywise claim";
+export const claimCode = () => { try { return behind("c") ?? sessionStorage.getItem(CLAIM); } catch { return behind("c"); } };
+export const keepClaim = () => { const c = behind("c"); if (c) try { sessionStorage.setItem(CLAIM, c); } catch { /* they open the link again */ } };
+const HEADERS = [["from", "X-Invitation"], ["c", "X-Claim"], ["in", "X-Ticket"]] as const;
+/** It has done its work, so it should not be there when somebody else looks at the address. */
+export const forget = () => { window.history.replaceState(null, "", window.location.pathname); try { sessionStorage.removeItem(CLAIM); } catch { /* it was not there */ } };
+async function ask(body?: Body, watch = false): Promise<Answer | Stranger> {
+  const about = new URLSearchParams();
   if (here().has("imessage")) about.set("imessage", "");
   if (watch) about.set("watch", "");
   const res = await fetch(`/api/account?${about}`, {
-    headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(from && /^[\w-]{1,60}$/.test(from) ? { "X-Invitation": from } : {}) },
+    headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...Object.fromEntries(HEADERS.flatMap(([name, header]) => { const v = name === "c" ? claimCode() : behind(name); return v ? [[header, v]] : []; })) },
     ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     // a face, or an address of their own, can take a while. Anything else is quick or lost.
     signal: AbortSignal.timeout(body?.do.startsWith("face") || body?.do === "add" || body?.do === "limit" ? 180_000 : 30_000),
@@ -44,16 +54,16 @@ async function ask(body?: Body, watch = false): Promise<Answer | Guest> {
 }
 
 const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-const has = (view: Seen, t: Text) => view.lines.some((l) => l.kind === "text" && l.key === t.key);
+const has = (view: View, t: Text) => view.lines.some((l) => l.kind === "text" && l.key === t.key);
 
-/** Long enough to see that somebody is typing, short enough not to wait for it. */
-const TYPING = 480;
+/** Long enough to see that it is thinking, short enough not to wait for it. */
+const TYPING = 320;
 
 /** The account, live. The server holds the truth; this shows it and passes on what you do. */
 export function usePennywise() {
-  const [view, setView] = useState<Seen | null>(null);
+  const [view, setView] = useState<View | null>(null);
   /** nobody is signed in here, and what the page may say to them */
-  const [guest, setGuest] = useState<Guest["guest"] | null>(null);
+  const [guest, setGuest] = useState<Guest | null>(null);
   /** they are waiting for money to come in */
   const [watching, setWatching] = useState(false);
   /** a text on its way, shown before the answer comes back */
@@ -65,8 +75,10 @@ export function usePennywise() {
   const [face, setFace] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const busy = useRef(false);
+  /** the app they came back from without having signed in there */
+  const not = useRef<string | null | undefined>(undefined);
 
-  const show = useCallback((next: Answer | Guest) => {
+  const show = useCallback((next: Answer | Stranger) => {
     if ("guest" in next) { setGuest(next.guest); return setView(null); }
     setGuest(null);
     setView(next);
@@ -78,7 +90,9 @@ export function usePennywise() {
     try {
       const next = await ask(undefined, watching);
       if (!busy.current) show(next);
-      setProblem(null);
+      if (not.current === undefined) { not.current = behind("not"); if (not.current) window.history.replaceState(null, "", window.location.pathname); }
+      setProblem(not.current ? `${appOf(not.current)?.label ?? "It"} didn't tell us who you are. Try once more.` : null);
+      not.current = null;
     } catch (e) { setProblem("No connection."); }
   }, [show, watching]);
 
@@ -86,14 +100,14 @@ export function usePennywise() {
     void refresh();
     const back = () => document.visibilityState === "visible" && void refresh();
     // another invitation opened in this tab changes nothing but what is behind the #
-    const another = () => void (invitation() && window.location.reload());
+    const another = () => void (window.location.hash.length > 1 && window.location.reload());
     document.addEventListener("visibilitychange", back);
     window.addEventListener("hashchange", another);
     return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("hashchange", another); };
   }, [refresh]);
 
   // while money is moving, the page could not reach us, or another phone is on this account, look again soon
-  const every = problem ? 3_000 : view?.moving ? 700 : linking || watching || view?.linked || view?.me.ready === false ? 2_000 : view ? 8_000 : 0;
+  const every = problem ? 3_000 : view?.moving ? 700 : linking || watching || view?.linked || view?.me.ready === false || (view?.me.practised && !view.balance && !view.lines.some((l) => l.kind === "money")) ? 2_000 : view ? 8_000 : 0;
   useEffect(() => {
     if (!every) return;
     const t = window.setInterval(() => document.visibilityState === "visible" && void refresh(), every);
@@ -114,7 +128,7 @@ export function usePennywise() {
       const status = e instanceof Failed ? e.status : 0, said = e instanceof Failed ? e.said : undefined;
       if (said && onNo) onNo(said);
       else setProblem(said ?? (status === 429 ? "One at a time. Give it a moment." : status === 410 ? "Sign in again." : "No connection."));
-      if (status === 410) show({ guest: { invited: false } });
+      if (status === 410) show({ guest: { invited: false, open: false, apps: [] } });
       return null;
     } finally {
       busy.current = false;
@@ -132,6 +146,20 @@ export function usePennywise() {
   const link = useCallback(async () => (await act({ do: "link" }))?.code ?? null, [act]);
   const unlink = useCallback(() => act({ do: "unlink" }), [act]);
   const tap = useCallback((does: "yes" | "no", id: string) => act({ do: does, id }, { text: does === "yes" ? "Yes" : "Not now" }), [act]);
+  /** Reads it back: nothing moves until that is approved. */
+  const pay = useCallback((to: Handle | { person: string }, cents: number, note: string | undefined, onNo: (why: string) => void) => act({ do: "pay", to, cents, ...(note ? { note } : {}) }, undefined, onNo), [act]);
+  const callBack = useCallback((id: string) => act({ do: "call back", id }), [act]);
+  const setLook = useCallback((look: Look) => act({ do: "look", look }), [act]);
+  /** What a payment was for. The sound goes on its own, because it is so much bigger than the words. */
+  const say = useCallback(async (line: MoneyLine, said: Omit<Said, "voice">, sound?: Blob) => {
+    if (sound) {
+      try {
+        const r = await fetch(`/api/voice?line=${line.id}`, { method: "POST", headers: { "Content-Type": sound.type.split(";")[0] }, body: sound, signal: AbortSignal.timeout(30_000) });
+        if (!r.ok) throw new Error();
+      } catch { setProblem("The sound didn't save. Your words did."); }
+    }
+    return act({ do: "say", line: line.id, ...said });
+  }, [act]);
   const setLimit = useCallback(async (cents: number) => {
     if (!canUseFace()) return setProblem("This browser has no Face ID or passkeys. Change your limit on your phone.");
     const asked = await act({ do: "limit", cents });
@@ -140,16 +168,17 @@ export function usePennywise() {
     catch { setProblem("Face ID didn't finish. Your limit stays as it was."); }
   }, [act]);
 
-  const useFace = useCallback(async (id: string) => {
-    if (!canUseFace()) return setProblem("This browser has no Face ID or passkeys. Try a smaller amount.");
+  const useFace = useCallback(async (id: string): Promise<Answer | null> => {
+    if (!canUseFace()) { setProblem("This browser has no Face ID or passkeys. Try a smaller amount."); return null; }
     setFace(true);
     try {
       const asked = (await act({ do: "face ask", id }))?.face;
-      if (asked) await act({ do: "face send", id, answers: await signWithFace(asked.credentialId, asked.challenges) });
+      if (asked) return await act({ do: "face send", id, answers: await signWithFace(asked.credentialId, asked.challenges) });
     } catch { setProblem("Face ID didn't finish. Nothing was sent."); }
     finally { setFace(false); }
+    return null;
   }, [act]);
 
-  return { view, guest, act, setProblem, setWatching, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, link, unlink, setLinking };
+  return { view, guest, act, refresh, pay, callBack, setLook, say, setProblem, setWatching, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, link, unlink, setLinking };
 }
 export type Pennywise = ReturnType<typeof usePennywise>;

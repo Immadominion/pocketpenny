@@ -1,90 +1,716 @@
-/* The app. A phone screen: fills a real phone, sits in a frame on a computer. */
+/* The web app. A sky across the top, everybody you know standing on the box you pay from,
+   and what happened underneath. Full width on a computer, one column on a phone. */
 
-.phone-stage {
-  height: 100dvh;
-}
-.phone-shell,
-.phone-screen {
-  height: 100%;
-}
-.phone-status {
-  display: none;
+:root {
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+  --drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.app-root {
+/* ---------- somebody, as a coin ---------- */
+.coin {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+/* the picture is bigger than the coin, so hats have room */
+.coin img {
+  position: absolute;
+  left: -30%;
+  top: -35%;
+  width: 160%;
+  height: 160%;
+  max-width: none;
+  user-select: none;
+  pointer-events: none;
+}
+.coin-wink {
+  opacity: 0;
+}
+.coin[data-wink="true"] .coin-wink,
+.winks:hover .coin .coin-wink,
+.winks:focus-visible .coin .coin-wink {
+  opacity: 1;
+}
+.coin[data-wink="true"] .coin-open,
+.winks:hover .coin .coin-open,
+.winks:focus-visible .coin .coin-open {
+  opacity: 0;
+}
+
+/* ---------- a place, and its weather ---------- */
+.sky {
+  --cloud: clamp(90px, 13vw, 210px);
+  position: relative;
+  color: #0a0a0a;
+  isolation: isolate;
+}
+.sky[data-ink="light"] {
+  color: #fff;
+}
+.sky-things {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.sky-land {
+  position: absolute;
+  inset: auto 0 0;
+  /* never lower than the picture, which would cut its top off */
+  height: max(190px, 21.6vw);
+  background-position: 50% 100%;
+  background-size: cover;
+  background-repeat: no-repeat;
+  -webkit-mask-size: cover;
+  mask-size: cover;
+  -webkit-mask-position: 50% 100%;
+  mask-position: 50% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.sky-night {
+  mix-blend-mode: multiply;
+  opacity: 0.86;
+}
+.sky-cloud {
+  position: absolute;
+  left: 0;
+  animation: cross linear infinite;
+}
+@keyframes cross {
+  from {
+    transform: translateX(-60%);
+  }
+  to {
+    transform: translateX(105vw);
+  }
+}
+.sky-sun {
+  position: absolute;
+  width: clamp(120px, 15vw, 230px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--sun) 0 34%, color-mix(in srgb, var(--sun) 36%, transparent) 35% 52%, color-mix(in srgb, var(--sun) 14%, transparent) 53% 70%, transparent 71%);
+  transform: translate(-50%, -50%);
+}
+.sky-moon {
+  position: absolute;
+  right: 13%;
+  top: 15%;
+  width: clamp(38px, 4.6vw, 66px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: inset 0.8em -0.25em 0 0 #ffeecb;
+  font-size: clamp(13px, 1.5vw, 21px);
+  transform: rotate(150deg);
+}
+.sky-bow {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: min(1180px, 118%);
+  aspect-ratio: 2;
+  border-radius: 999px 999px 0 0;
+  opacity: 0.55;
+  transform: translateX(-50%);
+  background: radial-gradient(100% 200% at 50% 100%, transparent 41.5%, #cdbfe6 42% 43.2%, #bcd8f0 43.6% 44.8%, #c4e6d2 45.2% 46.4%, #f5edc4 46.8% 48%, #f8cfc4 48.4% 49.6%, transparent 50%);
+  -webkit-mask-image: linear-gradient(#000 45%, transparent 88%);
+  mask-image: linear-gradient(#000 45%, transparent 88%);
+}
+/* on a card it is a picture, so nothing moves */
+.sky[data-small="true"] {
+  --cloud: 54px;
+}
+.sky[data-small="true"] .sky-cloud {
+  left: var(--x);
+  animation: none;
+}
+.sky[data-small="true"] .sky-land {
+  height: 62%;
+}
+.sky[data-small="true"] .sky-sun {
+  width: 74px;
+}
+.sky[data-small="true"] .sky-moon {
+  width: 26px;
+  font-size: 9px;
+}
+
+/* ---------- the page ---------- */
+.app {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  background: #fff;
+  color: #0a0a0a;
+  -webkit-tap-highlight-color: transparent;
+}
+.scene {
+  /* so that one thing in it can be lit while the rest is dimmed */
+  isolation: auto;
   position: relative;
   display: flex;
   flex-direction: column;
-  height: min(100%, var(--visible-h, 100%));
-  overflow: hidden;
-  padding-top: max(env(safe-area-inset-top), 10px);
-  background: #f1f1f2;
-  color: #0a0a0a;
-  container-type: size;
-  -webkit-tap-highlight-color: transparent;
+  height: clamp(560px, 78dvh, 800px);
 }
-.app-money {
-  padding: 26px 0 24px;
+.scene[data-low="true"] {
+  height: 286px;
 }
-.app-balance {
-  font-size: 54px;
-  line-height: 1;
+/* only the tops of it, so what is low is the page and not the picture */
+.scene[data-low="true"] .sky-land {
+  bottom: calc(176px - max(190px, 21.6vw));
 }
-.app-people {
-  padding-bottom: 18px;
-}
-
-/* keyboard up, or a very short window: the chat gets the room */
-@container (max-height: 620px) {
-  .app-people {
-    display: none;
-  }
-  .app-money {
-    padding: 8px 0 16px;
-  }
-  .app-balance {
-    font-size: 40px;
-  }
-}
-
-.app-recents-title {
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 1;
-  padding: 20px 20px 13px;
-  background: linear-gradient(#fff 82%, rgb(255 255 255 / 0));
-  font-size: 21px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  color: #232427;
-  pointer-events: none;
-}
-.app-dock {
-  position: absolute;
-  inset: auto 0 0;
-  padding: 28px 14px max(14px, env(safe-area-inset-bottom));
-  background: linear-gradient(rgb(255 255 255 / 0), #fff 34%);
-}
-.app-box {
+.nav {
+  position: relative;
+  z-index: 30;
   display: flex;
   align-items: center;
-  height: 58px;
-  padding-right: 7px;
-  border-radius: 29px;
-  background: #fff;
-  box-shadow:
-    0 0 0 1px rgb(10 10 10 / 0.06),
-    0 10px 30px -6px rgb(10 10 10 / 0.16);
+  justify-content: space-between;
+  width: 100%;
+  max-width: 1180px;
+  height: 84px;
+  margin: 0 auto;
+  padding: max(8px, env(safe-area-inset-top)) 20px 0;
+}
+.nav[data-lit],
+.home-ledge:has(.lit) {
+  z-index: auto;
+}
+.nav-links {
+  display: flex;
+  gap: 4px;
+}
+.nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 16px;
+  color: inherit;
+  opacity: 0.72;
+}
+.nav-link:hover {
+  opacity: 1;
+}
+.nav-link[aria-current="page"] {
+  opacity: 1;
+  background: rgb(255 255 255 / 0.5);
+}
+.sky[data-ink="light"] .nav-link[aria-current="page"] {
+  background: rgb(255 255 255 / 0.18);
+}
+/* under a thumb on a phone */
+@media (max-width: 719px) {
+  .app {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+  .scene {
+    height: clamp(500px, 74dvh, 640px);
+  }
+  .scene[data-low="true"] {
+    height: 220px;
+  }
+  .nav {
+    height: 68px;
+  }
+  .nav-links {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    justify-content: space-around;
+    gap: 0;
+    padding: 8px 14px max(10px, env(safe-area-inset-bottom));
+    background: rgb(255 255 255 / 0.94);
+    box-shadow: 0 -1px 0 rgb(10 10 10 / 0.07);
+    color: #0a0a0a;
+  }
+  .nav-link {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    height: 54px;
+    padding: 0;
+    font-size: 13px;
+    opacity: 0.5;
+  }
+  .nav-link[aria-current="page"],
+  .sky[data-ink="light"] .nav-link[aria-current="page"] {
+    background: none;
+    color: #0a0a0a;
+  }
 }
 
-.app-box:focus-within {
-  box-shadow:
-    0 0 0 1.5px rgb(10 10 10 / 0.7),
-    0 10px 30px -6px rgb(10 10 10 / 0.16);
+/* ---------- buttons ---------- */
+.btn {
+  --lift: 0 1px 0 rgb(255 255 255 / 0.16) inset, 0 -2px 0 rgb(0 0 0 / 0.28) inset, 0 6px 14px -6px rgb(10 10 10 / 0.45);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 54px;
+  padding: 0 24px;
+  border-radius: 20px;
+  background: linear-gradient(#3b3d44, #1d1e22);
+  box-shadow: var(--lift);
+  color: #fff;
+  font-weight: 700;
+  font-size: 17px;
+  white-space: nowrap;
+  transition: transform 0.16s var(--out), opacity 0.2s ease;
 }
-.app-box input:focus-visible {
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  opacity: 0.4;
+}
+.btn[data-kind="go"] {
+  background: linear-gradient(#17a884, #0b8366);
+}
+.btn[data-kind="soft"] {
+  --lift: 0 1px 0 #fff inset, 0 0 0 1px rgb(10 10 10 / 0.05), 0 5px 12px -6px rgb(10 10 10 / 0.22);
+  background: linear-gradient(#fff, #f3f4f5);
+  color: #232427;
+}
+.btn[data-size="s"] {
+  min-height: 44px;
+  padding: 0 17px;
+  border-radius: 16px;
+  font-size: 15px;
+}
+.btn-round {
+  width: 44px;
+  padding: 0 !important;
+}
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 16px;
+  color: rgb(10 10 10 / 0.6);
+  transition: color 0.2s ease, transform 0.16s var(--out);
+}
+.quiet:hover {
+  color: #0a0a0a;
+}
+.quiet[data-sure="true"] {
+  color: #b3372b;
+}
+.quiet:active {
+  transform: scale(0.97);
+}
+
+/* ---------- the box you pay from, and who stands on it ---------- */
+.ledge {
+  position: relative;
+  z-index: 20;
+  width: min(760px, calc(100vw - 24px));
+  margin: 0 auto;
+}
+.crew {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: clamp(6px, 1.2vw, 16px);
+  padding: 44px 26px 0;
+}
+.crew-one {
+  position: relative;
+  display: block;
+  border-radius: 40px 40px 12px 12px;
+  transition: transform 0.22s var(--out);
+}
+.crew-one::after {
+  content: "";
+  position: absolute;
+  inset: auto 14% -4px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(10 10 10 / 0.2);
+  filter: blur(3px);
+}
+.crew-one > .coin {
+  z-index: 1;
+  transition: transform 0.24s var(--out);
+}
+.crew-name {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 24px);
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #fff;
+  color: #0a0a0a;
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) translateY(6px) scale(0.95);
+  transition: transform 0.18s var(--out), opacity 0.14s ease;
+}
+@media (hover: hover) {
+  .crew-one:hover > .coin {
+    transform: translateY(-9px) rotate(-5deg);
+  }
+  .crew-one:hover .crew-name {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+.crew-one:focus-visible .crew-name {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+.crew-one[data-picked="true"] > .coin {
+  transform: translateY(-14px);
+}
+@media (max-width: 719px) {
+  .crew {
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding: 46px 22px 6px;
+    margin-bottom: -6px;
+  }
+  .crew > :first-child {
+    margin-left: auto;
+  }
+  .crew > :last-child {
+    margin-right: auto;
+  }
+}
+.box {
+  position: relative;
+  border-radius: 34px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(10 10 10 / 0.05), 0 30px 60px -30px rgb(20 30 50 / 0.42), 0 10px 24px -14px rgb(20 30 50 / 0.28);
+  color: #0a0a0a;
+  overflow: hidden;
+  transition: height 0.3s var(--drawer);
+}
+.box input {
+  background: none;
   outline: none;
+}
+.box input::placeholder {
+  color: rgb(10 10 10 / 0.36);
+}
+/* what is new comes in, what is old is simply gone: nobody waits for a goodbye */
+.enter {
+  transition: transform 0.26s var(--out), opacity 0.2s ease-out;
+}
+@starting-style {
+  .enter {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+.amount {
+  font-family: "Clash Display", "Satoshi", sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 0.92;
+}
+.amount small {
+  font-size: 0.46em;
+  letter-spacing: -0.02em;
+  opacity: 0.55;
+}
+
+/* the hint in the empty box, going from one idea to the next */
+.hint {
+  position: absolute;
+  inset: 0 88px 0 28px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  color: rgb(10 10 10 / 0.42);
+  pointer-events: none;
+}
+.hint span {
+  white-space: nowrap;
+  transition: transform 0.36s var(--out), opacity 0.3s ease;
+}
+@starting-style {
+  .hint span {
+    opacity: 0;
+    transform: translateY(60%);
+  }
+}
+.key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin-left: 10px;
+  padding: 0 7px;
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px rgb(10 10 10 / 0.16), 0 2px 0 rgb(10 10 10 / 0.1);
+  font: 600 12px "JetBrains Mono", monospace;
+  color: rgb(10 10 10 / 0.5);
+}
+
+/* ---------- hold to send ---------- */
+.hold {
+  --p: 0;
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.hold::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#17a884, #0b8366);
+  transform: scaleX(var(--p));
+  transform-origin: 0 50%;
+}
+.hold > * {
+  position: relative;
+}
+.trip {
+  --p: 0;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 128px;
+  padding: 0 clamp(8px, 7%, 52px);
+}
+.trip::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(90deg, rgb(10 10 10 / 0.14) 0 9px, transparent 9px 18px);
+}
+.trip-end {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  margin-bottom: 14px;
+}
+/* the money, rolling as far as the button has been held */
+.trip-coin {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  bottom: 14px;
+  width: 44px;
+  height: 44px;
+  transform: translateX(calc(var(--from) + (var(--to) - var(--from)) * var(--p))) rotate(calc(var(--p) * 760deg));
+}
+.trip[data-done="true"] .trip-coin {
+  opacity: 0;
+  transform: translateX(var(--to)) scale(0.4);
+  transition: transform 0.22s ease-in, opacity 0.2s ease-in 0.06s;
+}
+.trip[data-done="true"] .trip-them {
+  animation: got 0.62s var(--out);
+}
+@keyframes got {
+  0% {
+    transform: none;
+  }
+  28% {
+    transform: scale(1.08, 0.9);
+  }
+  60% {
+    transform: translateY(-16px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* ---------- what it was for ---------- */
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 30px;
+}
+.wave i {
+  flex: 1;
+  min-width: 2px;
+  max-width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(var(--h, 0.12));
+  transition: transform 0.09s linear;
+}
+.wave i[data-past="false"] {
+  opacity: 0.28;
+}
+.rec {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e5484d;
+  animation: rec 1.2s ease-in-out infinite;
+}
+@keyframes rec {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* ---------- one lit thing on a dimmed page ---------- */
+.dim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(9 12 24 / 0.62);
+  transition: opacity 0.26s ease-out;
+}
+@starting-style {
+  .dim {
+    opacity: 0;
+  }
+}
+.lit {
+  z-index: 50 !important;
+}
+.lit:not(.absolute, .fixed) {
+  position: relative;
+}
+.tip {
+  position: absolute;
+  scroll-margin: 20px;
+  z-index: 51;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 48px));
+  color: #fff;
+}
+.tip-arrow {
+  animation: nod 1.5s ease-in-out infinite;
+}
+@keyframes nod {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(var(--dx, 0), var(--dy, 7px));
+  }
+}
+.tip-arrow path {
+  stroke-dasharray: 1;
+  animation: draw 0.7s var(--out) both;
+}
+.tip-arrow path + path {
+  animation-delay: 0.45s;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---------- somebody's card ---------- */
+.card {
+  position: relative;
+  border-radius: 34px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(10 10 10 / 0.05), 0 24px 48px -28px rgb(20 30 50 / 0.36);
+  color: #0a0a0a;
+}
+.card-sky {
+  height: 148px;
+  margin: 0 8px;
+  border-radius: 27px;
+}
+.pick {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  transition: transform 0.16s var(--out);
+}
+.pick:active {
+  transform: scale(0.94);
+}
+.pick[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 2.5px #0a0a0a;
+}
+
+/* ---------- things that come up over the page ---------- */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  visibility: hidden;
+  transition: visibility 0s 0.24s;
+}
+.sheet[data-open="true"] {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(9 12 24 / 0.44);
+  opacity: 0;
+  transition: opacity 0.2s ease-out;
+}
+.sheet-panel {
+  position: relative;
+  width: min(460px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 30px;
+  border-radius: 36px;
+  background: #fff;
+  color: #0a0a0a;
+  opacity: 0;
+  transform: scale(0.96);
+  transition: transform 0.24s var(--out), opacity 0.18s ease-out;
+}
+.sheet[data-open="true"] .sheet-scrim {
+  opacity: 1;
+}
+.sheet[data-open="true"] .sheet-panel {
+  opacity: 1;
+  transform: none;
+}
+@media (max-width: 719px) {
+  .sheet {
+    place-items: end center;
+    padding: 8px;
+  }
+  .sheet-panel {
+    width: 100%;
+    padding: 28px 24px max(24px, env(safe-area-inset-bottom));
+    opacity: 1;
+    transform: translateY(calc(100% + 16px));
+    transition: transform 0.28s var(--drawer);
+  }
 }
 
 .no-scrollbar {
@@ -93,24 +719,6 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
-
-/* new messages grow out of the corner their tail points to */
-.pop {
-  transform-origin: 0 100%;
-  transition:
-    transform 0.22s cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 0.16s ease-out;
-}
-.pop[data-side="me"] {
-  transform-origin: 100% 100%;
-}
-@starting-style {
-  .pop {
-    transform: scale(0.95) translateY(6px);
-    opacity: 0;
-  }
-}
-
 .typing {
   display: inline-flex;
   align-items: center;
@@ -121,7 +729,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: rgb(10 10 10 / 0.35);
+  background: currentColor;
   animation: typing 1s ease-in-out infinite;
 }
 .typing i:nth-child(2) {
@@ -134,104 +742,218 @@
   0%,
   60%,
   100% {
-    opacity: 0.45;
+    opacity: 0.35;
   }
   30% {
-    opacity: 1;
-  }
-}
-
-.sheet {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  overflow: hidden;
-  visibility: hidden;
-  transition: visibility 0s 0.26s;
-}
-.sheet[data-open="true"] {
-  visibility: visible;
-  transition-delay: 0s;
-}
-.sheet-scrim {
-  position: absolute;
-  inset: 0;
-  background: rgb(10 10 10 / 0.32);
-  opacity: 0;
-  transition: opacity 0.2s ease-out;
-}
-.sheet-panel {
-  position: absolute;
-  inset: auto 8px 8px;
-  padding: 28px 24px max(24px, env(safe-area-inset-bottom));
-  border-radius: 36px;
-  background: #fff;
-  transform: translateY(calc(100% + 16px));
-  transition: transform 0.26s cubic-bezier(0.32, 0.72, 0, 1);
-}
-.sheet[data-open="true"] .sheet-scrim {
-  opacity: 1;
-}
-.sheet[data-open="true"] .sheet-panel {
-  transform: none;
-}
-
-@media (min-width: 640px) {
-  .phone-stage {
-    display: grid;
-    place-items: center;
-    background: linear-gradient(180deg, #84bde3 0%, #9ec8e0 32%, #c4dbe1 62%, #ece3cf 100%);
-  }
-  .phone-shell {
-    width: 417px;
-    height: min(876px, 100dvh - 40px);
-    padding: 12px;
-    border-radius: 66px;
-    background: #101113;
-    box-shadow:
-      0 0 0 1.5px #4a4d52,
-      0 40px 80px -30px rgb(20 24 28 / 0.5);
-  }
-  .phone-screen {
-    position: relative;
-    overflow: hidden;
-    border-radius: 54px;
-    background: #f1f1f2;
-  }
-  .phone-status {
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: 30;
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    pointer-events: none;
-    align-items: center;
-    justify-items: center;
-    height: 54px;
-    padding-top: 6px;
-    color: #0a0a0a;
-  }
-  .phone-island {
-    width: 118px;
-    height: 34px;
-    border-radius: 17px;
-    background: #000;
-  }
-  .app-root {
-    height: 100%;
-    padding-top: 58px;
-  }
-  .sheet-panel {
-    border-radius: 44px;
+    opacity: 0.9;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pop,
+  .enter,
+  .hint span,
+  .crew-one > .coin,
+  .crew-name,
   .sheet-panel {
+    transform: none !important;
     transition: opacity 0.16s ease-out;
   }
-  .typing i {
+  .sheet-panel {
+    opacity: 0;
+  }
+  .box {
+    transition: none;
+  }
+  .sky-cloud {
+    left: var(--x);
+  }
+  .sky-cloud,
+  .typing i,
+  .rec,
+  .tip-arrow,
+  .tip-arrow path,
+  .trip[data-done="true"] .trip-them {
     animation: none;
+  }
+}
+
+/* ---------- more of the page ---------- */
+.crew-one > .coin {
+  transform: rotate(var(--look, 0deg));
+}
+.crew-one[data-flip="true"] > .coin {
+  animation: flip 0.9s cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+@keyframes flip {
+  0% {
+    transform: none;
+  }
+  45% {
+    transform: translateY(-150px) rotateX(900deg);
+  }
+  100% {
+    transform: rotateX(1800deg);
+  }
+}
+.crew-one[data-says="true"] .crew-name {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+/* money coming in, falling out of the sky and behind the box */
+.drop {
+  position: absolute;
+  top: -60px;
+  width: 46px;
+  height: 46px;
+  animation: drop var(--t) cubic-bezier(0.5, 0, 0.9, 0.6) var(--d) both;
+}
+@keyframes drop {
+  from {
+    transform: translateY(0) rotate(0);
+  }
+  to {
+    transform: translateY(880px) rotate(var(--r));
+  }
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 12px;
+  border-radius: 22px;
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+@media (hover: hover) {
+  button.row:hover {
+    background: #f6f6f7;
+  }
+}
+.field {
+  width: 100%;
+  height: 54px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: #f0f0f2;
+  font-size: 17px;
+  outline: none;
+}
+.field::placeholder {
+  color: rgb(10 10 10 / 0.4);
+}
+.field:focus-visible {
+  box-shadow: inset 0 0 0 1.5px rgb(10 10 10 / 0.7);
+}
+/* an envelope with their coin for a seal */
+.env {
+  --w: min(420px, 84vw, 54dvh);
+  position: relative;
+  width: var(--w);
+  height: calc(var(--w) * 0.66);
+  margin: 0 auto;
+  perspective: 1100px;
+}
+.env-back,
+.env-front,
+.env-flap,
+.env-letter {
+  position: absolute;
+  inset: 0;
+}
+.env-back {
+  border-radius: 20px;
+  background: #d9c9b2;
+  box-shadow: 0 30px 60px -30px rgb(20 30 50 / 0.5);
+}
+.env-front {
+  z-index: 3;
+  border-radius: 20px;
+  background: linear-gradient(#fbf3e6, #f1e4cf);
+  clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%);
+}
+.env-flap {
+  z-index: 4;
+  height: 62%;
+  background: linear-gradient(#f8eedd, #ead9bf);
+  clip-path: polygon(0 0, 100% 0, 53% 96%, 50% 100%, 47% 96%);
+  border-radius: 20px 20px 0 0;
+  transform-origin: 50% 0;
+  transition: transform 0.55s var(--drawer), z-index 0s 0.28s;
+}
+.env-seal {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 54%;
+  transition: transform 0.3s var(--out), opacity 0.2s ease;
+  transform: translate(-50%, -50%);
+}
+/* the app it came through is the stamp, and the post office has seen it */
+.env-stamp {
+  position: absolute;
+  z-index: 5;
+  right: 5.5%;
+  top: 8%;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 70px;
+  transform: rotate(3deg);
+  filter: drop-shadow(0 1px 1.5px rgb(70 50 30 / 0.25));
+  transition: opacity 0.2s ease;
+}
+.env-mark {
+  position: absolute;
+  z-index: 6;
+  right: 13%;
+  top: 6%;
+  width: 104px;
+  color: rgb(70 50 30 / 0.34);
+  transform: rotate(-9deg);
+  transition: opacity 0.2s ease;
+}
+.env[data-open="true"] :is(.env-stamp, .env-mark) {
+  opacity: 0;
+}
+.env-letter {
+  z-index: 2;
+  inset: 5% 5% 8%;
+  border-radius: 16px;
+  background: #fff;
+  color: #0a0a0a;
+  transition: transform 0.7s var(--drawer) 0.42s;
+}
+.env[data-open="true"] .env-flap {
+  z-index: 1;
+  transform: rotateX(178deg);
+}
+.env[data-open="true"] .env-seal {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(1.25);
+}
+.env[data-open="true"] .env-letter {
+  transform: translateY(-52%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .drop {
+    display: none;
+  }
+  .crew-one[data-flip="true"] > .coin {
+    animation: none;
+  }
+  .env-flap,
+  .env-letter {
+    transition-duration: 0.01s;
+  }
+}
+/* the box stands half in the sky, with everybody on it */
+.home-ledge {
+  margin-top: calc(-44px - clamp(58px, 6.4vw, 78px) - 46px);
+}
+@media (max-width: 719px) {
+  .home-ledge {
+    margin-top: -158px;
   }
 }

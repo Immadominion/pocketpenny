@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { XIcon } from "./icons";
 
-/** Slides up over the app. Escape and a tap outside close it, and focus goes back to where it was. */
-export function Sheet({ open, onClose, title, children }: { open: boolean; onClose(): void; title: string; children: ReactNode }) {
+/** Comes up over the page. Escape and a tap outside close it, and focus goes back to where it was. */
+export function Sheet({ open, onClose, title, art, children }: { open: boolean; onClose(): void; title: string; art?: string; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -13,7 +14,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     const before = document.activeElement as HTMLElement | null;
     // when it opened by itself nobody is using keys yet, so nothing in it is marked
     const alone = !before || before === document.body;
-    (alone ? panel.current : panel.current?.querySelector<HTMLElement>("input, button"))?.focus({ preventScroll: true });
+    (alone ? panel.current : panel.current?.querySelector<HTMLElement>("input, button.btn"))?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     window.addEventListener("keydown", onKey);
     return () => {
@@ -26,7 +27,9 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     <div className="sheet" data-open={open} inert={!open}>
       <button type="button" aria-label="Close" tabIndex={-1} className="sheet-scrim" onClick={onClose} />
       <div ref={panel} role="dialog" aria-modal aria-label={title} tabIndex={-1} className="sheet-panel outline-none">
-        <h2 className="text-[28px] font-bold leading-tight tracking-[-0.03em]">{title}</h2>
+        <button type="button" aria-label="Close" onClick={onClose} className="press absolute right-5 top-5 grid h-11 w-11 place-items-center rounded-full bg-mist text-ink/60"><XIcon className="h-4 w-4" /></button>
+        {art && <img src={`/things/${art}.webp`} alt="" width={64} height={64} className="mb-4" />}
+        <h2 className="pr-12 font-display text-[30px] font-semibold leading-[1.08] tracking-[-0.02em]">{title}</h2>
         {children}
       </div>
     </div>

@@ -188,3 +188,8 @@ html.has-rive-cursor * {
     transform: none;
   }
 }
+
+/* the display face draws its spaces very narrow */
+.font-display {
+  word-spacing: 0.12em;
+}

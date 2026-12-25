@@ -1,5 +1,12 @@
+import type { Metadata } from "next";
+import { Frame } from "@/components/app/Frame";
+import { oneAddress } from "@/lib/one-address";
+import { APP_URL, SITE_NAME } from "@/lib/site";
 import "./app.css";
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return children;
+export const metadata: Metadata = { title: SITE_NAME };
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  await oneAddress(APP_URL);
+  return <Frame>{children}</Frame>;
 }
