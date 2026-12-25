@@ -571,6 +571,9 @@
   background: rgb(9 12 24 / 0.62);
   transition: opacity 0.26s ease-out;
 }
+.dim.deep {
+  background: rgb(9 12 24 / 0.76);
+}
 @starting-style {
   .dim {
     opacity: 0;
@@ -584,7 +587,8 @@
 }
 .tip {
   position: absolute;
-  scroll-margin: 20px;
+  /* clear of the tabs at the bottom of a phone */
+  scroll-margin: 20px 20px 104px;
   z-index: 51;
   width: max-content;
   max-width: min(300px, calc(100vw - 48px));
@@ -803,8 +807,12 @@
   from {
     transform: translateY(0) rotate(0);
   }
+  85% {
+    opacity: 1;
+  }
   to {
     transform: translateY(880px) rotate(var(--r));
+    opacity: 0;
   }
 }
 .row {

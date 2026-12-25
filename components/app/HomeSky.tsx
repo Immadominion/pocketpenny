@@ -19,6 +19,8 @@ export function HomeSky() {
     if (had.current != null && cents > had.current) setRain((n) => n + 1);
     had.current = cents;
   }, [cents, view]);
+  // once they are down they are gone
+  useEffect(() => { if (!rain) return; const t = window.setTimeout(() => setRain(0), 1_800); return () => clearTimeout(t); }, [rain]);
   // the light moves on as soon as there is money
   useEffect(() => { if (lit === "money" && cents > 0) light("pay"); }, [lit, cents, light]);
 

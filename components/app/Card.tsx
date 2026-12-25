@@ -23,14 +23,14 @@ export function CardTop({ look, wink, size = 108, children }: { look: Look; wink
 
 /** Your own card, and everything there is to change about it. */
 export function CardEditor({ look, onLook, name, onName, onNameDone, autoFocus, children }: { look: Look; onLook(l: Look): void; name: string; onName(n: string): void; onNameDone?(): void; autoFocus?: boolean; children?: ReactNode }) {
-  const [turns, setTurns] = useState(0), [wink, setWink] = useState(false);
+  const [wink, setWink] = useState(false);
   const t = useRef(0);
   const pick = (more: Partial<Look>) => { onLook({ ...look, ...more }); setWink(true); clearTimeout(t.current); t.current = window.setTimeout(() => setWink(false), 420); };
   return (
     <div className="card w-full max-w-[440px] pb-6">
       <CardTop look={look} wink={wink} size={116}>
-        <button type="button" onClick={() => { setTurns(turns + 1); pick({ face: any(FACES, look.face), metal: any(METALS, look.metal), sky: any(SKIES, look.sky) }); }} aria-label="Surprise me" title="Surprise me" className="press absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-white text-night shadow-[0_4px_12px_-4px_rgb(10_10_10/0.4)]">
-          <DiceIcon className="h-6 w-6 transition-transform duration-300 ease-out" /><span className="sr-only">{turns}</span>
+        <button type="button" onClick={() => pick({ face: any(FACES, look.face), metal: any(METALS, look.metal), sky: any(SKIES, look.sky) })} aria-label="Surprise me" title="Surprise me" className="press absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-white text-night shadow-[0_4px_12px_-4px_rgb(10_10_10/0.4)]">
+          <DiceIcon className="h-6 w-6 transition-transform duration-300 ease-out" />
         </button>
       </CardTop>
       <div className="px-7">

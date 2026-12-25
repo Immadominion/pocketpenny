@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { carriedLine } from "@/lib/app/carried";
+import { exampleOf } from "@/lib/app/draft";
 import type { MoneyLine } from "@/lib/app/types";
 import { Crew } from "./Crew";
 import { PayBox, within, type PayBoxHandle } from "./PayBox";
@@ -37,12 +38,12 @@ function Mine() {
 
   return (
     <>
-      {lit && <button type="button" aria-label="Skip" className="dim" onClick={() => light(null)} />}
+      {lit && <button type="button" aria-label="Skip" className="dim deep" onClick={() => light(null)} />}
       <div className="ledge home-ledge">
         <Crew people={me.people} picked={picked} onPick={(p) => { light(null); box.current?.pay({ person: p }); }} onNew={() => { light(null); box.current?.pay(undefined); }} />
-        <PayBox ref={box} onPicked={setPicked} lit={lit === "pay" ? <Tip side="below" onSkip={() => light(null)} more={<>Try <b className="text-white">{me.people.find((p) => !p.given)?.name.toLowerCase() ?? "@leo"} {within(5, view.balance)} for coffee</b></>}>Say who, and how much</Tip> : undefined} />
+        <PayBox ref={box} onPicked={setPicked} lit={lit === "pay" ? <Tip side="below" onSkip={() => light(null)} more={<>Try <b className="text-white">{me.people.find((p) => !p.given)?.name.toLowerCase() ?? exampleOf(view.apps, me.name)} {within(5, view.balance)} for coffee</b></>}>Say who, and how much</Tip> : undefined} />
       </div>
-      <main className="mx-auto grid w-full max-w-[784px] gap-10 px-3 pb-24 pt-12">
+      <main className={`mx-auto grid w-full max-w-[784px] gap-10 px-3 pb-24 pt-12 transition-opacity duration-200 ${lit === "pay" ? "opacity-0" : ""}`}>
         {view.held.length > 0 && (
           <section aria-labelledby="held">
             <h2 id="held" className="px-3 font-display text-[26px] font-semibold tracking-[-0.02em]">Waiting to be claimed</h2>

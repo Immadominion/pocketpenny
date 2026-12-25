@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { APPS, inWords } from "@/lib/handles";
 import type { Look } from "@/lib/looks";
@@ -14,7 +15,9 @@ import { COINS, Either, thereOf } from "./Sheets";
 export default function You() { return useHere().view ? <Mine /> : null; }
 function Mine() {
   const { view, me, act, setLook, setLimit, open } = useMine();
-  const word = useFaceWord();
+  const word = useFaceWord(), router = useRouter();
+  // whoever is here next starts at the front
+  const bye = (everywhere?: boolean) => void act({ do: "sign out", everywhere }).then(() => router.replace("/app"));
   const [look, show] = useState(me.look), [name, setName] = useState(me.name), [why, setWhy] = useState<string | null>(null);
   const [limit, setShown] = useState<number | null>(null), [busy, setBusy] = useState(false), [adding, setAdding] = useState(false), [off, setOff] = useState<string | null>(null);
   // tried on here first, and kept once they settle on it
@@ -59,8 +62,8 @@ function Mine() {
           </Part>
         )}
         <div className="flex flex-wrap gap-x-7 border-t border-ink/10 pt-5">
-          <button type="button" onClick={() => void act({ do: "sign out" })} className="quiet">Sign out</button>
-          <button type="button" onClick={() => void act({ do: "sign out", everywhere: true })} className="quiet">Sign out everywhere</button>
+          <button type="button" onClick={() => bye()} className="quiet">Sign out</button>
+          <button type="button" onClick={() => bye(true)} className="quiet">Sign out everywhere</button>
         </div>
       </div>
     </main>

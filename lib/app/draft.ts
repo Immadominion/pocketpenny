@@ -1,6 +1,6 @@
 /* What somebody typed in the pay box, taken apart: who, how much, what for. */
 
-import { handleIn, type AppId, type Handle } from "../handles.ts";
+import { appOf, handleIn, handleOf, type AppId, type Handle } from "../handles.ts";
 import type { Cents } from "../money.ts";
 import type { Friend } from "./types.ts";
 
@@ -16,6 +16,20 @@ export const centsOf = (s: string): Cents => {
 const TALK = /\b(and|each|both|everyone|split|yes|no|cancel|how|what|when|who|why|balance|help)\b|\?/i;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** The app a bare @ is taken for: the first that has usernames and works today. */
+export const usualOf = (apps: AppId[]): AppId => apps.find((a) => appOf(a)!.asks === "username") ?? "telegram";
+/** Somebody to pay as an example, in a way that works today. Never the one who is reading it. */
+export function exampleOf(apps: AppId[], me: string): string {
+  // long enough to be a username in every app
+  const who = /^jamie$/i.test(me.trim()) ? "clara" : "jamie";
+  return apps.includes("email") && !apps.some((a) => appOf(a)!.asks === "username") ? `${who}@example.com` : `@${who}`;
+}
+
+/** They wrote an @ that nobody in that app can have: "@leo" is too short for Telegram. */
+export function noSuch(text: string, usual: AppId): string | null {
+  const at = /(?:^|\s)@([\w.-]+)/.exec(text), a = appOf(usual)!;
+  return at && !handleIn(text, usual) && !handleOf(usual, at[1]) ? `Nobody on ${a.label} can be called @${at[1]}. Is it spelled right?` : null;
+}
 /** Null when it is better answered than guessed at. */
 export function draftOf(text: string, people: Friend[], usual?: AppId): Draft | null {
   let rest = ` ${text.trim()} `, who: Who | undefined;

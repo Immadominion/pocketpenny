@@ -10,7 +10,7 @@ import { useBox } from "@/lib/motion/box";
 import { still } from "@/lib/motion/frame";
 import { APP_URL } from "@/lib/site";
 
-const NAMES = ["maya", "leo", "noor", "sam", "jay"];
+const NAMES = ["jamie", "maya", "noor", "clara", "priya"];
 export const CROWD: Pick<Look, "face" | "metal">[] = [{ face: "cap", metal: "gold" }, { face: "flower", metal: "rose" }, { face: "phones", metal: "blue" }, { face: "smile", metal: "copper" }, { face: "crown", metal: "violet" }, { face: "glasses", metal: "jade" }, { face: "tophat", metal: "silver" }];
 
 /** The first question again, and this time the @ is a box. */

@@ -1,8 +1,8 @@
 "use client";
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Coin, PENNYWISE } from "@/components/coin/Coin";
-import { centsOf, draftOf, type Draft, type Who } from "@/lib/app/draft";
+import { centsOf, draftOf, exampleOf, noSuch, usualOf, type Draft, type Who } from "@/lib/app/draft";
 import { faceWord } from "@/lib/app/face-word";
 import type { Friend, Held, Leg, MoneyLine } from "@/lib/app/types";
 import { APPS, appOf, handleOf, inWords, shown, type AppId, type Handle } from "@/lib/handles";
@@ -69,8 +69,10 @@ export const PayBox = forwardRef<PayBoxHandle, { picked?: string; onPicked(id?: 
     e.preventDefault();
     if (!text.trim() || busy || ghost) return;
     setSent(null); setWhy(null);
-    const d = draftOf(text, me.people, view.apps[0] ?? "telegram");
+    const d = draftOf(text, me.people, usualOf(view.apps));
     if (d) { setSince(Infinity); return void readBack(d); }
+    const no = noSuch(text, usualOf(view.apps));
+    if (no) return setWhy(no);
     setSince(lastId);
     void send(text.trim());
     setText("");
@@ -176,7 +178,9 @@ function Grow({ children, className, under, at }: { children: ReactNode; classNa
   useEffect(() => {
     if (at === "line") return;
     const t = window.setTimeout(() => {
-      const top = outer.current!.getBoundingClientRect().top, over = top + inner.current!.offsetHeight + 28 - window.innerHeight;
+      const top = outer.current!.getBoundingClientRect().top, tabs = document.querySelector(".nav-links")?.getBoundingClientRect().top ?? 0;
+      // on a phone the tabs lie over the bottom of the page
+      const over = top + inner.current!.offsetHeight + 28 - (tabs > window.innerHeight / 2 ? tabs : window.innerHeight);
       if (over > 0) window.scrollBy({ top: Math.min(over, top - 92), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }, 240); // once it has grown, because a page cannot scroll past its own end
     return () => clearTimeout(t);
@@ -189,10 +193,12 @@ export const within = (dollars: number, have: number) => (have < 100 ? dollars :
 
 /** Ideas for what to type, one after another. Tab takes the one that is showing. */
 function Hint({ people, onTake, box }: { people: Friend[]; onTake(t: string): void; box: React.RefObject<HTMLInputElement | null> }) {
-  const { me, view } = useMine(), who = /^leo$/i.test(me.name) ? "@maya" : "@leo", have = view.balance;
+  const { me, view } = useMine(), who = exampleOf(view.apps, me.name), have = view.balance;
+  // only an app that is on, and only where a bare @ would be taken for another one
+  const other = view.apps.find((a) => appOf(a)!.asks === "username" && a !== usualOf(view.apps)), on = other && appOf(other)!.label;
   const ideas = useMemo(() => [
-    ["Who are we paying?", ""], [`${who} ${within(20, have)} for lunch`, "@"], ...people.filter((p) => !p.given).slice(0, 2).map((p, i) => { const t = `${p.name.toLowerCase()} ${i ? `${within(12, have)} for the taxi` : `${within(15, have)} for coffee`}`; return [t, t]; }), [`${who} on X ${within(5, have)}`, "@"],
-  ], [people, who, have]);
+    ["Who are we paying?", ""], [`${who} ${within(20, have)} for lunch`, "@"], ...people.filter((p) => !p.given).slice(0, 2).map((p, i) => { const t = `${p.name.toLowerCase()} ${i ? `${within(12, have)} for the taxi` : `${within(15, have)} for coffee`}`; return [t, t]; }), ...(on ? [[`${who} on ${on} ${within(5, have)}`, "@"]] : []),
+  ], [people, who, have, on]);
   const [n, setN] = useState(0);
   useEffect(() => { const t = window.setInterval(() => document.visibilityState === "visible" && setN((i) => i + 1), 3_400); return () => clearInterval(t); }, []);
   const [said, take] = ideas[n % ideas.length];
@@ -316,7 +322,7 @@ function ReadBack({ legs }: { legs: Leg[] }) {
   return (
     <div className="enter text-center">
       <Amount cents={l.coin ? l.eurCents! : total} sign={l.coin ? "€" : "$"} className="text-[84px] sm:text-[112px]" />
-      <p className="mx-auto mt-2 max-w-[34ch] text-[21px] font-bold leading-snug tracking-[-0.02em]">to {who}{l.note && !l.out ? ` for ${l.note}` : ""}</p>
+      <p className="mx-auto mt-2 max-w-[34ch] break-words text-[21px] font-bold leading-snug tracking-[-0.02em]">to {who}{l.note && !l.out ? ` for ${l.note}` : ""}</p>
       <p className="mx-auto mt-1.5 max-w-[42ch] text-balance text-[16px] leading-snug text-ink/60">
         {l.to ? `It stays in your account until they sign in as ${shown(l.to)}. You can call it back any time before that.`
           : l.out ? <>It can&apos;t come back. <span className="break-all">{l.out}</span></>
@@ -336,9 +342,11 @@ function Went({ lines, legs, held }: { lines: MoneyLine[]; legs: Leg[]; held: He
   const names = l.to ? shown(l.to) : legs[0].out ? "your wallet" : list(lines.map((x) => x.name)), much = l.coin ? eur(l.eurCents!) : usd(lines.reduce((n, x) => n + x.cents, 0));
   const said = bad ? ENDS.failed(bad.name, usd(bad.cents)) : !moving && lines.length > 1 ? `${names} have it.` : ENDS[l.status](names, much);
   const mine = l.status === "held" ? held.find((h) => l.to && h.to.app === l.to.app && h.to.name === l.to.name && h.cents === l.cents) : undefined;
+  // an address does not break, so the words are as big as the longest one lets them be
+  const long = Math.max(...said.split(" ").map((w) => w.length));
   return (
-    <div className="text-center" aria-live="polite">
-      <p key={said} className="enter mx-auto max-w-[18ch] text-balance break-words font-display text-[34px] font-semibold leading-[1.05] tracking-[-0.02em] sm:text-[44px]">{said}</p>
+    <div className="text-center [container-type:inline-size]" aria-live="polite">
+      <p key={said} style={{ "--fit": `max(20px, ${(160 / long).toFixed(1)}cqw)` } as CSSProperties} className={`enter mx-auto text-balance break-words font-display text-[length:min(34px,var(--fit))] font-semibold leading-[1.05] tracking-[-0.02em] sm:text-[length:min(44px,var(--fit))] ${long < 17 ? "max-w-[18ch]" : ""}`}>{said}</p>
       {mine && <ShareClaim held={mine} />}
     </div>
   );

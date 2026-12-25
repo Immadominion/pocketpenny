@@ -2,7 +2,7 @@
 
 If you know their @, you can pay them.
 
-You type "@leo 20 for dinner", say yes, and the money waits for Leo. Leo does not need an account first. They sign in with that same username, make a passkey with their face, and the money is theirs.
+You type "@jamie 20 for dinner", say yes, and the money waits for Jamie. Jamie does not need an account first. They sign in with that same username, make a passkey with their face, and the money is theirs.
 
 It is a web app, for people who already have each other in a chat and never have each other's bank details.
 
@@ -28,7 +28,7 @@ To see all of it without a second person, made-up people do it, with somebody tr
 
 ```bash
 npm run people    # about three minutes. Needs the build, and prints what held and what did not
-npm test          # 395 tests: what it understands, limits, repeats, bad networks, restarts
+npm test          # 397 tests: what it understands, limits, repeats, bad networks, restarts
 ```
 
 The contracts have tests of their own (`cd contracts && cargo test`). The market contract also has some that run it against a copy of the real network (`cd contracts/market-fork && cargo test`).
