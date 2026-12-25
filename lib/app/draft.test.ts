@@ -61,3 +61,15 @@ test("a username is written down one way, however it was typed", () => {
 test("words find their label", () => {
   assert.deepEqual(["dinner with Sam", "January rent", "taxi home", "the logo", "whatever"].map(tagOf), ["food", "rent", "ride", "work", "other"]);
 });
+
+test("the box hears how often", () => {
+  for (const [line, want] of [
+    ["maya 5 pennies every month", ["m", 5, undefined, "month"]],
+    ["maya 20 for the wifi every month", ["m", 2_000, "the wifi", "month"]],
+    ["maya 5 weekly for lunch", ["m", 500, "lunch", "week"]],
+    ["maya 5 for lunch", ["m", 500, "lunch", undefined]],
+  ] as const) {
+    const d = draftOf(line, people);
+    assert.deepEqual([d?.who?.person?.id, d?.cents, d?.note, d?.every], want, line);
+  }
+});
