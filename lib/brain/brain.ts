@@ -18,7 +18,7 @@ import { mightBe } from "./words.ts";
 
 export * from "./types.ts";
 
-type Want = { person: Person; cents?: Cents; note?: string };
+type Want = { person: Person; cents?: Cents; note?: string } & Pick<Leg, "ask" | "every">;
 const REPEAT_WINDOW = 10 * 60_000;
 
 /** `early`: typed before the read-back was on their screen, so it cannot be a yes to it. */
@@ -90,7 +90,8 @@ export function readBack(account: Account, legs: Leg[], now = Date.now()): Outco
 
 /** A payment with nothing missing, because its parts were filled in and not typed as words. It takes the place of whatever was waiting.
     `why` is what stops it, for its owner to read. */
-export function fillIn(account: Account, leg: Pick<Leg, "person" | "cents" | "note">, now = Date.now()): Outcome | { why: string } {
+export function fillIn(account: Account, leg: Pick<Leg, "person" | "cents" | "note" | "ask" | "every">, now = Date.now()): Outcome | { why: string } {
+  if (leg.every && leg.cents > account.dailyLimit) return { why: `To go by itself, it has to fit in your ${usd(account.dailyLimit)} a day.` };
   const cleared = { ...account, draft: null, open: null }, no = stops(cleared, [leg], now);
   return no ? { why: no.why } : review(cleared, [leg], now);
 }
@@ -125,6 +126,20 @@ export function receive(account: Account, r: Received & { id: string }): Account
   const paid = r.eurCents != null ? { euros: account.euros + r.eurCents } : { balance: account.balance + r.cents };
   return { ...account, ...paid, got: [...account.got, r].slice(-200) };
 }
+
+// ---------- the jar ----------
+
+/** Into the jar, or out of it with less than nothing. Nothing leaves their account. `why` is what stops it. */
+export function putBy(account: Account, cents: Cents): { account: Account } | { why: string } {
+  if (cents > account.balance) return { why: `You have ${usd(account.balance)} to put in.` };
+  if (-cents > account.jar) return { why: `There's ${usd(account.jar)} in your jar.` };
+  return { account: { ...account, balance: account.balance - cents, jar: account.jar + cents } };
+}
+/** What goes in the jar after a payment. Not after pennies: that would put by more than was sent. */
+export const change = (a: Account, p: Sent): Cents => {
+  const up = a.roundUp && !p.out && !p.coin && !p.held && p.cents > 100 ? (100 - (p.cents % 100)) % 100 : 0;
+  return up <= a.balance ? up : 0;
+};
 
 // ---------- set aside for somebody who is not here yet ----------
 
@@ -282,8 +297,8 @@ function review(account: Account, wants: Want[], now: number, later = false, why
   if (!wants.length) return say(cleared, "Okay, not sent.");
   if (wants.some((w) => !w.cents)) return needs(cleared, { missing: "amount", legs: wants }, why);
 
-  const legs: Leg[] = wants.map(({ person, cents, note }) => ({
-    person, cents: cents!, note,
+  const legs: Leg[] = wants.map(({ person, cents, note, ask, every }) => ({
+    person, cents: cents!, note, ...(ask ? { ask } : {}), ...(every ? { every } : {}),
     ...(person.currency === "EUR" ? { eurCents: toEurCents(cents!, account.rateMicros) } : {}),
   }));
   const stopped = check(cleared, legs, now);
@@ -503,7 +518,7 @@ function onQuestion(account: Account, r: Reading, people: Person[], now: number)
 
   switch (r.asks) {
     case "balance":
-      return aside(account, `You have ${usd(account.balance)}${account.euros ? ` and ${eur(account.euros)}` : ""}.${waits ? ` Another ${usd(waits)} is set aside for people who aren't here yet.` : ""}${going}`);
+      return aside(account, `You have ${usd(account.balance)}${account.euros ? ` and ${eur(account.euros)}` : ""}.${account.jar ? ` There's ${usd(account.jar)} in your jar.` : ""}${waits ? ` Another ${usd(waits)} is set aside for people who aren't here yet.` : ""}${going}`);
     case "limit":
       return aside(account, room ? `${usd(room)} more today on just a yes. Above that, Face ID.` : `You've used your ${usd(account.dailyLimit)} for today. Face ID sends more.`);
     case "landed": {
@@ -531,7 +546,7 @@ function onQuestion(account: Account, r: Reading, people: Person[], now: number)
     case "received":
       return aside(account, account.got.length ? whoPaid(account.got, now) : "Nobody has paid you here yet.");
     case "request":
-      return aside(account, "I can't ask people for money yet. I can send it.");
+      return aside(account, "I do that in the app. Tap Ask, and pick who.");
     case "thanks":
       return aside(account, "Anytime.");
     case "hello":

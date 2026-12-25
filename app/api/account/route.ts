@@ -14,6 +14,7 @@ import { appOf, handleOf, type Handle } from "@/lib/handles";
 import { imessageNumber } from "@/lib/imessage/live";
 import { REAL } from "@/lib/mode";
 import type { FaceAnswer } from "@/lib/pay/send";
+import { push } from "@/lib/push/live";
 import { SITE_URL } from "@/lib/site";
 import { telegramName } from "@/lib/telegram/live";
 
@@ -27,7 +28,7 @@ const str = (v: unknown, max: number) => (typeof v === "string" && v.length > 0 
 /** Words of ours that a page passes on from behind the # of a link. */
 const word = (req: NextRequest, header: string, max: number) => { const v = str(req.headers.get(header), max); return v && /^[\w-]+$/.test(v) ? v : undefined; };
 /** In a header, because hosts write addresses down, and some of these open something. */
-const invitationIn = (req: NextRequest) => str(req.headers.get("x-invitation"), 60), claimIn = (req: NextRequest) => word(req, "x-claim", 40);
+const invitationIn = (req: NextRequest) => str(req.headers.get("x-invitation"), 60), claimIn = (req: NextRequest) => word(req, "x-claim", 40), askIn = (req: NextRequest) => word(req, "x-ask", 40);
 /** That a username is theirs: from our bot's own link, or from when they came back from another app. */
 const linkTicket = (req: NextRequest) => word(req, "x-ticket", 80);
 function ticketIn(req: NextRequest) {
@@ -44,7 +45,7 @@ function redeemed(req: NextRequest, s: Member) {
 
 /** `key` lets this browser in from now on. */
 function answer(req: NextRequest, s: Member | undefined, extra: object = {}, { key = heldBy(req), ticket = ticketIn(req) }: { key?: string; ticket?: string } = {}) {
-  const m = members(), code = invitationIn(req), claim = claimIn(req), telegram = telegramName();
+  const m = members(), code = invitationIn(req), claim = claimIn(req), ask = askIn(req), telegram = telegramName();
   /** the two ways an address can be shown to be somebody's */
   const email = { google: !!keysOf("email"), code: !!mail() };
   let body: object;
@@ -53,8 +54,8 @@ function answer(req: NextRequest, s: Member | undefined, extra: object = {}, { k
     // our number is only told to somebody who came with the invitation to iMessage
     const imessage = req.nextUrl.searchParams.has("imessage") ? imessageNumber() : undefined;
     const offered = m.names.offered(s, linkTicket(req));
-    body = { ...m.view(s, claim), telegram, imessage, email, ...(offered ? { offered } : {}), ...invitation, ...extra };
-  } else body = { guest: { ...m.guest({ code, ticket, claim }), telegram, email }, ...extra } satisfies Guest;
+    body = { ...m.view(s, claim, ask), telegram, imessage, email, ...(offered ? { offered } : {}), ...invitation, ...extra };
+  } else body = { guest: { ...m.guest({ code, ticket, claim, ask }), telegram, email }, ...extra } satisfies Guest;
   const res = NextResponse.json(body, { headers: HEADERS });
   if (s && key) hold(req, res, "", key);
   // it counted, or it never will
@@ -111,7 +112,7 @@ async function atTheDoor(req: NextRequest, body: Body) {
     if (REAL && new URL(origin).host !== new URL(SITE_URL).host) return no(403, "not from here");
     const publicKey = str(body.publicKey, 400), name = str(body.name, 40), code = str(body.from, 60);
     if (!credentialId || !publicKey || !name) return no(400, "not understood");
-    const made = m.comeIn({ code, ticket: ticketIn(req), name, look: body.look, coin: coinOf(body.coin), credentialId, publicKey, origin, answer: signed(body.answer) });
+    const made = m.comeIn({ code, ticket: ticketIn(req), ask: askIn(req), name, look: body.look, coin: coinOf(body.coin), credentialId, publicKey, origin, answer: signed(body.answer) });
     return answer(req, made, {}, { key: m.letIn(made) });
   }
   if (body.do === "sign in" && credentialId) {
@@ -177,9 +178,27 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       const to = toWhom(body.to), cents = centsOf(body.cents);
       if (!cents) break;
       if (!to) throw new No("That name doesn't look right.");
-      await m.pay(s, to, cents, str(body.note, 200));
+      await m.pay(s, to, cents, str(body.note, 200), { ask: str(body.ask, 40), ...(body.every === "week" || body.every === "month" ? { every: body.every } : {}) });
       return done();
     }
+    case "stop repeating": m.repeats.stop(s, id ?? ""); return done();
+
+    // ---------- asking ----------
+    case "ask": {
+      const note = str(body.note, 200), cents = centsOf(body.cents);
+      if (Array.isArray(body.of)) {
+        const of = body.of.slice(0, 11).map((o) => ({ person: str((o as Body)?.person, 60) ?? "", cents: centsOf((o as Body)?.cents) ?? 0 }));
+        if (of.some((o) => !o.cents)) break;
+        m.asks.askThem(s, of, note);
+        return done();
+      }
+      if (!cents) break;
+      return done({ made: m.asks.askAnyone(s, cents, note) });
+    }
+    case "ask off": m.asks.off(s, id ?? ""); return done();
+    case "my link": return done({ made: m.asks.own(s) });
+    // whoever made the link they opened becomes somebody they can pay
+    case "meet": m.meetAsker(s, askIn(req)); return done();
     case "call back": m.callBack(s, id ?? ""); return done();
     case "yes": case "no":
       if (!id) break;
@@ -204,6 +223,13 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     case "limit":
       if (!Number.isSafeInteger(body.cents)) break;
       return done(await m.setLimit(s, body.cents as number, body.answer ? signed(body.answer) : undefined));
+
+    // more than nothing goes in, less comes out
+    case "jar":
+      if (!Number.isSafeInteger(body.cents) || !body.cents) break;
+      m.jar(s, body.cents as number);
+      return done();
+    case "round up": a.roundUp(s, body.on === true); return done();
 
     case "practice money": m.practice(s); return done();
     // what a payment was for. The sound comes on its own, at /api/voice
@@ -245,6 +271,7 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     case "unlink": a.unlink(s); return done();
     case "sign out": {
       m.signOut(s, heldBy(req)!, body.everywhere === true);
+      if (body.everywhere === true) push().dropAll(s.id);
       const res = answer(req, undefined);
       hold(req, res, "", null);
       return res;

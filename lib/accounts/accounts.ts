@@ -7,15 +7,15 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import {
-  fillIn, forSomebody, handleButton, handleOther, handleText, letGo, newAccount, readBack, receive, sendApart, settle, settled, takeBack, today, tooMuch,
-  type Account, type Held, type Leg, type Outcome, type Sent,
+  change, fillIn, forSomebody, handleButton, handleOther, handleText, letGo, newAccount, readBack, receive, sendApart, settle, settled, takeBack, today, tooMuch,
+  putBy, type Account, type Every, type Held, type Leg, type Outcome, type Sent,
 } from "../brain/brain.ts";
 import { fitting } from "../brain/names.ts";
 import { much } from "../brain/say.ts";
 import { inWords, shown, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
 import { lookOf, type Look, type Tag } from "../looks.ts";
-import { usd, type Cents } from "../money.ts";
+import { eur, toEurCents, usd, type Cents } from "../money.ts";
 import type { Wallet } from "../pay/house.ts";
 import type { Why } from "../pay/once.ts";
 import type { Challenge, FaceAnswer, Order, Result, Tell } from "../pay/send.ts";
@@ -49,6 +49,8 @@ export type Line =
       coin?: "EUR";
       /** it came from outside, and nobody said from whom */
       outside?: true;
+      /** what went in their jar along with it */
+      saved?: Cents;
     };
 
 export type MoneyLine = Extract<Line, { kind: "money" }>;
@@ -62,7 +64,7 @@ export type View = {
   dailyLimit: Cents;
   waiting: {
     id: string; needs: "yes" | "face";
-    legs: { name: string; cents: Cents; eurCents?: Cents; coin?: "EUR"; note?: string; out?: string; person?: string; look?: Look; to?: Handle }[];
+    legs: { name: string; cents: Cents; eurCents?: Cents; coin?: "EUR"; note?: string; out?: string; person?: string; look?: Look; to?: Handle; every?: Every }[];
   } | null;
   /** set aside for people who are not here yet, newest first */
   held: Pick<Held, "id" | "to" | "cents" | "note" | "at" | "until" | "code" | "told">[];
@@ -113,8 +115,9 @@ export type Me = {
   door?: string;
   /** the one who opened Pennywise, who may bring in as many as there is room for */
   first?: true;
-  /** how many people they brought in */
+  /** how many people they brought in, and how many of those by a link that asks for money */
   brought?: number;
+  byLink?: number;
 };
 
 /** An account as it is written down. */
@@ -169,6 +172,8 @@ const WHY: Record<Why, string> = {
   away: "I was away for a bit.",
 };
 const KIND = "account";
+/** Something to tell somebody who is not looking. `to` is the page it is about. */
+export type News = { title: string; body?: string; to?: string };
 /** What a sound is filed under. */
 export const VOICE = "voice";
 export const voiceOf = (s: { id: string }, line: number) => `${s.id} ${line}`;
@@ -183,6 +188,9 @@ export function createAccounts(money: Money, keep: Keep) {
   const codes = createCodes(keep);
   const watchers: ((s: Member) => void)[] = [];
   const setAside: ((s: Member, h: Held) => void)[] = [];
+  const landings: ((s: Member, p: Sent) => void)[] = [], listening: ((s: Member, n: News) => void)[] = [];
+  const tellAll = <A extends unknown[]>(all: ((...a: A) => void)[], ...a: A) => { for (const tell of all) try { tell(...a); } catch (e) { console.error("pennywise:", e); } };
+  const news = (s: Member, n: News) => tellAll(listening, s, n);
 
   // ---------- written down ----------
 
@@ -307,7 +315,7 @@ export function createAccounts(money: Money, keep: Keep) {
 
   /** A payment whose parts were filled in on the page. It is read back like one that was typed, and takes the place of any that was waiting.
       What stops it comes back in words. */
-  async function pay(s: Member, to: { chat: string; by?: Handle } | { to: Handle }, cents: Cents, note?: string): Promise<string | undefined> {
+  async function pay(s: Member, to: { chat: string; by?: Handle } | { to: Handle }, cents: Cents, note?: string, more: Pick<Leg, "ask" | "every"> = {}): Promise<string | undefined> {
     hear(s);
     s.account = { ...s.account, draft: null, open: null };
     walletOf(s).catch(() => {});
@@ -322,7 +330,7 @@ export function createAccounts(money: Money, keep: Keep) {
       // by a username we made sure of, it is read back by that username and not by a name they could have picked
       const person = known.given && to.by ? { id: known.id, name: inWords(to.by), currency: known.currency } : known;
       if (!m.fresh && person.currency === "EUR") return `${NO_LINE} Nothing has left your account.`;
-      o = fillIn({ ...s.account, rateMicros: m.rateMicros }, { person, cents, note });
+      o = fillIn({ ...s.account, rateMicros: m.rateMicros }, { person, cents, note, ...more });
     }
     if ("why" in o) return o.why;
     reply(s, o);
@@ -451,13 +459,15 @@ export function createAccounts(money: Money, keep: Keep) {
         // theirs first: stopped between the two, this one is looked up again, and they still get it once
         if (p.into) credit(s, p, result);
         mark(part, "landed", result);
+        saveChange(s, now(part.id), part.line);
+        tellAll(landings, s, now(part.id));
       }
     } finally { clearTimeout(patience); clearTimeout(late); }
 
     const done = job.pay.map(({ id }) => now(id)), failed = done.filter((x) => x.status === "failed");
     if (!job.said) {
       job.said = true;
-      if (quiet) { if (!failed.length) say(s, `${done[0].person.name} has your ${much(done)}.`, via); }
+      if (quiet) { if (!failed.length) { const line = `${done[0].person.name} has your ${much(done)}.`; say(s, line, via); news(s, { title: line }); } }
       else if (!failed.length || failed.length < done.length) say(s, settled(done), via);
       else say(s, `${WHY[job.why ?? "refused"]} Your ${much(failed)} never left.`, via);
     }
@@ -507,6 +517,42 @@ export function createAccounts(money: Money, keep: Keep) {
     to.account = receive(to.account, { id, from, cents: p.cents, eurCents, note: p.note, at });
     add(to, { id: to.nextLine++, kind: "money", dir: "in", at, name: from, ...(friend ? { person: s.id } : {}), cents: p.cents, eurCents, note: p.note, status: "landed" });
     save(to);
+    news(to, { title: `${from} sent you ${eurCents != null ? eur(eurCents) : usd(p.cents)}`, ...(p.note ? { body: `For ${p.note}` } : {}) });
+  }
+
+  /** A payment they approved once, going again by itself. The same id again changes nothing. */
+  async function sendAgain(s: Member, chat: string, { cents, note, id }: { cents: Cents; note?: string; id: string }): Promise<{ ok: true } | { wait: true } | { why: string }> {
+    const m = await money.market();
+    if (s.account.sent.some((x) => x.id === id)) return { ok: true };
+    const person = peopleOf(s).find((p) => p.id === `m ${chat}`);
+    if (!person) return { why: "I don't know them anymore." };
+    const euros = person.currency === "EUR";
+    if (euros && !m.fresh) return { wait: true };
+    const o = sendApart(today(s.account), { person, cents, note, ...(euros ? { eurCents: toEurCents(cents, m.rateMicros) } : {}) }, id, intoOf(s, person));
+    if ("why" in o) return o;
+    s.account = o.account;
+    release(s, [o.pay]);
+    // on disk before whoever asked writes down that it went
+    save(s);
+    return { ok: true };
+  }
+
+  // ---------- the jar ----------
+
+  /** Into it, or out of it with less than nothing. */
+  function jar(s: Member, cents: Cents): string | undefined {
+    hear(s);
+    const o = putBy(s.account, cents);
+    if ("why" in o) return o.why;
+    s.account = o.account;
+  }
+  function roundUp(s: Member, on: boolean) { hear(s); s.account = { ...s.account, roundUp: on }; }
+  function saveChange(s: Member, p: Sent, line: number) {
+    const cents = change(s.account, p), o = cents ? putBy(s.account, cents) : undefined, row = s.lines.find((l) => l.id === line);
+    if (!o || "why" in o) return;
+    s.account = o.account;
+    if (row?.kind === "money") row.saved = cents;
+    touch(s);
   }
 
   // ---------- set aside for somebody who is not here yet ----------
@@ -602,9 +648,9 @@ export function createAccounts(money: Money, keep: Keep) {
     dailyLimit: s.account.dailyLimit,
     waiting: s.account.draft && {
       id: s.account.draft.id, needs: s.account.draft.needs,
-      legs: s.account.draft.legs.map(({ person: p, cents, eurCents, coin, note, out, to }) => {
+      legs: s.account.draft.legs.map(({ person: p, cents, eurCents, coin, note, out, to, every }) => {
         const { person } = friendIn(p), them = find(person);
-        return { name: p.name, cents, eurCents, coin, note, out, to, ...(them ? { person, look: lookFor(them.me) } : {}) };
+        return { name: p.name, cents, eurCents, coin, note, out, to, every, ...(them ? { person, look: lookFor(them.me) } : {}) };
       }),
     },
     held: s.account.held.map(({ id, to, cents, note, at, until, code, told }) => ({ id, to, cents, note, at, until, code, ...(told ? { told } : {}) })).reverse(),
@@ -652,7 +698,7 @@ export function createAccounts(money: Money, keep: Keep) {
   }
 
   return {
-    find, all: () => [...all.values()], enroll, peopleOf, walletOf, save, touch, add, say, reply, hear, text, other, button, pay, cannotSend, give, befriend, handOver, giveBack, sweep, told, faceAsk, faceSend, limit,
+    find, all: () => [...all.values()], enroll, peopleOf, walletOf, save, touch, add, say, reply, hear, text, other, button, pay, cannotSend, give, befriend, handOver, giveBack, sweep, told, sendAgain, jar, roundUp, news, faceAsk, faceSend, limit,
     moving, view, linkCode, codeFor, link, unlink, cutOff, linkedTo,
     /** Gets today's rate ready before anyone asks. */
     warmUp: () => void money.market(),
@@ -660,6 +706,10 @@ export function createAccounts(money: Money, keep: Keep) {
     watch: (tell: (s: Member) => void) => void watchers.push(tell),
     /** Called when somebody set money aside, once that is on disk. */
     whenHeld: (tell: (s: Member, h: Held) => void) => void setAside.push(tell),
+    /** Called when a payment of theirs has landed. */
+    whenLanded: (tell: (s: Member, p: Sent) => void) => void landings.push(tell),
+    /** Called with what somebody may want to know while they are not looking. */
+    whenNews: (tell: (s: Member, n: News) => void) => void listening.push(tell),
   };
 }
 export type Accounts = ReturnType<typeof createAccounts>;

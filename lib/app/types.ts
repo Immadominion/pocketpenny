@@ -4,6 +4,14 @@ import type { Handle, AppId } from "../handles.ts";
 import type { Look, Tag } from "../looks.ts";
 import type { Cents } from "../money.ts";
 
+export type Every = "week" | "month";
+/** A friend asks them for money. */
+export type Asked = { id: string; person: string; name: string; look: Look; cents: Cents; note?: string; at: number };
+/** They ask somebody. Nobody in it: it is a link, and `paid` is how many paid it. */
+export type Asking = { id: string; person?: string; name?: string; look?: Look; cents: Cents; note?: string; at: number; until: number; paid: number };
+/** What a link for being paid says. `person`: they know each other. No amount: it is just the way to them. */
+export type AskLink = { id: string; from: string; look: Look; cents?: Cents; note?: string; person?: string; mine?: true; spent?: undefined } | { spent: true };
+export type Repeat = { id: string; person: string; name: string; look: Look; cents: Cents; note?: string; every: Every; next: number; why?: string };
 /** What a payment was for, in their own voice. Only they can see or hear it. */
 export type Said = { words: string; tag: Tag; seconds: number; wave: number[]; voice?: true };
 export type TextLine = { id: number; kind: "text"; from: "me" | "pennywise"; text: string; asks?: string; via?: string; key?: string };
@@ -12,10 +20,10 @@ export type MoneyLine = {
   /** "held": set aside until somebody claims it. "back": it was not, and it is theirs again. */
   status: "held" | "back" | "going" | "unsure" | "landed" | "failed";
   receipt?: string; coin?: "EUR"; outside?: true;
-  at?: number; person?: string; to?: Handle; said?: Said;
+  at?: number; person?: string; to?: Handle; said?: Said; /** what went in the jar along with it */ saved?: Cents;
 };
 export type Line = TextLine | MoneyLine;
-export type Leg = { name: string; cents: Cents; eurCents?: Cents; coin?: "EUR"; note?: string; out?: string; person?: string; look?: Look; to?: Handle };
+export type Leg = { name: string; cents: Cents; eurCents?: Cents; coin?: "EUR"; note?: string; out?: string; person?: string; look?: Look; to?: Handle; every?: Every };
 export type Waiting = { id: string; needs: "yes" | "face"; legs: Leg[] };
 /** Money of theirs that is waiting for somebody. `code` is the end of the link for them. */
 export type Held = { id: string; to: Handle; cents: Cents; note?: string; at: number; until: number; code: string; told?: true };
@@ -27,6 +35,7 @@ export type MailWays = { google: boolean; code: boolean };
 export type View = {
   balance: Cents; dailyLimit: Cents; waiting: Waiting | null; lines: Line[]; moving: boolean; linked?: string;
   me: Me; apps: AppId[]; held: Held[]; claim?: Claim;
+  asks: Asked[]; asking: Asking[]; asked?: AskLink; jar: { cents: Cents; roundUp: boolean }; repeats: Repeat[];
   /** the bot's name, when we are on Telegram, and our number for whoever was invited there */
   telegram?: string; imessage?: string; email?: MailWays; invitation?: { from?: string; spent?: true };
   /** the username that the link they came by says is theirs */
@@ -35,7 +44,7 @@ export type View = {
 /** What a page may know that nobody is signed in on. */
 export type Guest = {
   invited: boolean; from?: string; spent?: boolean; closed?: boolean; /** only for a few seconds, while the server starts */ soon?: true; open: boolean; apps: AppId[]; telegram?: string; email?: MailWays;
-  proved?: Handle; here?: string; claim?: Claim; waiting?: { from: string; look: Look; by?: Handle; cents: Cents; note?: string }[];
+  proved?: Handle; here?: string; claim?: Claim; asked?: AskLink; waiting?: { from: string; look: Look; by?: Handle; cents: Cents; note?: string }[];
 };
 export type Invited = { code: string; name: string; until: number };
 export type Code = { code: string; until: number };

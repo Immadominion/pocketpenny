@@ -11,20 +11,22 @@
    - What somebody has is what the network says they have. */
 
 import { randomBytes } from "node:crypto";
-import { takeOut, type Account } from "../brain/brain.ts";
+import { takeOut, type Account, type Every } from "../brain/brain.ts";
 import { fitting, nameTrouble, tidyName } from "../brain/names.ts";
 import { cleanNote } from "../brain/read.ts";
 import { total } from "../brain/say.ts";
 import { appOf, inWords, sameHandle, type AppId, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
 import { tidyLook, type Look } from "../looks.ts";
-import { usd, type Cents } from "../money.ts";
+import { eur, usd, type Cents } from "../money.ts";
 import { written, type Key } from "../pay/signing.ts";
 import type { FaceAnswer, LimitChange } from "../pay/send.ts";
 import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, type Accounts, type Me, type Member } from "./accounts.ts";
+import { createAsks } from "./asks.ts";
 import { No } from "./no.ts";
 import { often } from "./often.ts";
 import { createQuestions, isKey, questionIn, signedBy } from "./passkey.ts";
+import { createRepeats } from "./repeats.ts";
 import { bare, createUsernames, type From } from "./usernames.ts";
 
 /** What the door needs from the money side. Tests pass a pretend one. */
@@ -92,6 +94,8 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   // whoever was here before a rule changed keeps to the new one
   for (const s of accounts.all()) s.account = { ...s.account, ...rules.account };
   const members = accounts.all, names = createUsernames(accounts, keep, house.nameless, rules.apps);
+  const asks = createAsks(accounts, keep), repeats = createRepeats(accounts, keep);
+  accounts.whenLanded((s, p) => { asks.landed(s, p); repeats.begin(s, p); });
   const named = (what: string, code: string) => house.nameless(`${what} ${code}`);
   /** The very first person has nobody to invite them. This gets one person in, while there is nobody.
       It is made anew with every file, so one from an old log opens nothing if ours is ever lost. */
@@ -143,6 +147,8 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   }
 
   const mayBring = (s: Member) => !!s.me.first || (s.me.brought ?? 0) < BRINGS;
+  /** A link for being paid may be anywhere, so it only ever lets a few in, whoever it belongs to. */
+  const mayBringByLink = (s: Member) => mayBring(s) && (s.me.byLink ?? 0) < BRINGS;
   /** `anew` is for somebody without an account, who takes a place. */
   function invitation(code?: string, anew = false): { by?: Member; name?: string } | undefined {
     if (!code) return;
@@ -157,20 +163,21 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   const from = (code?: string, anew = false) => { const i = invitation(code, anew); return i && { from: i.by?.me.name }; };
 
   /** What a page may know when nobody is signed in on it: what its link leads to, and what its ticket says. */
-  function guest({ code, ticket, claim }: { code?: string; ticket?: string; claim?: string } = {}) {
+  function guest({ code, ticket, claim, ask }: { code?: string; ticket?: string; claim?: string; ask?: string } = {}) {
     const by = from(code, true), proved = names.look(ticket), here = proved && names.hasStill(proved)?.passkey.credentialId;
+    const asked = asks.look(ask), lets = !!asked && mayBringByLink(asked.by);
     return {
-      invited: !!by, from: by?.from, spent: !!code && !by, closed: !room(), ...(!house.room() && house.soon?.() ? { soon: true as const } : {}), open: !!rules.open, apps: names.apps(),
+      invited: !!by || lets, from: by?.from, spent: !!code && !by, ...(ask ? { asked: asks.shown(ask) } : {}), closed: !room(), ...(!house.room() && house.soon?.() ? { soon: true as const } : {}), open: !!rules.open, apps: names.apps(),
       ...(proved ? { proved: bare(proved), here, waiting: names.waiting(proved) } : {}), claim: names.claim(claim, proved ? [proved] : []),
     };
   }
 
   /** A new account: for whoever was invited, whoever has money waiting for them, or anybody where it is open.
       They show that their passkey opens it before anybody can send money there. */
-  function comeIn(w: { code?: string; ticket?: string; name: string; coin?: Me["coin"]; look?: unknown; credentialId: string; publicKey: string; origin: string; answer: FaceAnswer }): Member {
+  function comeIn(w: { code?: string; ticket?: string; ask?: string; name: string; coin?: Me["coin"]; look?: unknown; credentialId: string; publicKey: string; origin: string; answer: FaceAnswer }): Member {
     if (!isKey(w.publicKey)) throw new No("I can't use that passkey. Try another phone.");
-    const invited = invitation(w.code, true), handle = names.look(w.ticket);
-    if (!invited && !rules.open && !(handle && names.waiting(handle).length)) throw new No(w.code ? NO_INVITE : handle ? "Nothing is waiting for you. Ask a friend for an invitation." : "You need an invitation from a friend first.");
+    const invited = invitation(w.code, true), handle = names.look(w.ticket), asked = asks.look(w.ask), byLink = !invited && !rules.open && asked && mayBringByLink(asked.by) ? asked.by : undefined;
+    if (!invited && !byLink && !rules.open && !(handle && names.waiting(handle).length)) throw new No(w.code ? NO_INVITE : handle ? "Nothing is waiting for you. Ask a friend for an invitation." : "You need an invitation from a friend first.");
     if (!room()) throw new No(!house.room() && house.soon?.() ? "I'm just waking up. Try again in a few seconds." : "Pennywise is full for now.");
     // a ticket says who somebody is, and never lets them into an account that is there
     if (handle && names.hasStill(handle)) throw new No(`${inWords(handle)} has an account already. Open that one.`);
@@ -187,6 +194,13 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
       invited.by.me.brought = (invited.by.me.brought ?? 0) + 1;
       meet(invited.by, invited.name!, s, invited.by.me.name, w.code!, true);
     }
+    if (byLink) {
+      byLink.me.brought = (byLink.me.brought ?? 0) + 1;
+      byLink.me.byLink = (byLink.me.byLink ?? 0) + 1;
+      accounts.save(byLink);
+    }
+    // they came to pay somebody, who hears of them once they do
+    if (asked) accounts.befriend(s, asked.by);
     if (handle) { names.drop(w.ticket!); names.take(s, handle); }
     return s;
   }
@@ -249,6 +263,8 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   function remove(s: Member, chat: string) {
     accounts.hear(s);
     const them = accounts.find(chat);
+    asks.part(s.id, chat);
+    repeats.part(s.id, chat);
     for (const [a, b] of [[s, chat], [them, s.id]] as const) {
       if (!a) continue;
       a.me.friends = a.me.friends.filter((f) => f.chat !== b);
@@ -336,12 +352,13 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     return false;
   }
   /** Reads back a payment to a friend, or to whoever has a username. Somebody who is here becomes a friend. For anybody else it is set aside. */
-  async function pay(s: Member, to: Handle | { person: string }, cents: Cents, said?: string) {
+  async function pay(s: Member, to: Handle | { person: string }, cents: Cents, said?: string, { ask, every }: { ask?: string; every?: Every } = {}) {
     const note = said && cleanNote(said);
+    if (every) { if (!("person" in to)) throw new No("They have to be here before it can go by itself."); repeats.room(s); }
     const why = await (async () => {
       if ("person" in to) {
         if (!s.me.friends.some((f) => f.chat === to.person)) throw new No("I don't know them anymore.");
-        return accounts.pay(s, { chat: to.person }, cents, note);
+        return accounts.pay(s, { chat: to.person }, cents, note, { ask: asks.fits(s, to.person, cents, ask), every });
       }
       if (tooCurious(s, to)) throw new No("That's a lot of new people. Try again in an hour.");
       const them = await names.whose(to);
@@ -355,6 +372,15 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     })();
     if (why) throw new No(why);
   }
+  /** They opened a link that asks for money, and want to pay whoever made it. */
+  function meetAsker(s: Member, code?: string) {
+    accounts.hear(s);
+    const a = asks.look(code);
+    if (!a) throw new No("That link is too old. Ask for a new one.");
+    if (a.by === s) throw new No("That's your own link. Send it to somebody.");
+    if (!accounts.befriend(s, a.by)) throw new No("That's as many people as I can keep.");
+  }
+  function jar(s: Member, cents: Cents) { const why = accounts.jar(s, cents); if (why) throw new No(why); }
   /** Before anybody claimed it, it is still theirs. */
   function callBack(s: Member, id: string) {
     accounts.hear(s);
@@ -393,19 +419,21 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     const { count } = s.moves, held = await house.holds(s.wallet.account);
     if (s.moves.count !== count || accounts.moving(s)) return;
     // what is set aside is still there, but it is neither news nor theirs to spend
-    const { balance, euros } = s.account, theirs = Math.max(0, held.dollars - total(s.account.held));
-    const more = { dollars: theirs - balance, euros: held.euros - euros };
+    const { balance, euros } = s.account, free = Math.max(0, held.dollars - total(s.account.held)), jar = Math.min(s.account.jar, free);
+    const more = { dollars: free - balance - s.account.jar, euros: held.euros - euros };
     if (!more.dollars && !more.euros) return void seen.delete(s.id);
     const what = `${held.dollars} ${held.euros} ${count}`;
     if (seen.get(s.id) !== what) return void seen.set(s.id, what);
     seen.delete(s.id);
-    s.account = { ...s.account, balance: theirs, euros: held.euros };
+    s.account = { ...s.account, balance: free - jar, jar, euros: held.euros };
     if (more.dollars >= NEWS) came(s, more.dollars);
     if (more.euros >= NEWS) came(s, 0, more.euros);
     accounts.touch(s);
   }
-  const came = (s: Member, cents: Cents, eurCents?: Cents) =>
+  const came = (s: Member, cents: Cents, eurCents?: Cents) => {
+    accounts.news(s, { title: `${eurCents != null ? eur(eurCents) : usd(cents)} came in` });
     accounts.add(s, { id: s.nextLine++, kind: "money", dir: "in", at: Date.now(), name: "", cents, ...(eurCents != null ? { eurCents } : {}), status: "landed", outside: true });
+  };
 
   const carried = new Map<string, number[]>();
   /** Brings in what is waiting at somebody's door, then looks. */
@@ -450,6 +478,8 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   function rounds(every = 3_000) {
     const t = setInterval(() => {
       accounts.sweep();
+      asks.sweep();
+      void repeats.run();
       const all = members(), s = all[turn++ % all.length];
       if (s) void (async () => {
         await fetch(s, 0);
@@ -464,8 +494,10 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
 
   /** The username a friend was found by, while it is still theirs. Which others they have is theirs to tell. */
   const foundBy = (them: Member, h?: Handle) => (h && handlesOf(them).some((x) => sameHandle(x, h)) ? { handle: bare(h) } : {});
-  const view = (s: Member, claim?: string) => ({
+  const view = (s: Member, claim?: string, ask?: string) => ({
     ...accounts.view(s), apps: names.apps(), claim: names.claim(claim, handlesOf(s)),
+    asks: asks.forThem(s), asking: asks.byThem(s), ...(ask ? { asked: asks.shown(ask, s) } : {}),
+    jar: { cents: s.account.jar, roundUp: !!s.account.roundUp }, repeats: repeats.view(s),
     me: {
       name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), practised: !!s.me.practised,
       people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...(f.given ? { given: f.given } : {}), ...foundBy(them, f.handle) }] : []; }),
@@ -474,7 +506,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
 
   return {
     first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, ask: () => questions.ask(), invite, accept, call, remove, setName, setLook, setCoin, setLimit,
-    pay, callBack, practice, add, out, look, fetch, rounds, view, names,
+    pay, meetAsker, jar, callBack, practice, add, out, look, fetch, rounds, view, names, asks, repeats,
   };
 }
 export type Members = ReturnType<typeof createMembers>;

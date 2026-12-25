@@ -31,14 +31,15 @@ export function payment(legs: Leg[]): string {
 export function ask(d: Draft, a: Account): string {
   if (d.legs[0].out) return `${payment(d.legs)} It can't come back. Use Face ID.`;
   if (d.legs[0].to) return `${payment(d.legs)} They aren't here yet, so it waits for them, for a week. Send it?`;
-  if (d.needs === "yes") return `${payment(d.legs)} Send it?`;
+  const { every } = d.legs[0], more = every ? ` Then the same every ${every}, until you stop it.` : "";
+  if (d.needs === "yes") return `${payment(d.legs)}${more} Send it?`;
   const room = a.dailyLimit - a.sentToday;
-  return `${payment(d.legs)} That's over your ${usd(a.dailyLimit)} a day. Use Face ID${room > 0 ? `, or make it ${usd(room)} or less` : ""}.`;
+  return `${payment(d.legs)}${more} That's over your ${usd(a.dailyLimit)} a day. Use Face ID${room > 0 ? `, or make it ${usd(room)} or less` : ""}.`;
 }
 
 /** The same payment again, after something else was answered. */
 export const stillWaiting = (d: Draft) =>
-  d.needs === "face" ? `${payment(d.legs)} It needs Face ID, not just a yes.` : `Still waiting: ${payment(d.legs)} Send it?`;
+  d.needs === "face" ? `${payment(d.legs)} It needs Face ID, not just a yes.` : `Still waiting: ${payment(d.legs)}${d.legs[0].every ? ` Then the same every ${d.legs[0].every}.` : ""} Send it?`;
 
 export function landed(sent: Sent[]): string {
   return sent.length === 1 ? `Sent. ${sent[0].person.name} has it.` : `Sent. ${names(sent)} have it.`;

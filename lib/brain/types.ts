@@ -3,6 +3,9 @@ import type { Cents } from "../money.ts";
 import type { Person } from "../people.ts";
 import type { Received } from "./receive.ts";
 
+/** how often a payment goes again by itself */
+export type Every = "week" | "month";
+
 /** One person's part of a payment. */
 export type Leg = {
   person: Person; cents: Cents; eurCents?: Cents; note?: string;
@@ -13,6 +16,10 @@ export type Leg = {
   /** It is for whoever has this username, who is not here yet. A yes only sets it aside. `code` is for the link to it. */
   to?: Handle;
   code?: string;
+  /** they were asked for it, and this pays that */
+  ask?: string;
+  /** a yes to this one is a yes to the same again, every week or month, until they stop it */
+  every?: Every;
 };
 
 /** Money that was sent to somebody who is not here yet. It has not moved: it is still in the sender's own account, and set aside. */
@@ -82,6 +89,10 @@ export type Account = {
   held: Held[];
   /** euros they were paid. They can only be taken out. */
   euros: Cents;
+  /** Put by. It is still in their account, and not in `balance`, so nothing spends it until they take it out again. */
+  jar: Cents;
+  /** what is missing to the next whole dollar goes in the jar with every payment */
+  roundUp?: boolean;
   /** the most one person can get at once */
   most?: Cents;
   /** how many payments go out in a day. Each one costs us a fee. */
@@ -103,5 +114,5 @@ export type Outcome = {
 };
 
 export const newAccount = (a: Partial<Account> = {}): Account => ({
-  balance: 0, euros: 0, dailyLimit: 5_000, sentToday: 0, rateMicros: 0, draft: null, open: null, sent: [], held: [], got: [], seq: 0, ...a,
+  balance: 0, euros: 0, jar: 0, dailyLimit: 5_000, sentToday: 0, rateMicros: 0, draft: null, open: null, sent: [], held: [], got: [], seq: 0, ...a,
 });

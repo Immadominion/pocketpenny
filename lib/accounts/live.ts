@@ -4,6 +4,7 @@ import { addressFor, almostOpen, builtOn, carryIn, doorFor, holds, marketNow, ma
 import { nameless, sealedBytes, unsealedBytes } from "../pay/keys.ts";
 import { practiceDollars } from "../pay/practice.ts";
 import { begun, carryOn, challengeFor, limitFor, limitOf, passkeyFrom, sendOnYes } from "../pay/send.ts";
+import { news, push } from "../push/live.ts";
 import { APP_URL, SITE_URL } from "../site.ts";
 import { createAccounts, type Accounts } from "./accounts.ts";
 import { signIns } from "../apps/live.ts";
@@ -37,6 +38,8 @@ export function start() {
   if (was && was !== builtOn() && accounts().all().length)
     throw new Error("people's accounts were opened with other contracts than this Pennywise has, so nobody could pay. Either PENNYWISE_SEED or the files in contracts/wasm changed. Put back what was there before.");
   keep().put("mode", "contracts", { at: builtOn() });
+  // for whoever asked to be told. What it says stays here until their own browser comes for it
+  accounts().whenNews((s, n) => { if (push().has(s.id)) { news().tell(s.id, n); void push().knock(s.id); } });
   void openHouse().then(() => {
     m.rounds();
     if (!accounts().all().length) console.log(`pennywise: the first account is opened at ${SITE_URL}${APP_URL}#from=${m.first()}`);
