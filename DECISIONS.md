@@ -59,11 +59,30 @@ Plain code, no model. It was built from messy messages, and those are the tests.
 
 ## 5. Who you can pay
 
-Only people you know here. Somebody new needs an invitation from a friend. It works once, for a week, and each of the two picks what to call the other. There is no search and no list of members.
+Anybody whose username you know. On which app, you say. Somebody who is here already becomes a friend, and is paid at once. For anybody else the money waits.
 
-- A name is refused when it would be misread ("Will"), when it is too close to another friend's, or when it only looks different to a computer: letters of two alphabets, invisible letters, a Turkish ı for an i.
-- The name somebody gives themselves is never filled in for the other person.
-- The invitation is behind the # of the link, so it is in no server's list of addresses. Anybody who gets hold of it first could use it, so the one who sent it is told who came in.
+**While it waits it stays in the sender's own account.** We only write down who it is for, and count it as spent and as part of that day's limit. When somebody claims it, it becomes a payment like any other, under the sender's own limit on the network.
+
+| Other ways | Verdict |
+|---|---|
+| We hold it until somebody comes | then we hold other people's money, which is what we promised never to do, and what the law is strictest about |
+| Lock it in a contract | safe, but the sender signs twice, and it needs a new contract nobody checked. Calling it back would cost a payment too |
+| Make an account for them ahead of time | somebody has to have its key until they come, and that would be us |
+
+What that costs: the sender could take the money out in the meantime with their face, past our counting. Then it is not there when somebody claims it, the claim is tried again for a week, and it never lands. We say "waiting", never "sent".
+
+**Showing that a username is yours.** On the app's own sign-in page, by six numbers to an email address, or by writing to our bot. We ask for the least each app has, look once, and throw the key away. What the app calls the person for good is kept, because a username can pass to somebody else. On Telegram we ask again before a payment. The other apps do not let us.
+
+- Google is only believed for its own mail and for companies whose mail it runs. Anybody can open an account there with an address they once had.
+- An old Discord name with a number after it can be on many people, so it does not count.
+- The words after # in a link never reach a server's list of addresses.
+- A link says who sent how much. Somebody's email address or number in it is hidden until they have shown that it is theirs.
+- One person can try 30 new usernames an hour, so nobody can go through a list to find out who is here.
+
+**Invitations are still there** for real money, where somebody with nothing waiting needs one from a friend. It works once, for a week.
+
+- A name is refused when it would be misread, when it is too close to another friend's, or when it only looks different to a computer: letters of two alphabets, invisible letters, a Turkish ı for an i. Sam, Will and May are fine: a name that is also a word is only a name where one goes.
+- An invitation is behind the # of the link too. Anybody who gets hold of it first could use it, so the one who sent it is told who came in.
 
 ## 6. Money in and out
 
@@ -75,7 +94,7 @@ Only people you know here. Somebody new needs an invitation from a friend. It wo
 
 ## 7. Limits
 
-At most $200 to one person at a time and $0.50 at least. 30 payments a day per person. 25 people (`PENNYWISE_MOST_PEOPLE`), nobody without an invitation, and five invited by any one person except the first. After money has been carried in from a door 20 times in a day, the next waits for an hour. We pay the fees, so without these one member could send cents in circles until nobody's payment has a fee left.
+At most $200 to one person at a time and $0.50 at least. 30 payments a day per person. 25 people (`PENNYWISE_MOST_PEOPLE`), and five invited by any one person except the first. Ten payments waiting for people at once, and all of them have to fit in the daily limit. After money has been carried in from a door 20 times in a day, the next waits for an hour. We pay the fees, so without these one member could send cents in circles until nobody's payment has a fee left.
 
 ## 8. What it costs to run
 
@@ -123,11 +142,26 @@ Accounts, chats, codes and payments on their way are in one SQLite file, `pennyw
 
 ## 11. The page
 
-Words and buttons first. The bridge next, without waiting for the van. The van and the hand cursor last. On a slow phone line (1.6 megabits a second) the words are there after 1 second, the bridge after 5 and the van after 18. Before that the bridge took 22. Measured once each, through a server that slows everything down, not on a real phone.
+**A web page first, not a phone in a frame.** The first app was one phone screen, and on a computer it was drawn inside a phone. People will open this from a link, on whatever they are holding. So every page is a real desktop page and a real phone page now, with an address of its own. `FLOW.md` has all of it.
+
+**You can start before you have an account.** The box on the front page is the real one. What you type there is carried through opening the account, and is the first thing waiting when you are in.
+
+**Learning it by doing it.** The first time in is the real page, dimmed, with one thing lit. Doing that thing moves the light. There are no welcome screens.
+
+Words and buttons load first. The van, which is the biggest file, loads only near the end of the page.
 
 **The fonts are not in the repository.** Clash Display and Satoshi are under the ITF Free Font License, which lets us serve them on our site and forbids passing the files on. `npm run fonts` fetches the five we use and checks that each is the exact file. A deploy without them stops, so the live site never changes its letters.
 
-## 12. The audit, 24 December
+## 12. What it was for
+
+After a payment somebody can hold a button and say what it was for. It hangs on their own side of the payment, and the other side never knows of it.
+
+- **The words** are read by the browser. Chrome does that on Google's servers and Safari on Apple's or on the phone, so the page says so while it listens. Where a browser cannot, the sound alone is kept, and they can type.
+- **The sound** is sealed before it is written down, and only opens for the payment it was made for. 30 seconds at most, and the newest 150.
+- **The label** comes from the words by plain code, and can be changed.
+- **History** adds up by label and month, and gives a file any spreadsheet opens.
+
+## 13. The audit, 24 December
 
 Two reviews, each trying to break it: the money and the contracts, and the web side. Both were done in-house. **Nobody outside has checked it.**
 
