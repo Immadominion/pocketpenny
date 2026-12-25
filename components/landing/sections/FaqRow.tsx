@@ -13,12 +13,12 @@ export function FaqRow({ q, a }: { q: string; a: string }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-4 py-5 text-left font-display text-base font-semibold text-ink transition-colors hover:text-jade-600"
+        className="flex w-full items-center justify-between gap-4 py-6 text-left font-display text-[clamp(21px,2.1vw,27px)] font-semibold tracking-[-0.02em] text-ink transition-colors hover:text-jade-600"
       >
         <span>{q}</span>
         <span
           aria-hidden
-          className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border text-lg leading-none transition-all duration-300 ${
+          className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border text-[22px] leading-none transition-all duration-300 ${
             open ? "rotate-45 border-jade/40 bg-jade/10 text-jade-600" : "border-ink/15 text-ink/60"
           }`}
         >
@@ -27,7 +27,7 @@ export function FaqRow({ q, a }: { q: string; a: string }) {
       </button>
       <div className="acc-panel" data-open={open}>
         <div>
-          <p className="max-w-2xl pb-5 text-sm leading-relaxed text-ink/65">{a}</p>
+          <p className="max-w-[52ch] pb-7 text-[18px] leading-relaxed text-ink/65">{a}</p>
         </div>
       </div>
     </div>

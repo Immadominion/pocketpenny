@@ -1,14 +1,7 @@
-import RiveCursor from "@/components/landing/RiveCursor";
-import ScrollSnap from "@/components/landing/ScrollSnap";
-import ScrollTransitions from "@/components/landing/ScrollTransitions";
+import { Tagalong } from "@/components/landing/Tagalong";
+import "../app/app.css";
+import "./site.css";
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      {children}
-      <ScrollTransitions />
-      <ScrollSnap />
-      <RiveCursor />
-    </>
-  );
+  return <>{children}<Tagalong /></>;
 }

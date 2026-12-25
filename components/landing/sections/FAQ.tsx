@@ -1,43 +1,26 @@
-import { Container, Section, SectionHeading } from "./ui";
-import { Reveal } from "./Reveal";
+import { REAL } from "@/lib/mode";
+import { listed } from "../marks";
 import { FaqRow } from "./FaqRow";
+import { Reveal } from "./Reveal";
 
-const faqs = [
-  { q: "What do I need?", a: "An invitation from a friend, and a phone with Face ID." },
-  {
-    q: "Does Maya need Pennywise too?",
-    a: "Yes. You send her a link, and she opens an account with her face.",
-  },
-  {
-    q: "What if Pennywise gets it wrong?",
-    a: "Pennywise says it back first. Nothing moves until you say yes.",
-  },
-  {
-    q: "What if someone gets my phone?",
-    a: "They can only send up to your daily limit. Above it, Pennywise asks for Face ID.",
-  },
-  {
-    q: "Who can see what I send?",
-    a: "Your name and your notes stay here. The amount goes on a public record, under a number, and whoever you pay can see that number.",
-  },
-  { q: "Can I use it today?", a: "By invitation. It can't touch your bank yet." },
+const faqs = (on: string[]) => [
+  { q: "Do they need Pennywise first?", a: "No. They sign in with the username you typed, and the money is there." },
+  { q: "Where is the money until then?", a: "In your own account, set aside. Call it back any time. After 7 days it comes back by itself." },
+  { q: "What if somebody else gets the link?", a: "The link opens nothing alone. Only whoever has that username can claim it." },
+  { q: "Which apps work today?", a: `${on.length ? `${listed(on)}. The others are` : "They are"} switched on one at a time.` },
+  { q: "Is it real money?", a: REAL ? "Yes, dollars and euros. Start small." : "Not yet. You get $20 of practice money to try everything with." },
+  { q: "Who can move my money?", a: "You. We only pass on what you say yes to, and only up to the daily limit you set. That is locked into the account itself." },
+  { q: "What if I lose my phone?", a: "Sign in on another device that has your passkeys. If every copy is gone, nobody can open the account, not even us." },
+  { q: "Who sees what I send?", a: "Nobody but you gets your voice notes. Your browser turns them into words, and some browsers do that online. The person you pay sees the short note you send. The amount goes on a public record under a number, without your name." },
 ];
 
-export default function FAQ() {
+export default function FAQ({ on }: { on: string[] }) {
   return (
-    <Section id="faq" full className="bg-white">
-      <Container>
-        <Reveal>
-          <SectionHeading center title="Questions, answered." />
-        </Reveal>
-        <Reveal delay={90}>
-          <div className="mx-auto mt-12 max-w-3xl border-t border-ink/10">
-            {faqs.map((f) => (
-              <FaqRow key={f.q} q={f.q} a={f.a} />
-            ))}
-          </div>
-        </Reveal>
-      </Container>
-    </Section>
+    <section id="faq" className="bg-white py-[14vh]">
+      <div className="mx-auto grid max-w-6xl gap-10 px-5 lg:grid-cols-[380px_1fr]">
+        <h2 className="font-display text-[clamp(44px,6vw,80px)] font-bold leading-[0.94] tracking-[-0.03em] lg:sticky lg:top-24 lg:self-start">Wait, but</h2>
+        <Reveal><div>{faqs(on).map((f) => <FaqRow key={f.q} q={f.q} a={f.a} />)}</div></Reveal>
+      </div>
+    </section>
   );
 }

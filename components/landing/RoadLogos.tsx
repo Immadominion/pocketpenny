@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { MARKS } from "./marks";
 
 /* ══════════════════════════════════════════════════════
-   The chat apps Pennywise works in, painted ONTO the bridge's central median (world x=0): a single
+   The apps people already have a name in, painted ONTO the bridge's central median (world x=0): a single
    flat strip lying on the deck, its logos a scrolling texture. Being one surface
    in the scene, it's projected exactly like the road — always glued to the median
    under any parallax, fattening toward the camera and tapering to the vanishing
@@ -13,19 +14,17 @@ import * as THREE from "three";
    they all read at the median's width; a separate two-line caption stands at the near base.
    ══════════════════════════════════════════════════════ */
 
-// Only the apps we connect to. The pair repeats so the strip keeps the same
-// length, and so the same stretch, as the nine logos it was tuned for.
-const MARKS = ["/chat/imessage.svg", "/chat/telegram.svg"];
-const LOGOS = [...MARKS, ...MARKS, ...MARKS];
+// everywhere somebody already has a name
+const LOGOS = MARKS.map((m) => `/apps/${m}.svg`);
 
 const Y = 1.23; // just above the median barrier top
 const STRIP_W = 0.85; // strip width — sized to fit inside the 1.0-wide median barrier top
 const Z_FAR = 45; // far end of the strip — shorter run keeps the anamorphic stretch gentle & even
 const Z_NEAR = 125; // near end of the logo strip — right above the caption
 const CAPTION_Z = 128; // caption is the nearest element, low toward the bottom of the screen
-const CANVAS_W = 460; // px width of the source canvas
-const REPEAT = 0.62; // fraction of the stacked canvas shown across the strip (anamorphic stretch)
-const SPEED = 0.02; // texture scroll (UV / second) — logos recede up the road
+const CANVAS_W = 256; // px width of the source canvas
+const REPEAT = 4.4 / LOGOS.length; // how many marks are on the strip at once (anamorphic stretch)
+const SPEED = 0.34 / LOGOS.length; // marks per second, receding up the road
 const depth = Z_NEAR - Z_FAR;
 
 function loadImage(src: string) {
@@ -43,7 +42,7 @@ function loadImage(src: string) {
 function useStripTexture() {
   const [data, setData] = useState<{ texture: THREE.CanvasTexture | null; speed: number }>({
     texture: null,
-    speed: 0.016,
+    speed: SPEED,
   });
 
   useEffect(() => {
@@ -149,8 +148,8 @@ function useCaptionTexture() {
         /* noop */
       }
       // Centered with safety padding to prevent any edge clipping
-      ctx.fillText("WORKS IN", c.width / 2, 90);
-      ctx.fillText("YOUR CHATS", c.width / 2, 166);
+      ctx.fillText("WHEREVER", c.width / 2, 90);
+      ctx.fillText("THEY ARE", c.width / 2, 166);
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 8;

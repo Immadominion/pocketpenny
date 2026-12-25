@@ -1,0 +1,212 @@
+/* The front page. Everything it shares with the app is in app.css. */
+
+html {
+  scroll-behavior: smooth;
+}
+.story > .sky-things .sky-land {
+  height: clamp(230px, 27vw, 520px);
+}
+.story-you,
+.story-maya {
+  position: absolute;
+  bottom: 7vh;
+}
+.story-you {
+  left: 11%;
+}
+.story-maya {
+  right: 11%;
+}
+.story-line,
+.story-note,
+.story-env,
+.story-got {
+  position: absolute;
+  bottom: calc(100% + 26px);
+  opacity: 0;
+  transform: translateY(14px) scale(0.95);
+  transform-origin: 50% 100%;
+  transition: transform 0.32s var(--out), opacity 0.22s ease-out;
+  pointer-events: none;
+}
+[data-on="true"]:is(.story-line, .story-note, .story-env, .story-got) {
+  opacity: 1;
+  transform: none;
+}
+.story-line {
+  left: 0;
+  display: flex;
+  align-items: center;
+  width: clamp(250px, 25vw, 330px);
+  height: 64px;
+  padding: 0 22px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 24px 44px -24px rgb(20 30 50 / 0.5);
+  color: #0a0a0a;
+  font-weight: 500;
+  font-size: clamp(18px, 1.7vw, 22px);
+  white-space: pre;
+}
+.story-line i {
+  width: 2.5px;
+  height: 26px;
+  margin-left: 2px;
+  background: #0b8366;
+  animation: rec 1s steps(2) infinite;
+}
+.story-note {
+  right: 0;
+  width: 280px;
+  padding: 16px 18px 18px;
+  border-radius: 24px 24px 8px 24px;
+  background: #fff;
+  box-shadow: 0 24px 44px -24px rgb(20 30 50 / 0.5);
+  color: #0a0a0a;
+}
+.story-env {
+  right: -10px;
+}
+.story-env .env {
+  --w: clamp(210px, min(25vw, 38vh), 330px);
+}
+.story-got {
+  left: 50%;
+  color: #0a7458;
+  font-size: clamp(46px, 5.6vw, 78px);
+  transform: translate(-50%, 30px) scale(0.9);
+}
+.story-got[data-on="true"] {
+  transform: translate(-50%, 0);
+}
+.story-hop {
+  transition: transform 0.4s var(--out);
+}
+.story-maya[data-step="3"] .story-hop {
+  animation: got 0.7s var(--out) 0.1s;
+}
+/* the money goes over in an arc: across at one speed, up and down at another */
+.story-coin {
+  position: absolute;
+  bottom: calc(7vh + 24px);
+  left: 17%;
+  width: clamp(44px, 5.6vw, 82px);
+  opacity: 0;
+  transition: left 0.9s cubic-bezier(0.45, 0.1, 0.4, 1), opacity 0.16s ease 0.78s;
+}
+.story-coin[data-step="0"] {
+  transition: left 0s 0.2s, opacity 0.16s ease;
+}
+.story-coin:not([data-step="0"]) {
+  left: 76%;
+  animation: arc 0.9s linear, thrown 0.9s linear;
+}
+@keyframes thrown {
+  0%,
+  6% {
+    opacity: 0;
+  }
+  12%,
+  88% {
+    opacity: 1;
+  }
+}
+@keyframes arc {
+  0% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1);
+  }
+  50% {
+    transform: translateY(-30vh) rotate(360deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.3);
+  }
+  100% {
+    transform: rotate(720deg);
+  }
+}
+.stickers {
+  position: relative;
+  height: clamp(320px, 48vh, 520px);
+  margin-top: 10px;
+}
+.sticker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--r, 48px) * 2);
+  height: calc(var(--r, 48px) * 2);
+  transform: translateY(-300px);
+  touch-action: pan-y;
+  cursor: grab;
+  border-radius: 30%;
+  will-change: transform;
+}
+.sticker:active {
+  cursor: grabbing;
+}
+.sticker img {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 6px 8px rgb(20 30 50 / 0.2));
+  transition: scale 0.18s var(--out);
+}
+.sticker:active img {
+  scale: 1.1;
+}
+.stickers[data-still="true"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: 14px;
+  height: auto;
+  padding: 48px 20px 72px;
+}
+.stickers[data-still="true"] .sticker {
+  position: static;
+  width: 72px;
+  height: 72px;
+  transform: none;
+}
+@media (max-width: 719px) {
+  .story-you {
+    left: 5%;
+  }
+  .story-maya {
+    right: 5%;
+  }
+  .story-note {
+    width: 250px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .story-coin {
+    display: none;
+  }
+}
+
+/* ---------- the coin that follows the pointer ---------- */
+.tagalong {
+  position: fixed;
+  z-index: 80;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.tagalong > span {
+  display: block;
+  scale: 1;
+  transition: scale 0.18s ease-out;
+}
+.tagalong[data-on="false"] > span {
+  scale: 0;
+}
+@media (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .tagalong {
+    display: none;
+  }
+}

@@ -6,7 +6,8 @@ import Image from "next/image";
 import gsap from "gsap";
 import { BridgeSceneBoundary, BridgeFallback } from "./BridgeSceneBoundary";
 import { isWebglAvailable } from "@/lib/webgl";
-import { APP_URL, CHAT_URL, SITE_NAME, START } from "@/lib/site";
+import { APP_URL, SITE_NAME } from "@/lib/site";
+import { PayLine } from "./PayLine";
 
 const BridgeScene = dynamic(() => import("./BridgeScene"), { ssr: false });
 
@@ -107,7 +108,7 @@ export default function Hero() {
         <nav className="hidden items-center gap-7 text-sm font-medium text-ink/65 md:flex">
           {[
             { l: "How it works", href: "#how-it-works" },
-            { l: "Your limit", href: "#money" },
+            { l: "Your card", href: "#card" },
             { l: "Questions", href: "#faq" },
           ].map(({ l, href }) => (
             <a key={l} href={href} className="transition-colors hover:text-ink">
@@ -118,9 +119,9 @@ export default function Hero() {
 
         <a
           href={APP_URL}
-          className="press group inline-flex items-center gap-2.5 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-bone shadow-sm hover:bg-ink-700"
+          className="press group inline-flex h-11 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full bg-ink px-5 text-sm font-medium text-bone shadow-sm hover:bg-ink-700"
         >
-          Open {SITE_NAME}
+          Open<span className="-ml-1.5 hidden sm:inline">{SITE_NAME}</span>
           <LongArrow className="animate-nudge text-bone/90" />
         </a>
       </header>
@@ -128,50 +129,25 @@ export default function Hero() {
       {/* ── copy (centered) ── */}
       <div className="pointer-events-none relative z-10 mx-auto max-w-6xl px-5 pt-16 md:pt-20">
         <div className="mx-auto max-w-4xl text-center">
-          {/* Same frame as before: the first line is set to the width of JUST, so the pylon
-              stays clear, and the last tucks to the final T. */}
+          {/* the first line is set to the width of SEND, so the pylon stays clear, and the last tucks to the final M */}
           <h1 className="mx-auto w-max max-w-full font-display font-bold uppercase leading-[0.9] tracking-tight text-ink">
-            <span className="intro block text-left text-[6.1vw] tracking-[0.01em] md:text-[clamp(17.5px,3.2vw,39px)]">
-              Sending money?
+            <span className="intro block text-left text-[7vw] tracking-[0.01em] md:text-[clamp(20px,3.6vw,45px)]">
+              Got their @?
             </span>
             {/* the big line: stretched ~12% taller than the face draws it, with a hairline
                 stroke (em-scaled) fattening the 700 cut a touch beyond its native weight.
-                Mobile stacks JUST over TEXT; md+ restores the side-by-side frame. */}
+                Mobile stacks SEND over THEM; md+ restores the side-by-side frame. */}
             <span className="intro my-[0.05em] flex scale-y-[1.12] flex-col items-start [-webkit-text-stroke:0.012em_currentColor] md:flex-row md:items-baseline md:gap-[clamp(40px,9vw,150px)]">
-              <span className="text-[clamp(74px,21vw,134px)] md:text-[clamp(60px,11vw,134px)]">
-                Just
-              </span>
-              <span className="-mt-[0.1em] text-[clamp(74px,21vw,134px)] md:mt-0 md:text-[clamp(52px,9.5vw,116px)]">
-                text
-              </span>
+              <span className="text-[clamp(74px,21vw,134px)] md:text-[clamp(60px,10.4vw,128px)]">Send</span>
+              <span className="-mt-[0.1em] text-[clamp(74px,21vw,134px)] md:mt-0 md:text-[clamp(52px,10vw,122px)]">them</span>
             </span>
-            <span className="intro block text-right text-[clamp(34px,5vw,64px)] tracking-[0.01em]">
-              {SITE_NAME}.
-            </span>
+            <span className="intro block text-right text-[clamp(44px,6.4vw,82px)] tracking-[0.01em]">money.</span>
           </h1>
 
-          <p className="intro mx-auto mt-7 max-w-md text-balance text-[21px] font-bold leading-snug tracking-[-0.01em] text-ink">
-            Save one contact. Pay anyone from the chat you&apos;re already in.
+          <p className="intro mx-auto mt-6 max-w-[25ch] text-balance text-[21px] font-bold leading-snug tracking-[-0.01em] text-ink">
+            They sign in with that username, and it&apos;s theirs.
           </p>
-
-          {/* ── CTAs (centered; stack on mobile) ── */}
-          <div className="intro pointer-events-auto mt-12 flex flex-col items-center justify-center gap-3 sm:flex-row md:mt-9">
-            <a
-              href={START.href}
-              className="press group inline-flex items-center gap-2.5 rounded-full bg-jade-600 px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-jade-700"
-            >
-              {START.label}
-              <LongArrow className="animate-nudge text-white/90" />
-            </a>
-            {CHAT_URL && (
-              <a
-                href={APP_URL}
-                className="press group inline-flex items-center gap-2.5 rounded-full border border-ink/10 bg-white/70 px-6 py-3.5 text-sm font-semibold text-ink backdrop-blur hover:bg-white"
-              >
-                Open the app
-              </a>
-            )}
-          </div>
+          <div className="intro pointer-events-auto mx-auto mt-7 max-w-[540px]"><PayLine /></div>
         </div>
       </div>
     </section>

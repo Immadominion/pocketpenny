@@ -8,7 +8,7 @@ if (!base || !URL.canParse(base)) {
   process.exit(1);
 }
 const root = new URL(base), here = root.origin, local = ["localhost", "127.0.0.1", "[::1]"].includes(root.hostname);
-const PAGES = ["/", "/app"];
+const PAGES = ["/", "/app", "/claim"];
 
 let bad = 0;
 const say = (ok, what, more = "") => {
@@ -78,11 +78,11 @@ const dead = (await Promise.all(doors.map(async (u) => ({ u, r: await once(u) })
 say(doors.length > 0 && !dead.length, "every button that stays here opens", dead.map(({ u, r }) => `${u} ${r.status || r.why}`).join(", ") || `${doors.length}`);
 
 // ---------- what a slow line gets first ----------
-const heavy = ["/rive/rive.wasm", "/danfo-3d.glb", "/cursor.riv"];
+const heavy = ["/danfo-3d.glb"];
 const early = heavy.filter((u) => shown["/"]?.includes(`href="${u}"`));
-say(!early.length, "the words do not wait for the van or the cursor", early.join(", "));
+say(!early.length, "the words do not wait for the van", early.join(", "));
 const late = (await Promise.all([...heavy, "/brand/badge.webp"].map(async (u) => ({ u, r: await get(u, { method: "HEAD" }) })))).filter(({ r }) => r.status !== 200);
-say(!late.length, "the van and the cursor are there when asked for", late.map(({ u, r }) => `${u} ${r.status || r.why}`).join(", "));
+say(!late.length, "the van is there when asked for", late.map(({ u, r }) => `${u} ${r.status || r.why}`).join(", "));
 
 // ---------- headers ----------
 const front = await get("/app"), want = {

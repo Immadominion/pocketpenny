@@ -1,11 +1,12 @@
-// Fonts, images, the cursor and its WebAssembly are all served from /public,
-// so the page asks nothing of any other host.
+// Fonts, pictures and the van are all served from /public, so the page asks nothing of any other host.
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
+  // voice notes: from here, and the one they just said
+  "media-src 'self' blob:",
   "connect-src 'self' blob: data:",
   "frame-ancestors 'none'",
   "object-src 'none'",
@@ -18,7 +19,7 @@ const SECURITY_HEADERS = [
   // only counts on https, so it does nothing on localhost
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(), payment=()" },
   // Production only: the dev server needs eval, and we frame it to check phone sizes.
   ...(process.env.NODE_ENV === "production"
     ? [
@@ -44,7 +45,7 @@ const nextConfig = {
     const KEEP = [{ key: "Cache-Control", value: "public, max-age=604800" }];
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
-      { source: "/:path(fonts/.*|rive/.*|danfo-3d\\.glb|cursor\\.riv|brand/badge\\.webp)", headers: KEEP },
+      { source: "/:path(fonts/.*|apps/.*|coin/.*|land/.*|things/.*|danfo-3d\\.glb|brand/.*)", headers: KEEP },
     ];
   },
 };
