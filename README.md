@@ -27,8 +27,8 @@ Then send some to an email address, and open the link it gives you in another br
 To see all of it without a second person, made-up people do it, with somebody trying to break in:
 
 ```bash
-npm run people    # about three minutes. Needs the build, and prints what held and what did not
-npm test          # 397 tests: what it understands, limits, repeats, bad networks, restarts
+npm run people    # a little over three minutes. Needs the build, and prints what held and what did not
+npm test          # 437 tests: what it understands, limits, repeats, bad networks, restarts
 ```
 
 The contracts have tests of their own (`cd contracts && cargo test`). The market contract also has some that run it against a copy of the real network (`cd contracts/market-fork && cargo test`).
@@ -43,6 +43,12 @@ The first run fetches five font files from Fontshare, because their licence does
 - **A plain yes covers up to $50 a day.** Our server's key can move that much and no more. The network enforces it, not our server. You can move the limit with your face. Above it, you approve each payment with your face.
 - **It says it back first.** Nothing moves until you hold the button, or say yes, to exactly what it read back.
 - **Never twice.** Each approval carries a number made from the payment, and the network accepts it once. Stop the server in the middle of a payment, and the next one finishes it, once.
+- **Ask, and split.** Ask a friend for $30, or pick who was at dinner and everybody is asked for their share. You can only ask somebody who has already said who you are to them. Everybody else gets a link.
+- **A link of your own.** Anybody who opens it, or points a camera at its code, can pay you. Somebody new makes an account on the way and pays right after. Such a page never vouches for a name: it says "That's what they call themselves."
+- **Every week or every month.** "ada 20 for the wifi every month" goes now and then by itself, inside the daily limit the network keeps, until you stop it. A payment that cannot go says why.
+- **A penny jar.** Money you put by is out of what you can spend. "Keep the change" puts the rest of every dollar in there. It never leaves your account: the jar is a line in our file, not a place.
+- **Pennies.** One cent is the least you can send. "5 pennies", "5p" and "5¢" are all understood.
+- **It tells you when something comes**, if you want: a payment, somebody asking, a repeat that went or could not.
 - **Say what it was for.** After a payment you can hold a button and talk. The words, the sound and a label hang on your side of the payment, and only you can see or hear them. History adds them up and gives you a file for your books.
 - **Dollars become euros inside the payment**, in one transaction or not at all. On the real network `contracts/market` trades them on an open market and refuses a rate more than 1% under the public one.
 - **The same account in a chat.** A code from the app puts Telegram or iMessage on it, and "send maya 20 for dinner" works there too. In a Telegram group, reply to somebody with `/pay 10`.
@@ -73,6 +79,8 @@ The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. Ev
 - **Usernames on WhatsApp, Instagram, TikTok, Snapchat, iMessage and Messenger are shown and cannot be paid yet.** Each needs a way for its people to show that a username is theirs.
 - The Telegram bot answers in the real Telegram. **Claiming and paying there, groups included, were only tested against a pretend Telegram.**
 - **iMessage was only tested against a pretend Sendblue**, who would carry the texts.
+- **Notifications were never sent to a real phone.** What goes into them, and who gets them, is tested in code. An iPhone only allows them for a site that is on its home screen.
+- There is no bank account behind it, no card and no local bank transfer. Each needs a company and a licensed partner. Money comes in and goes out as digital dollars.
 - Passkeys were tested with keys made in code, not yet with a face on a phone. Voice notes were tested with a pretend microphone.
 - In practice, euros are a coin of our own, sold by a desk of our own, because almost nobody sells euros on the test network.
 - Paying starts from dollars. Euros can be kept or taken out, not sent on.
@@ -83,7 +91,7 @@ The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. Ev
 ## What can go wrong with usernames
 
 - **Usernames change hands.** We keep the number an app has for a person, and on Telegram we ask again before anybody pays by username. The other apps do not let us ask, so there a username counts for 30 days after it was shown. If it passes to somebody else inside those days, a payment can still go to the one who had it before.
-- **Money that waits lets somebody in without an invitation.** With real money that is the only way in besides one. There can be 25 people in all.
+- **Money that waits, or a pay-me link, lets somebody in without an invitation.** With real money those are the only ways in besides one, and a link lets in five at most. There can be 25 people in all.
 - **A name can be picked to look like somebody you know.** So a name somebody gave themselves takes no payments until you say who they are to you. Paid by username, you read the username back and not their name.
 
 ## Put it online
@@ -107,5 +115,5 @@ npm run check -- https://your-address
 - The small 3D things on labels are from Microsoft's [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), MIT.
 - The app marks are from [Simple Icons](https://simpleicons.org), CC0. The marks belong to their owners, and only show where a username is from. None of those companies has anything to do with Pennywise.
 - Satoshi by Indian Type Foundry, under the [ITF Free Font License](https://www.fontshare.com/licenses/itf-ffl). Its files are not in this repository: `npm run fonts` gets them from Fontshare.
-- Rubik and JetBrains Mono, under the SIL Open Font License. Icons from Phosphor, MIT. The wheel glides with [Lenis](https://github.com/darkroomengineering/lenis), MIT.
+- Rubik and JetBrains Mono, under the SIL Open Font License. Icons from Phosphor, MIT. The wheel glides with [Lenis](https://github.com/darkroomengineering/lenis), MIT. The squares that a camera reads are worked out by [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT.
 - Those licences, and OpenZeppelin's, are in `licenses/`.

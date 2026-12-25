@@ -198,3 +198,16 @@ Two reviews, each trying to break it: the money and the contracts, and the web s
 - **Everything hangs on one web address.** Lose it, and nobody can sign in.
 
 **This copy is for its makers to test, not a service to the public.** Moving money for other people is a licensed business in many countries, and that has not been settled for this one.
+
+## 14. More of a bank, 25 December
+
+Until now it could send, receive and keep. A bank app does more, so we went through one and built what does not need a licence.
+
+- **Asking costs the asker nothing, so it is where strangers would start.** A request reaches somebody only if that person has already said who the asker is to them. A link reaches anybody, and its page says that the name is only what they call themselves. At most 20 open, 40 a day, 10 people at once.
+- **A request is only a note.** It moves nothing. Paying it is an ordinary payment, read back like any other, and it closes the request only if the amount and the people match.
+- **Repeats use the yes that is already there.** Our key may send up to the daily limit without a face, and the network enforces it. A repeat is that, on a day. It is checked again at the moment it goes, so one that was just stopped does not slip out. Signing out everywhere stops them all.
+- **The jar is a line in our file, not another account.** Moving pennies on the ledger costs a fee every time. If our file is lost, what was in the jar is simply back in the balance.
+- **Pennies are cents.** No second unit and no second balance: "5 pennies" is $0.05 everywhere, and only small amounts are also said in pennies.
+- **The code for a camera is drawn at the highest error correction**, because a coin sits on the middle of it. It was read back by a second program from a picture of the page.
+
+**Left out, and why:** a bank account to add money from, naira or any local bank, a card, and interest. Each is a licensed business with a partner that wants a registered company.

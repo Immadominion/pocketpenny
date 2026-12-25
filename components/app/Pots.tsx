@@ -18,7 +18,7 @@ export function Pots() {
         <span className="min-w-0">
           <span className="block truncate text-[16px] font-bold text-ink/60">Penny jar</span>
           <span className="amount block truncate text-[26px] sm:text-[32px]">{usd(shown)}</span>
-          <span className="block truncate text-[14px] text-ink/60">{roundUp ? "Keeping the change" : "Keep the change"}</span>
+          <span className="block truncate text-[14px] text-ink/60">{roundUp ? "Keeps change" : "Put some by"}</span>
         </span>
       </button>
       <button type="button" onClick={() => open("repeats")} className={pot}>
@@ -26,7 +26,7 @@ export function Pots() {
         <span className="min-w-0">
           <span className="block truncate text-[16px] font-bold text-ink/60">On repeat</span>
           <span className="amount block truncate text-[26px] sm:text-[32px]">{soon ? usd(soon.cents) : "None"}</span>
-          <span className="block truncate text-[14px] text-ink/60">{!soon ? "Rent, pocket money" : soon.why ? `${soon.name}, didn't go` : `${soon.name}, ${dayOf(soon.next)}`}</span>
+          <span className="block truncate text-[14px] text-ink/60">{!soon ? "Like rent" : soon.why ? `${soon.name}, didn't go` : `${soon.name}, ${dayOf(soon.next)}`}</span>
         </span>
       </button>
     </section>

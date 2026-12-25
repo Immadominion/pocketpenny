@@ -12,8 +12,9 @@ import { CardEditor } from "./Card";
 import { Prove, useFaceWord } from "./Enter";
 import { useHere, useMine } from "./Provider";
 import { COINS, Either, thereOf } from "./Sheets";
+import { PlusIcon } from "./icons";
 import { Switch } from "./Switch";
-import { useTell } from "./useTell";
+import { useInstall, useTell } from "./useTell";
 
 export default function You() { return useHere().view ? <Mine /> : null; }
 function Mine() {
@@ -75,12 +76,13 @@ function Mine() {
 }
 /** Notifications, and a place on the home screen, which an iPhone wants first. */
 function Tell() {
-  const { telling, busy, turn } = useTell();
-  if (!telling || telling === "cannot") return null;
+  const { telling, busy, turn } = useTell(), install = useInstall();
+  const put = install && <Part title="Keep it with your apps" words="It opens in a window of its own, with no browser around it."><button type="button" onClick={install} className="btn" data-size="s"><PlusIcon />Put it there</button></Part>;
+  if (!telling || telling === "cannot") return put;
   return (
-    <Part title="Tell me when money comes" words={telling === "home" ? `Put ${SITE_NAME} on your home screen first. Tap Share, then Add to Home Screen, and open it from there.` : telling === "never" ? "Notifications are off for this site. Turn them on in your browser's settings." : "And when a friend asks, or a payment on repeat goes."}>
+    <>{put}<Part title="Tell me when money comes" words={telling === "home" ? `Put ${SITE_NAME} on your home screen first. Tap Share, then Add to Home Screen, and open it from there.` : telling === "never" ? "Notifications are off for this site. Turn them on in your browser's settings." : "And when a friend asks, or a payment on repeat goes."}>
       {(telling === "on" || telling === "off") && <div className="max-w-[420px]"><Switch on={telling === "on"} disabled={busy} onTurn={(on) => void turn(on)} label={telling === "on" ? "On, for this device" : "Off"} /></div>}
-    </Part>
+    </Part></>
   );
 }
 const Part = ({ title, words, children }: { title: string; words?: string; children: ReactNode }) => (

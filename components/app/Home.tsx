@@ -57,7 +57,7 @@ function Mine() {
         <Crew people={me.people} picked={picked} onPick={(p) => { light(null); box.current?.pay({ who: { person: p } }); }} onNew={() => { light(null); box.current?.pay({}); }} />
         <PayBox ref={box} onPicked={setPicked} lit={lit === "pay" ? <Tip side="below" onSkip={() => light(null)} more={<>Try <b className="text-white">{me.people.find((p) => !p.given)?.name.toLowerCase() ?? exampleOf(view.apps, me.name)} {within(5, view.balance)} for coffee</b></>}>Say who, and how much</Tip> : undefined} />
       </div>
-      <main className={`mx-auto grid w-full max-w-[784px] gap-10 px-3 pb-24 pt-12 transition-opacity duration-200 ${lit === "pay" ? "opacity-0" : ""}`}>
+      <main className={`mx-auto grid w-full max-w-[784px] grid-cols-1 gap-10 px-3 pb-24 pt-12 transition-opacity duration-200 ${lit === "pay" ? "opacity-0" : ""}`}>
         {(view.asks.length > 0 || link) && (
           <section aria-labelledby="asks">
             <h2 id="asks" className="px-3 font-display text-[26px] font-semibold tracking-[-0.02em]">Waiting on you</h2>

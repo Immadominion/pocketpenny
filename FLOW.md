@@ -24,7 +24,8 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
    The apps as stickers, with a line that says which of them work today. That line is the server's to say, never typed in.
    "What was that $14 for?" Your own card, which you can make right there. The limit. Three promises to try. Questions. The @ again, and this time you write on it.
 2. **`/claim#…`** an envelope with your name on it. Prove the name, it opens.
-3. **`/app`** Home, People, History, and You. One frame, three places, and sheets for the rest.
+3. **`/pay#…`** a paper slip with somebody's coin looking over it: who asks, how much, what for. One button pays it.
+4. **`/app`** Home, People, History, and You. One frame, three places, and sheets for the rest.
 
 ## Sending to somebody who is not here yet
 
@@ -53,6 +54,22 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
 
 Practice is open to everybody, up to the most people there may be. With real money it takes an invitation or money that is waiting for you,
 until Joel opens it (`PENNYWISE_OPEN=yes`).
+
+## Asking
+
+- Home has four things to press under the balance: Add money, Ask, Your link, Take out.
+- **Ask:** an amount, what it was for, and who shares it. Pick one friend and it is all theirs. Pick three and yourself, and it is split in four. The button says what will happen: "Ask 3 people for $15 each".
+- They see it at the top of Home under "Waiting on you", with Pay and Not now. If their chat is linked, it is said there too.
+- **Only somebody who has said who you are to them can be asked.** Otherwise anybody could call themselves Maya and ask.
+- **Anyone with a link:** the same amount for whoever opens it, for two weeks. It counts who paid. Take it back any time.
+- **Your link** has no amount and does not run out. It changes when you sign out everywhere.
+- Somebody new who opens one makes a card, puts money in, and the box opens by itself with it filled in.
+- "ask maya 12 for lunch" in the box does the same.
+
+## Put by, and by itself
+
+- **Penny jar:** put in, take out, or keep the change of everything you send. What is in it cannot be spent until it is taken out.
+- **On repeat:** "every week" or "every month" on a payment to a friend. The first one goes now. Each one has to fit in the daily limit, because nobody is there to show their face. One that cannot go says why and tries again. Ten at once.
 
 ## First time in
 
@@ -102,7 +119,7 @@ guest: { invited, from?, spent?, closed?, soon?: true, open: boolean, apps: AppI
          waiting?: { from: string, look: Look, by?: Handle, cents, note? }[] }                     // everything for the proved username
 
 // POST
-{ do: "pay", to: Handle | { person: string }, cents, note? }   // reads it back: `waiting` is set, and "yes"/"face" go on as before
+{ do: "pay", to: Handle | { person: string }, cents, note?, ask?, every? }   // reads it back: `waiting` is set, and "yes"/"face" go on as before
 { do: "call back", id }                                         // a held one
 { do: "look", look }        { do: "say", line, words, tag, seconds, wave }
 { do: "call", id, name }                                       // what they call somebody. After that the name takes payments
@@ -112,7 +129,13 @@ guest: { invited, from?, spent?, closed?, soon?: true, open: boolean, apps: AppI
 { do: "code", code }        // email's six numbers
 { do: "come in", name, look, credentialId, publicKey, answer, from? }   // an invitation, a proved username, or nothing where it is open
 { do: "practice money" }    // practice only: $20 to try things with
+{ do: "ask", of: { person, cents }[], note? }                   // friends
+{ do: "ask", cents, note? }  { do: "my link" }   // → { made }  the code of a link
+{ do: "ask off", id }                                           // not now, or taken back
+{ do: "meet" }                                                  // whoever's link they came by is somebody they know now
+{ do: "stop repeating", id }  { do: "jar", cents }  { do: "round up", on }
 // a link we made ourselves
+/pay#a=<code>   // passed on in the header X-Ask
 /claim#c=<code>   and   /claim#in=<ticket>&c=<code>   // the page passes them on in the headers X-Claim and X-Ticket
 // sound
 POST /api/voice?line=<id>  (audio/webm or audio/mp4, 250 kB at most)      GET /api/voice?line=<id>

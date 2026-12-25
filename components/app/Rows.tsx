@@ -88,7 +88,7 @@ export function AskedRow({ ask }: { ask: Asked }) {
         <span className="block truncate text-[18px] font-bold tracking-[-0.01em]">{ask.name} asks for <span className="tabular-nums">{usd(ask.cents)}</span></span>
         <span className="block truncate text-[15px] text-ink/60">{sentence(ask.note ? `For ${ask.note}` : "", when(ask.at))}</span>
       </span>
-      <span className="flex items-center gap-2">
+      <span className="flex items-center gap-2 max-sm:w-full max-sm:pl-[68px]">
         <button type="button" onClick={() => payNext({ who: { person: friend }, cents: ask.cents, note: ask.note, ask: ask.id })} className="btn" data-size="s">Pay {usd(ask.cents)}</button>
         <button type="button" onClick={() => void act({ do: "ask off", id: ask.id })} className="btn" data-size="s" data-kind="soft">Not now</button>
       </span>
@@ -105,7 +105,7 @@ export function AskingRow({ ask }: { ask: Asking }) {
         <span className="block truncate text-[18px] font-bold tracking-[-0.01em]"><span className="tabular-nums">{usd(ask.cents)}</span> from {ask.name ?? "anyone with the link"}</span>
         <span className="block truncate text-[15px] text-ink/60">{sentence(ask.note ? `For ${ask.note}` : "", ask.person ? undefined : ask.paid ? `${ask.paid} paid` : "nobody paid yet", left(ask.until))}</span>
       </span>
-      <span className="flex items-center gap-2">
+      <span className={`flex items-center gap-2 ${ask.person ? "" : "max-sm:w-full max-sm:pl-[62px]"}`}>
         {!ask.person && <button type="button" onClick={() => copy(payLink(ask.id))} className="btn" data-size="s" data-kind="soft">{done ? "Copied" : "Copy link"}</button>}
         <button type="button" onBlur={() => setSure(false)} onClick={() => (sure ? void act({ do: "ask off", id: ask.id }) : setSure(true))} data-sure={sure} className="quiet px-1">{sure ? "Sure?" : "Take back"}</button>
       </span>
@@ -126,7 +126,7 @@ export function LinkRow({ link, friend }: { link: Extract<AskLink, { id: string 
         <span className="block truncate text-[18px] font-bold tracking-[-0.01em]">{link.cents ? <>{link.from} asks for <span className="tabular-nums">{usd(link.cents)}</span></> : `Pay ${link.from}`}</span>
         <span className="block truncate text-[15px] text-ink/60">{link.note ? `For ${link.note}` : "You opened their link"}</span>
       </span>
-      <span className="flex items-center gap-2">
+      <span className="flex items-center gap-2 max-sm:w-full max-sm:pl-[68px]">
         <button type="button" onClick={() => void pay()} className="btn" data-size="s">{link.cents ? `Pay ${usd(link.cents)}` : "Pay"}</button>
         <button type="button" onClick={() => { forgetAsk(); void refresh(); }} className="btn" data-size="s" data-kind="soft">Not now</button>
       </span>
