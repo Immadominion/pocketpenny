@@ -1,5 +1,5 @@
 /** Reads what was posted, and stops as soon as it is too long, whatever the sender said about its size. */
-export async function smallBody(req: Request, most: number): Promise<string | null> {
+export async function smallBytes(req: Request, most: number): Promise<Buffer | null> {
   if (Number(req.headers.get("content-length") ?? 0) > most) return null;
   const parts: Uint8Array[] = [];
   let size = 0;
@@ -9,5 +9,6 @@ export async function smallBody(req: Request, most: number): Promise<string | nu
     if (size > most) { await reader!.cancel(); return null; }
     parts.push(next.value);
   }
-  return Buffer.concat(parts).toString("utf8");
+  return Buffer.concat(parts);
 }
+export const smallBody = async (req: Request, most: number) => (await smallBytes(req, most))?.toString("utf8") ?? null;

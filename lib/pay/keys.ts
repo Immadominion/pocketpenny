@@ -47,6 +47,17 @@ export function unsealed(box: string): string {
   return Buffer.concat([d.update(all.subarray(12, -16)), d.final()]).toString("utf8");
 }
 
+/** The same for a sound. It only opens for what it was sealed for. */
+export function sealedBytes(what: Uint8Array, about: string): string {
+  const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", derive("sealed voice"), iv).setAAD(Buffer.from(about));
+  return Buffer.concat([iv, c.update(what), c.final(), c.getAuthTag()]).toString("base64url");
+}
+export function unsealedBytes(box: string, about: string): Uint8Array<ArrayBuffer> {
+  const all = Buffer.from(box, "base64url"), d = createDecipheriv("aes-256-gcm", derive("sealed voice"), all.subarray(0, 12)).setAAD(Buffer.from(about));
+  d.setAuthTag(all.subarray(-16));
+  return new Uint8Array(Buffer.concat([d.update(all.subarray(12, -16)), d.final()]));
+}
+
 export const keypair = (label: string) => Keypair.fromRawEd25519Seed(derive(label));
 
 /** Our own key: it can move up to the daily limit, and nothing else. */

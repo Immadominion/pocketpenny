@@ -3,7 +3,7 @@
 
 import type { Cents } from "../money.ts";
 import type { Person } from "../people.ts";
-import { isKnown, plainWord, tidy, whoIs } from "./words.ts";
+import { ALSO_NAMES, isKnown, plainWord, tidy, whoIs } from "./words.ts";
 
 export type Amount = { cents: Cents; currency: "USD" | "EUR" | "other" };
 export type Group = { who: Person[]; amount?: Amount; note?: string };
@@ -209,7 +209,7 @@ export function read(raw: string, people: Person[]): Reading {
   const words = tokens.flatMap((t) => (t.kind === "word" ? [tidy(t.w)] : t.kind === "amount" ? ["AMOUNT"] : []));
   // "sam's sister" is not Sam, but "make maya's 30" is still Maya
   const relation = tokens.findIndex((t, i) => t.kind === "word" && /'s$/.test(t.w) && whoIs(t.w, people) && isStrangeWord(tokens[i + 1]));
-  const named = tokens.map((t, i) => (t.kind === "word" && i !== relation ? whoIs(t.w, people) : undefined));
+  const named = tokens.map((t, i) => (t.kind === "word" && i !== relation && (!ALSO_NAMES.has(t.w) || nameGoes(tokens, i)) ? whoIs(t.w, people) : undefined));
   const typed = tokens.flatMap((t) => (t.kind === "word" ? [plainWord(t.w)] : t.kind === "amount" ? ["AMOUNT"] : []));
   // a yes is only letters and plain punctuation: "yes?", "“yes”" and "yes ❌" are not one
   if (isPlain(text)) reading.answer = answerIn(typed);
@@ -248,6 +248,14 @@ export function read(raw: string, people: Person[]): Reading {
   if (relation >= 0 && !inNote[relation]) reading.stranger = original.slice(tokens[relation].at, tokens[relation + 1].end);
   collectGroups(reading, tokens, named, notes, inNote, original);
   return reading;
+}
+
+/** Between a word like send and the end, an amount, or the next person: "pay will 20", "20 to will", "maya and will". Or asked after: "did will get it". */
+function nameGoes(tokens: Token[], i: number) {
+  const before = tokens[i - 1], after = tokens[i + 1];
+  if (after?.kind === "amount" || (before?.kind === "word" && /^(?:did|has|is|was)$/.test(before.w))) return true;
+  return (!before || before.kind === "comma" || (before.kind === "word" && /^(?:send|pay|give|to|and|not|just|only|meant)$/.test(tidy(before.w))))
+    && (!after || after.kind === "comma" || (after.kind === "word" && /^(?:and|for|each|too|instead|please|pls)$/.test(after.w)));
 }
 
 const isStrangeWord = (t?: Token) => t?.kind === "word" && !isKnown(t.w);
@@ -370,7 +378,8 @@ function couldBeLink(word: string): boolean {
   return !/^(?:\p{L}(?:\.\p{L})+|\d+\.\d+\p{L}{0,2})$/u.test(plain);
 }
 
-function cleanNote(s: string): string | undefined {
+/** What a payment was for, as the other person may see it. */
+export function cleanNote(s: string): string | undefined {
   const note = s
     // one line of plain words: it is shown to someone else, so no links, no hidden characters, no second sentence
     .replace(/[\p{C}\s]+/gu, " ")

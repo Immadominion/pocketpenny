@@ -1,17 +1,19 @@
 /* What is done with a text. Pure: state in, state and replies out.
    Every rule about money lives here, in plain code.
 
-   Three promises hold whatever is typed:
+   Four promises hold whatever is typed:
    - only one payment is ever waiting, and any change to it makes a new one;
    - it goes out only on a whole yes, or a button that carries its id;
-   - the same payment cannot go twice while the first may still land. */
+   - the same payment cannot go twice while the first may still land;
+   - what is set aside for somebody can be neither spent nor crowded out of the day's limit. */
 
+import { inWords, type Handle } from "../handles.ts";
 import { toEurCents, usd, eur, type Cents } from "../money.ts";
 import type { Person } from "../people.ts";
 import { read, type Amount, type Reading } from "./read.ts";
 import { whoPaid, type Received } from "./receive.ts";
 import { ago, ask, example, list, much, settled, stillWaiting, total } from "./say.ts";
-import type { Account, Draft, Leg, Open, Outcome, Sent } from "./types.ts";
+import type { Account, Draft, Held, Leg, Open, Outcome, Sent } from "./types.ts";
 import { mightBe } from "./words.ts";
 
 export * from "./types.ts";
@@ -31,8 +33,8 @@ export function handleText(account: Account, people: Person[], text: string, now
   if (r.answer === "hold") return draft ? say(account, `No rush. ${stillWaiting(draft)}`) : say(account, "Okay.");
   if (r.asks) return onQuestion(account, r, people, now);
 
-  // an address was typed for that one, so words cannot turn it into something else
-  const change = draft && !draft.legs[0].out && !startsFresh(r, draft) ? changeDraft(account, draft, r, now) : null;
+  // an address or a username was typed for that one, so words cannot turn it into something else
+  const change = draft && !draft.legs[0].out && !draft.legs[0].to && !startsFresh(r, draft) ? changeDraft(account, draft, r, now) : null;
   if (change) return change;
   const answer = open && answerOpen(account, open, r, people, now);
   if (answer) return answer;
@@ -47,33 +49,36 @@ export const handleOther = (account: Account, line: string): Outcome => aside(ac
 export function handleButton(account: Account, button: { does: "yes" | "no" | "face"; id: string }, now = Date.now()): Outcome {
   const { draft } = account;
   // a second tap on a payment that is already going changes nothing
-  if (account.sent.some((s) => s.id.startsWith(`${button.id}.`))) return say(account);
+  if (account.sent.some((s) => s.id.startsWith(`${button.id}.`) || s.held?.id === asideId(button.id)) || account.held.some((h) => h.id === asideId(button.id))) return say(account);
   if (!draft || draft.id !== button.id) return aside(account, "That one's old, so I left it.");
   if (button.does === "no") return onNo(account, now);
   if (button.does === "yes") return onYes(account, now);
   return draft.needs === "face" ? release(account, draft, now, true) : onYes(account, now);
 }
 
-/** The daily limit rolls: what went out on a plain yes counts for a day. A little longer than the network counts it, so nothing is promised that it refuses. */
+/** The daily limit rolls: what went out on a plain yes counts for a day. A little longer than the network counts it, so nothing is promised that it refuses.
+    What is set aside counts for as long as it is, so there is always room for it to go. */
 const A_DAY = 24 * 3_600_000 + 15 * 60_000;
 export const today = (account: Account, now = Date.now()): Account => ({
-  ...account, sentToday: total(account.sent.filter((s) => !s.face && s.status !== "failed" && now - s.at < A_DAY)),
+  ...account, sentToday: total(account.held) + total(account.sent.filter((s) => !s.face && s.status !== "failed" && now - s.at < A_DAY)),
 });
 
 /** What came of a payment once the network answered. */
-export function settle(account: Account, results: { id: string; status: Sent["status"]; eurCents?: Cents; receipt?: string }[]): Account {
-  let { balance, sentToday, euros } = account;
+export function settle(account: Account, results: { id: string; status: Sent["status"]; eurCents?: Cents; receipt?: string }[], now = Date.now()): Account {
+  let { balance, sentToday, euros, held } = account;
   const sent = account.sent.map((s) => {
     const r = results.find((x) => x.id === s.id);
     if (!r || s.status === "landed" || s.status === "failed") return s;
-    if (r.status === "failed") {
+    // whoever it was set aside for still gets it, so it goes back to where it was and to nobody's balance
+    if (r.status === "failed" && s.held) held = [...held, again(s.held, s.into!.chat, now)];
+    else if (r.status === "failed") {
       if (s.coin) euros += s.eurCents!;
       balance += s.cents;
       if (!s.face) sentToday -= s.cents;
     }
     return { ...s, status: r.status, eurCents: r.eurCents ?? s.eurCents, receipt: r.receipt ?? s.receipt };
   });
-  return { ...account, balance, euros, sentToday, sent };
+  return { ...account, balance, euros, sentToday, sent, held };
 }
 export { settled };
 
@@ -81,6 +86,13 @@ export { settled };
 export function readBack(account: Account, legs: Leg[], now = Date.now()): Outcome {
   if (account.draft || account.open) return say(account);
   return review(account, legs, now);
+}
+
+/** A payment with nothing missing, because its parts were filled in and not typed as words. It takes the place of whatever was waiting.
+    `why` is what stops it, for its owner to read. */
+export function fillIn(account: Account, leg: Pick<Leg, "person" | "cents" | "note">, now = Date.now()): Outcome | { why: string } {
+  const cleared = { ...account, draft: null, open: null }, no = stops(cleared, [leg], now);
+  return no ? { why: no.why } : review(cleared, [leg], now);
 }
 
 const say = (account: Account, ...lines: string[]): Outcome => ({ account, say: lines });
@@ -114,6 +126,69 @@ export function receive(account: Account, r: Received & { id: string }): Account
   return { ...account, ...paid, got: [...account.got, r].slice(-200) };
 }
 
+// ---------- set aside for somebody who is not here yet ----------
+
+/** how long they have to claim it, and how much of this one person can have waiting at once */
+export const HELD_DAYS = 7, MOST_HELD = 10;
+const WEEK = HELD_DAYS * 86_400_000;
+/** The one a read-back turned into. */
+const asideId = (draftId: string) => `h${draftId}`;
+
+/** Why this cannot be set aside. All of it has to fit in what a plain yes may still send today, because nobody's face will be there when it goes. */
+function cannotWait(account: Account, leg: Leg, now: number): string | undefined {
+  if (account.held.length >= MOST_HELD) return "You have ten payments waiting for people already. Call one back first.";
+  return tooOften(account, [leg], now) ?? (over(account, leg.cents) && leg.cents <= account.balance
+    ? `They aren't here yet, so it has to fit in your ${usd(account.dailyLimit)} a day. ${roomLeft(account)}` : tooMuch(account, leg.cents));
+}
+const roomLeft = (a: Account) => {
+  const room = a.dailyLimit - a.sentToday;
+  return room > 0 ? `You can send ${usd(room)} more.` : a.held.length ? `${usd(total(a.held))} of it is set aside already.` : "Try me tomorrow.";
+};
+
+/** Reads back a payment to a username nobody here has. */
+export function forSomebody(account: Account, { to, code, cents, note }: { to: Handle; code: string; cents: Cents; note?: string }, now = Date.now()): Outcome | { why: string } {
+  const cleared = { ...account, draft: null, open: null };
+  const leg: Leg = { person: { id: `to ${to.app} ${to.name}`, name: inWords(to), currency: "USD" }, cents, note, to, code };
+  const why = cannotWait(cleared, leg, now);
+  if (why) return { why };
+  const seq = account.seq + 1, draft: Draft = { id: String(seq), legs: [leg], needs: "yes" };
+  return { account: { ...cleared, draft, seq }, say: [ask(draft, account)] };
+}
+
+/** On a yes. Nothing moves: it only stops being theirs to spend. */
+function setAside(account: Account, draft: Draft, now: number): Outcome {
+  const [leg] = draft.legs, cleared = { ...account, draft: null, open: null }, why = cannotWait(cleared, leg, now);
+  if (why) return say(cleared, why);
+  const { to, code, cents, note } = leg, held: Held = { id: asideId(draft.id), to: to!, cents, note, at: now, until: now + WEEK, code: code! };
+  return {
+    account: { ...cleared, held: [...account.held, held], balance: account.balance - cents, sentToday: account.sentToday + cents },
+    say: [`${usd(cents)} is set aside for ${leg.person.name}. You can call it back until they claim it.`],
+    held,
+  };
+}
+
+/** Somebody claimed it, so now it is a payment like any other. Its name comes from the one it was set aside under, and from which try this is:
+    the network takes each name once. Null when it is not there anymore, because it can only ever leave here once. */
+export function letGo(account: Account, id: string, person: Person, into: NonNullable<Sent["into"]>, now = Date.now()): { account: Account; pay: Sent } | null {
+  const held = account.held.find((h) => h.id === id);
+  if (!held) return null;
+  const pay: Sent = { person, cents: held.cents, note: held.note, id: `${id}.${held.claimed?.tries ?? 0}`, at: now, status: "going", face: false, into, held };
+  // earlier tries of the same one are of no more use to anybody
+  const sent = account.sent.filter((s) => s.status !== "failed" || s.held?.id !== id);
+  return { pay, account: { ...account, held: account.held.filter((h) => h !== held), sent: [...sent, pay] } };
+}
+/** That did not get through. They claimed it in time, so it stays theirs for another week, counted once. Each try waits longer than the one before. */
+const again = (h: Held, chat: string, now: number): Held => {
+  const tries = (h.claimed?.tries ?? 0) + 1;
+  return { ...h, until: h.claimed ? h.until : Math.max(h.until, now + WEEK), claimed: { chat, tries, next: now + Math.min(15_000 * 2 ** (tries - 1), 600_000) } };
+};
+
+/** Called back, or nobody came for it. Null when it is not there anymore. */
+export function takeBack(account: Account, id: string): { account: Account; held: Held } | null {
+  const held = account.held.find((h) => h.id === id);
+  return held ? { held, account: { ...account, held: account.held.filter((h) => h !== held), balance: account.balance + held.cents, sentToday: account.sentToday - held.cents } } : null;
+}
+
 // ---------- yes and no ----------
 
 /** `bare` is a lone "send", which means yes only when something is waiting. */
@@ -122,7 +197,8 @@ function onYes(account: Account, now: number, bare = false): Outcome {
   if (draft) return draft.needs === "face" ? say(account, stillWaiting(draft)) : release(account, draft, now, false);
   if (open?.guess) return review({ ...account, open: null }, [{ person: open.guess, cents: open.cents, note: open.note }], now);
   if (open) return say(account, question(open));
-  const last = account.sent.at(-1);
+  const last = account.sent.at(-1), aside = justAside(account, now);
+  if (aside) return say(account, `It's set aside for ${inWords(aside.to)} already.`);
   if (last && isMoving(last)) return say(account, "It's on its way.");
   if (last?.status === "landed" && now - last.at < REPEAT_WINDOW) return say(account, `Already sent. ${last.person.name} has it.`);
   return say(account, bare ? "Who, and how much?" : "Yes to what? Tell me who and how much.");
@@ -131,7 +207,8 @@ function onYes(account: Account, now: number, bare = false): Outcome {
 function onNo(account: Account, now: number): Outcome {
   if (account.draft) return { account: { ...account, draft: null }, say: ["Okay, not sent."] };
   if (account.open) return { account: { ...account, open: null }, say: ["Okay."] };
-  const last = account.sent.at(-1);
+  const last = account.sent.at(-1), aside = justAside(account, now);
+  if (aside) return say(account, canCallBack(aside));
   if (last && isMoving(last)) return say(account, "Too late to stop it. It's on its way.");
   if (last?.status === "landed" && now - last.at < REPEAT_WINDOW) return say(account, `${last.person.name} already has it. I can't pull it back.`);
   return say(account, "Nothing is waiting to go out.");
@@ -139,6 +216,7 @@ function onNo(account: Account, now: number): Outcome {
 
 /** The only way money leaves. Everything is checked again, because time has passed since the read-back. */
 function release(account: Account, draft: Draft, now: number, face: boolean): Outcome {
+  if (draft.legs[0].to) return setAside(account, draft, now);
   const again = check({ ...account, draft: null }, draft.legs, now);
   if (again) return again;
   if (!face && over(account, total(draft.legs))) return review({ ...account, draft: null }, draft.legs, now);
@@ -219,29 +297,31 @@ function review(account: Account, wants: Want[], now: number, later = false, why
   return { account: next, say: [lead + ask(draft, next)] };
 }
 
-/** Reasons a payment cannot go out at all. */
-function check(account: Account, legs: Leg[], now = Date.now()): Outcome | null {
+/** Why a payment cannot go out at all. With `amount`, another one might. */
+function stops(account: Account, legs: Leg[], now: number): { why: string; amount?: true } | undefined {
   const often = tooOften(account, legs, now);
-  if (often) return say(account, often);
+  if (often) return { why: often };
   if (legs[0].out) {
     const [{ coin, cents, eurCents }] = legs;
-    if (coin ? eurCents! > account.euros : cents > account.balance) return say(account, `You have ${coin ? eur(account.euros) : usd(account.balance)}.`);
-    return null;
+    return (coin ? eurCents! > account.euros : cents > account.balance) ? { why: `You have ${coin ? eur(account.euros) : usd(account.balance)}.` } : undefined;
   }
   const cents = total(legs);
   const moving = legs.map((l) => account.sent.find((s) => isMoving(s) && s.person.id === l.person.id && s.cents === l.cents)).find(Boolean);
-  if (moving) return say(account, `${usd(moving.cents)} to ${moving.person.name} is still on its way. I won't send it twice.`);
-  const again = (line: string) =>
-    legs.length === 1 ? needs(account, { missing: "amount", legs: [{ person: legs[0].person, note: legs[0].note }] }, line) : say(account, line);
-  if (cents > account.balance) return again(tooMuch(account, cents)!);
-  if (account.most && legs.some((l) => l.cents > account.most!)) return again(`I can send up to ${usd(account.most)} at a time.`);
-  return null;
+  if (moving) return { why: `${usd(moving.cents)} to ${moving.person.name} is still on its way. I won't send it twice.` };
+  if (cents > account.balance) return { why: tooMuch(account, cents)!, amount: true };
+  if (account.most && legs.some((l) => l.cents > account.most!)) return { why: `I can send up to ${usd(account.most)} at a time.`, amount: true };
+}
+/** The same, as an answer in the chat. When it is about the amount of one payment, they are asked for another. */
+function check(account: Account, legs: Leg[], now = Date.now()): Outcome | null {
+  const no = stops(account, legs, now);
+  if (!no) return null;
+  return no.amount && legs.length === 1 ? needs(account, { missing: "amount", legs: [{ person: legs[0].person, note: legs[0].note }] }, no.why) : say(account, no.why);
 }
 
 /** We pay a fee for every payment, so somebody sending cents all day would use up what everybody needs. */
 function tooOften(account: Account, legs: Leg[], now: number): string | undefined {
   if (account.least && legs.some((l) => !l.out && l.cents < account.least!)) return `The least I can send is ${usd(account.least)}.`;
-  if (account.aDay && account.sent.filter((s) => now - s.at < 86_400_000).length + legs.length > account.aDay) return `I can send ${account.aDay} payments a day. Try me tomorrow.`;
+  if (account.aDay && [...account.sent.filter((s) => !s.held || s.status !== "failed"), ...account.held].filter((s) => now - s.at < 86_400_000).length + legs.length > account.aDay) return `I can send ${account.aDay} payments a day. Try me tomorrow.`;
 }
 
 /** Why this much cannot go on a plain yes. */
@@ -254,12 +334,16 @@ export function tooMuch(account: Account, cents: Cents): string | undefined {
   if (account.most && cents > account.most) return `I can send up to ${usd(account.most)} at a time.`;
   if (!over(account, cents)) return undefined;
   const room = account.dailyLimit - account.sentToday;
+  if (room <= 0 && account.held.length) return `That's your ${usd(account.dailyLimit)} for today, with the ${usd(total(account.held))} you set aside.`;
   if (room <= 0) return `That's your ${usd(account.dailyLimit)} for today. Try me tomorrow.`;
   return `That's over your ${usd(account.dailyLimit)} a day. You can send ${usd(room)}${account.sentToday ? " more" : ""} today.`;
 }
 
 const over = (a: Account, cents: Cents) => a.sentToday + cents > a.dailyLimit;
 const isMoving = (s: Sent) => s.status === "going" || s.status === "unsure";
+/** What they just sent to somebody who is not here, if that was the last thing they sent. */
+const justAside = (a: Account, now: number) => { const h = a.held.at(-1); return h && now - h.at < REPEAT_WINDOW && h.at >= (a.sent.at(-1)?.at ?? 0) ? h : undefined; };
+const canCallBack = (h: Held) => `${inWords(h.to)} hasn't claimed the ${usd(h.cents)} yet. You can call it back in the app.`;
 const lately = (a: Account, legs: Leg[], now: number) =>
   a.sent.findLast((s) => s.status === "landed" && now - s.at < REPEAT_WINDOW && legs.some((l) => l.person.id === s.person.id && l.cents === s.cents));
 
@@ -413,11 +497,11 @@ function onQuestion(account: Account, r: Reading, people: Person[], now: number)
   const moving = sent.filter(isMoving);
   const last = sent.findLast((s) => !about || s.person.id === about.id);
   const going = moving.length ? ` ${much(moving)} is still on its way to ${list([...new Set(moving.map((s) => s.person.name))])}.` : "";
-  const room = Math.max(0, account.dailyLimit - account.sentToday);
+  const room = Math.max(0, account.dailyLimit - account.sentToday), waits = total(account.held);
 
   switch (r.asks) {
     case "balance":
-      return aside(account, `You have ${usd(account.balance)}${account.euros ? ` and ${eur(account.euros)}` : ""}.${going}`);
+      return aside(account, `You have ${usd(account.balance)}${account.euros ? ` and ${eur(account.euros)}` : ""}.${waits ? ` Another ${usd(waits)} is set aside for people who aren't here yet.` : ""}${going}`);
     case "limit":
       return aside(account, room ? `${usd(room)} more today on just a yes. Above that, Face ID.` : `You've used your ${usd(account.dailyLimit)} for today. Face ID sends more.`);
     case "landed": {
@@ -440,6 +524,7 @@ function onQuestion(account: Account, r: Reading, people: Person[], now: number)
     }
     case "undo":
       if (draft) return say(account, `Nothing has gone yet. ${stillWaiting(draft)}`);
+      if (justAside(account, now)) return say(account, canCallBack(account.held.at(-1)!));
       return say(account, last && isMoving(last) ? "Too late to stop it. It's on its way." : last?.status === "landed" ? `${last.person.name} already has it. I can't pull it back.` : "Nothing has gone out.");
     case "received":
       return aside(account, account.got.length ? whoPaid(account.got, now) : "Nobody has paid you here yet.");

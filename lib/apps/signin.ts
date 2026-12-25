@@ -1,0 +1,107 @@
+/* Showing that a username is yours, on the app's own sign-in page. We ask for the least
+   each app has, look once at what they are called there, and throw the key away. It is
+   never kept, and never in a log.
+
+   Endpoints and fields are from each app's own documentation, December 2026. */
+
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { Proved } from "../accounts/accounts.ts";
+import { handleOf, type AppId } from "../handles.ts";
+
+type Keys = { id: string; secret: string };
+type Json = Record<string, any>;
+type Door = {
+  /** what its two settings begin with */
+  env: string;
+  /** where they sign in, what we ask to see, and where a code becomes a key */
+  at: string; scope: string; token: string;
+  /** the code is good for nothing without a word only we have */
+  pkce?: true;
+  /** its keys go in a header and not with the rest */
+  basic?: true;
+  more?: Record<string, string>;
+  /** where it says who they are */
+  who: string;
+  bearer?: string;
+  /** their username, and what the app calls them for good */
+  read(said: Json, keys: Keys): { name?: unknown; uid?: unknown } | undefined;
+};
+
+export const DOORS: Partial<Record<AppId, Door>> = {
+  x: {
+    env: "X", at: "https://x.com/i/oauth2/authorize", scope: "users.read tweet.read", token: "https://api.x.com/2/oauth2/token", pkce: true, basic: true,
+    who: "https://api.x.com/2/users/me", read: ({ data }) => ({ name: data?.username, uid: data?.id }),
+  },
+  discord: {
+    env: "DISCORD", at: "https://discord.com/oauth2/authorize", scope: "identify", token: "https://discord.com/api/oauth2/token", pkce: true,
+    // an old kind of name with a number after it can be on many people
+    who: "https://discord.com/api/v10/users/@me", read: (u) => (!u.discriminator || u.discriminator === "0" ? { name: u.username, uid: u.id } : undefined),
+  },
+  github: {
+    env: "GITHUB", at: "https://github.com/login/oauth/authorize", scope: "", token: "https://github.com/login/oauth/access_token", pkce: true,
+    who: "https://api.github.com/user", read: (u) => ({ name: u.login, uid: u.id }),
+  },
+  twitch: {
+    // "openid" shows nothing but who they are
+    env: "TWITCH", at: "https://id.twitch.tv/oauth2/authorize", scope: "openid", token: "https://id.twitch.tv/oauth2/token",
+    who: "https://id.twitch.tv/oauth2/validate", bearer: "OAuth", read: (u, { id }) => (u.client_id === id ? { name: u.login, uid: u.user_id } : undefined),
+  },
+  reddit: {
+    env: "REDDIT", at: "https://www.reddit.com/api/v1/authorize", scope: "identity", token: "https://www.reddit.com/api/v1/access_token", basic: true, more: { duration: "temporary" },
+    who: "https://oauth.reddit.com/api/v1/me", read: (u) => ({ name: u.name, uid: u.id }),
+  },
+  email: {
+    env: "GOOGLE", at: "https://accounts.google.com/o/oauth2/v2/auth", scope: "openid email", token: "https://oauth2.googleapis.com/token", pkce: true, more: { prompt: "select_account" },
+    // Google only speaks for its own mail, and for a company's whose mail it runs. Anybody can open an account there with somebody else's old address
+    who: "https://openidconnect.googleapis.com/v1/userinfo",
+    read: (u) => ((u.email_verified === true || u.email_verified === "true") && (/@gmail\.com$/i.test(`${u.email}`) || u.hd) ? { name: u.email } : undefined),
+  },
+};
+
+export function keysOf(app: string, env: Record<string, string | undefined> = process.env): Keys | undefined {
+  const d = Object.hasOwn(DOORS, app) ? DOORS[app as AppId] : undefined, id = d && env[`${d.env}_CLIENT_ID`]?.trim(), secret = d && env[`${d.env}_CLIENT_SECRET`]?.trim();
+  return id && secret ? { id, secret } : undefined;
+}
+/** The one address an app sends people back to. It has to be written down at the app exactly like this. */
+export const backAt = (site: string, app: string) => `${site.replace(/\/$/, "")}/api/in/${app}/back`;
+
+/** Where to send them, and what their browser holds on to until they are back. */
+export function begin(app: AppId, site: string, keys: Keys): { url: string; hold: string } {
+  const d = DOORS[app]!, state = randomBytes(24).toString("base64url"), word = randomBytes(32).toString("base64url"), url = new URL(d.at);
+  const ask: Record<string, string> = {
+    response_type: "code", client_id: keys.id, redirect_uri: backAt(site, app), state, ...(d.scope ? { scope: d.scope } : {}), ...d.more,
+    ...(d.pkce ? { code_challenge: createHash("sha256").update(word).digest("base64url"), code_challenge_method: "S256" } : {}),
+  };
+  for (const [k, v] of Object.entries(ask)) url.searchParams.set(k, v);
+  return { url: url.href.replaceAll("+", "%20"), hold: `${app}.${state}.${word}` };
+}
+
+const same = (a: string, b: string) => { const [x, y] = [a, b].map((s) => createHash("sha256").update(s).digest()); return timingSafeEqual(x, y); };
+
+/** They are back. Only in the browser that left, and only once. Null when that is not so, or when the app would not say who they are. */
+export async function finish(app: AppId, site: string, keys: Keys, back: { code?: string | null; state?: string | null }, hold: string | undefined, go: typeof fetch = fetch): Promise<Proved | null> {
+  const d = DOORS[app]!, [left, state, word] = hold?.split(".") ?? [];
+  if (!back.code || !back.state || !state || !word || left !== app || !same(back.state, state)) return null;
+  const about = { Accept: "application/json", "User-Agent": "Pennywise" };
+  const json = async (what: string, url: string, init: RequestInit): Promise<Json> => {
+    // no error here says more than the number, because the rest may hold a key
+    const res = await go(url, { ...init, redirect: "error", signal: AbortSignal.timeout(10_000) }).catch(() => { throw new Error(`${app} ${what}: no answer`); });
+    if (!res.ok) throw new Error(`${app} ${what}: ${res.status}`);
+    return ((await res.json().catch(() => null)) ?? {}) as Json;
+  };
+  const form = new URLSearchParams({
+    grant_type: "authorization_code", code: back.code, redirect_uri: backAt(site, app), ...(d.pkce ? { code_verifier: word } : {}),
+    ...(d.basic ? {} : { client_id: keys.id, client_secret: keys.secret }),
+  });
+  const { access_token: key } = await json("sign-in", d.token, {
+    method: "POST", body: form.toString(),
+    headers: { ...about, "Content-Type": "application/x-www-form-urlencoded", ...(d.basic ? { Authorization: `Basic ${Buffer.from(`${enc(keys.id)}:${enc(keys.secret)}`).toString("base64")}` } : {}) },
+  });
+  if (typeof key !== "string" || !key) return null;
+  const { name, uid } = d.read(await json("who", d.who, { headers: { ...about, Authorization: `${d.bearer ?? "Bearer"} ${key}` } }), keys) ?? {};
+  const handle = typeof name === "string" ? handleOf(app, name) : null;
+  // only a name that is theirs letter by letter, not one we had to tidy into something else
+  if (!handle || handle.name !== (name as string).toLowerCase()) return null;
+  return { ...handle, ...(typeof uid === "string" || typeof uid === "number" ? { uid: `${uid}` } : {}) };
+}
+const enc = encodeURIComponent;

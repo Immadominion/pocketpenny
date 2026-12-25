@@ -66,8 +66,8 @@ export function parse(b: unknown, ours: string): Text | null {
   };
 }
 
-/** `ours` is our number, `app` is where the app lives and `site` its address, once a phone can open them. */
-export function createBot(accounts: Accounts, api: Api, keep: Keep, { ours, app, site, waits = WAITS, look = 700 }: { ours: string; app?: string; site?: string; waits?: number[]; look?: number }) {
+/** `ours` is our number, `app` is where the app lives and `site` its address, once a phone can open them. `open`: anybody may come in. */
+export function createBot(accounts: Accounts, api: Api, keep: Keep, { ours, app, site, open, waits = WAITS, look = 700 }: { ours: string; app?: string; site?: string; open?: boolean; waits?: number[]; look?: number }) {
   const TEXT = "imessage text", OURS = "imessage sent", NUMBER = "imessage number", last = new Map<string, number>();
   // only our own words: anything else could quote a number
   const why = (e: unknown) => (e instanceof SendblueSaid ? e.message : e instanceof Error ? e.name : "failed");
@@ -108,7 +108,7 @@ export function createBot(accounts: Accounts, api: Api, keep: Keep, { ours, app,
       for (const [id] of keep.all(OURS)) if (id.startsWith(`${chat} `)) keep.drop(OURS, id);
     },
   };
-  const chats = createChats<string>(accounts, keep, way, { app, kind: "imessage chat" });
+  const chats = createChats<string>(accounts, keep, way, { app, kind: "imessage chat", open });
 
   /** A receipt opens through our own address, so what is under a text is ours. */
   function short(url: string) {

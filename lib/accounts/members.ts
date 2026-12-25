@@ -1,23 +1,31 @@
 /* Real people: how they get in, who they know, and how their money comes in and out.
 
-   - Somebody comes in with an invitation from a friend, and a passkey they make
-     there and then. The passkey is the only owner of their account. We never have it.
-   - They can only pay people they know here. Two people know each other once one
-     of them sent an invitation and the other took it, and each picks what to call
-     the other. An invitation works once.
+   - Somebody comes in with an invitation from a friend, or because they showed that
+     a username is theirs that money is waiting for. Where Pennywise is open, anybody can.
+     They make a passkey there and then. It is the only owner of their account. We never have it.
+   - They pay people they know here, and anyone whose username they know. Two people
+     know each other once one took the other's invitation, or once one has paid the other.
+     An invitation works once.
    - A browser is let in by a long random word in its cookie. Whoever has that word
      can do what a plain yes can, and no more: anything bigger needs the passkey.
    - What somebody has is what the network says they have. */
 
 import { randomBytes } from "node:crypto";
 import { takeOut, type Account } from "../brain/brain.ts";
-import { nameTrouble, tidyName } from "../brain/names.ts";
+import { fitting, nameTrouble, tidyName } from "../brain/names.ts";
+import { cleanNote } from "../brain/read.ts";
+import { total } from "../brain/say.ts";
+import { appOf, inWords, type AppId, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
-import type { Cents } from "../money.ts";
+import { tidyLook, type Look } from "../looks.ts";
+import { usd, type Cents } from "../money.ts";
 import { written, type Key } from "../pay/signing.ts";
 import type { FaceAnswer, LimitChange } from "../pay/send.ts";
-import { Busy, MOST_A_DAY, type Accounts, type Me, type Member } from "./accounts.ts";
+import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, type Accounts, type Me, type Member } from "./accounts.ts";
+import { No } from "./no.ts";
+import { often } from "./often.ts";
 import { createQuestions, isKey, questionIn, signedBy } from "./passkey.ts";
+import { bare, createUsernames, type From } from "./usernames.ts";
 
 /** What the door needs from the money side. Tests pass a pretend one. */
 export type House = {
@@ -38,17 +46,20 @@ export type House = {
   limitFor(account: string, cents: Cents, passkey: string): Promise<LimitChange>;
   /** stands for something without saying what it is */
   nameless(what: string): string;
+  /** Puts free money in an account. Only where money is for practice. */
+  practice?(account: string, cents: Cents): Promise<void>;
 };
 export type Rules = {
   /** how many people there may be */
   most: number;
   /** what every account starts with, such as the most one person can be sent at once */
   account: Partial<Account>;
+  /** anybody may come in, for as long as there is room */
+  open?: boolean;
+  /** where somebody can show that a username is theirs, besides the apps we are in ourselves */
+  apps?: () => AppId[];
 };
-
-/** Said to whoever asked, as it is. */
-export class No extends Error { name = "PennywiseNo"; }
-export const isNo = (e: unknown): e is No => e instanceof Error && e.name === "PennywiseNo";
+export { isNo } from "./no.ts";
 
 type Invite = { by: string; name: string; until: number };
 type Door = { chat: string; at: number };
@@ -57,7 +68,7 @@ const DAY = 86_400_000;
 export const INVITE_DAYS = 7;
 /** a browser nobody opened Pennywise in for this long has to show the passkey again */
 export const KEY_DAYS = 180;
-const OPEN_INVITES = 10, MOST_FRIENDS = 50;
+const OPEN_INVITES = 10;
 /** Every account costs us something and takes a place, so one person can only bring in so many. */
 const BRINGS = 5;
 /** Anybody can leave money at a door, and carrying it in costs us a fee. After this many in a day, the rest waits for an hour. */
@@ -68,11 +79,15 @@ const SETTLES = 15_000;
 const NEWS: Cents = 5;
 /** we pay for each change */
 const LIMITS_A_DAY = 20;
+/** Paying somebody by their username tells whether they are here. That is for friends, not for going through a list. */
+const USERNAMES_AN_HOUR = 30;
+/** What somebody gets to practise with, and how many people a day. */
+const PRACTICE: Cents = 2_000, PRACTICES_A_DAY = 40;
 const NO_INVITE = "That invitation was used, or it's too old. Ask for a new one.";
 
 export function createMembers(accounts: Accounts, house: House, keep: Keep, rules: Rules) {
   const questions = createQuestions((what) => house.nameless(`question ${what}`));
-  const members = accounts.all;
+  const members = accounts.all, names = createUsernames(accounts, keep, house.nameless, rules.apps);
   const named = (what: string, code: string) => house.nameless(`${what} ${code}`);
   /** The very first person has nobody to invite them. This gets one person in, while there is nobody.
       It is made anew with every file, so one from an old log opens nothing if ours is ever lost. */
@@ -131,21 +146,38 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   /** Who an invitation is from, for the page. */
   const from = (code?: string, anew = false) => { const i = invitation(code, anew); return i && { from: i.by?.me.name }; };
 
-  /** A new account, for whoever was invited. They show that their passkey opens it before anybody can send money there. */
-  function comeIn(w: { code: string; name: string; coin: Me["coin"]; credentialId: string; publicKey: string; origin: string; answer: FaceAnswer }): Member {
+  /** What a page may know when nobody is signed in on it: what its link leads to, and what its ticket says. */
+  function guest({ code, ticket, claim }: { code?: string; ticket?: string; claim?: string } = {}) {
+    const by = from(code, true), proved = names.look(ticket), here = proved && names.hasStill(proved)?.passkey.credentialId;
+    return {
+      invited: !!by, from: by?.from, spent: !!code && !by, closed: !room(), open: !!rules.open, apps: names.apps(),
+      ...(proved ? { proved: bare(proved), here, waiting: names.waiting(proved) } : {}), claim: names.claim(claim, proved ? [proved] : []),
+    };
+  }
+
+  /** A new account: for whoever was invited, whoever has money waiting for them, or anybody where it is open.
+      They show that their passkey opens it before anybody can send money there. */
+  function comeIn(w: { code?: string; ticket?: string; name: string; coin?: Me["coin"]; look?: unknown; credentialId: string; publicKey: string; origin: string; answer: FaceAnswer }): Member {
     if (!isKey(w.publicKey)) throw new No("I can't use that passkey. Try another phone.");
-    const invited = invitation(w.code, true);
-    if (!invited) throw new No(NO_INVITE);
+    const invited = invitation(w.code, true), handle = names.look(w.ticket);
+    if (!invited && !rules.open && !(handle && names.waiting(handle).length)) throw new No(w.code ? NO_INVITE : handle ? "Nothing is waiting for you. Ask a friend for an invitation." : "You need an invitation from a friend first.");
     if (!room()) throw new No("Pennywise is full for now.");
+    // a ticket says who somebody is, and never lets them into an account that is there
+    if (handle && names.hasStill(handle)) throw new No(`${inWords(handle)} has an account already. Open that one.`);
     const name = checkName(w.name);
     if (members().some((s) => s.passkey.credentialId === w.credentialId) || !proven(w.publicKey, w.origin, w.answer)) throw new Busy();
-    const s = accounts.enroll({ name, coin: w.coin, salt: house.saltFor(w.credentialId), friends: [], ...(invited.by ? {} : { first: true as const }) }, { credentialId: w.credentialId, publicKey: w.publicKey }, rules.account);
-    accounts.say(s, `Hi ${name}. I'm Pennywise.${invited.by ? "" : " Add a friend and some money, and you can pay them here."}`);
-    if (!invited.by) keep.drop("mode", "first");
-    else {
+    const first = invited && !invited.by;
+    const s = accounts.enroll({
+      name, coin: w.coin ?? "USD", salt: house.saltFor(w.credentialId), friends: [], ...(first ? { first: true as const } : {}),
+      ...(w.look ? { look: tidyLook(w.look, lookFor({ name } as Me)) } : {}),
+    }, { credentialId: w.credentialId, publicKey: w.publicKey }, rules.account);
+    accounts.say(s, `Hi ${name}. I'm Pennywise.${first ? " Add a friend and some money, and you can pay them here." : invited || handle ? "" : " Add some money, and you can pay anyone whose username you know."}`);
+    if (first) keep.drop("mode", "first");
+    if (invited?.by) {
       invited.by.me.brought = (invited.by.me.brought ?? 0) + 1;
-      meet(invited.by, invited.name!, s, unlike(s, invited.by.me.name), w.code);
+      meet(invited.by, invited.name!, s, unlike(s, invited.by.me.name), w.code!);
     }
+    if (handle) { names.drop(w.ticket!); names.take(s, handle); }
     return s;
   }
 
@@ -153,9 +185,9 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
 
   /** Somebody else picked this name for themselves, so it may get in the way here. */
   function unlike(s: Member, name: string): string {
-    if (!nameTrouble(name, friendsOf(s))) return name;
-    for (const more of ["friend", "two", "three", "four", "five", "six"]) if (!nameTrouble(name + more, friendsOf(s))) return name + more;
-    throw new No("Pick another name for them.");
+    const fits = fitting(name, friendsOf(s));
+    if (!fits) throw new No("Pick another name for them.");
+    return fits;
   }
   function meet(by: Member, theirName: string, s: Member, byName: string, code: string) {
     by.me.friends.push({ chat: s.id, name: theirName });
@@ -210,6 +242,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     }
   }
   function setName(s: Member, said: string) { accounts.hear(s); s.me.name = checkName(said); accounts.touch(s); }
+  function setLook(s: Member, look: unknown) { accounts.hear(s); s.me.look = tidyLook(look, lookFor(s.me)); accounts.touch(s); }
   function setCoin(s: Member, coin: Me["coin"]) { accounts.hear(s); s.me.coin = coin; accounts.touch(s); }
 
   // ---------- by passkey ----------
@@ -219,12 +252,16 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     const q = questionIn(answer);
     return signedBy(publicKey, q, origin, answer) && questions.answered(q);
   }
+  /** What of the daily limit is spoken for by money that waits for somebody, or that somebody just claimed. */
+  const spokenFor = (s: Member): Cents => total(s.account.held) + total(s.account.sent.filter((x) => x.held && (x.status === "going" || x.status === "unsure")));
   const limits = new Map<string, { cents: Cents; change: LimitChange }>();
   const limited = new Map<string, number[]>();
   /** What a plain yes may send in a day. The network keeps to it, so up or down it is theirs to approve. Asked first, it says what their passkey has to sign. */
   async function setLimit(s: Member, said: Cents, answer?: FaceAnswer): Promise<{ prove: string; credentialId: string } | undefined> {
     accounts.hear(s);
-    const { account } = await accounts.walletOf(s), cents = Math.min(Math.max(0, said), MOST_A_DAY);
+    const { account } = await accounts.walletOf(s), cents = Math.min(Math.max(0, said), MOST_A_DAY), waits = spokenFor(s);
+    // it could not go anymore once somebody claims it
+    if (cents < waits) throw new No(`You set ${usd(waits)} aside for people. Call that back first, or pick more.`);
     if (!answer) {
       if (cents === s.account.dailyLimit) return;
       const change = await house.limitFor(account, cents, s.passkey.publicKey);
@@ -237,11 +274,14 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     if (lately.length >= LIMITS_A_DAY) throw new No("You changed that a lot today. Try again tomorrow.");
     limited.set(s.id, [...lately, now]);
     let done: boolean | undefined;
-    try { done = await asked.change.set(answer); }
-    catch (e) { console.warn(`pennywise: changing a limit: ${(e as Error).message}`); }
-    if (done === false) throw new Busy();
-    // without an answer it may still have gone through, so the network says how it is
-    accounts.limit(s, done ? cents : await house.limitOf(account));
+    s.limiting = true;
+    try {
+      try { done = await asked.change.set(answer); }
+      catch (e) { console.warn(`pennywise: changing a limit: ${(e as Error).message}`); }
+      if (done === false) throw new Busy();
+      // without an answer it may still have gone through, so the network says how it is
+      accounts.limit(s, done ? cents : await house.limitOf(account));
+    } finally { s.limiting = false; }
     if (s.account.dailyLimit !== cents) throw new No("That didn't go through. Your limit stays as it was.");
   }
   /** Lets somebody back in on any device that has their passkey. If we ever lose our list, the network still knows whose account it is. */
@@ -267,6 +307,61 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     return s;
   }
 
+  // ---------- paying by username ----------
+
+  const asked = new Map<string, Map<string, number>>();
+  /** How many different usernames somebody tried lately. The same one again is no news to them. */
+  function tooCurious(s: Member, h: Handle): boolean {
+    const now = Date.now(), all = asked.get(s.id) ?? asked.set(s.id, new Map()).get(s.id)!, key = `${h.app} ${h.name}`;
+    for (const [k, at] of all) if (now - at > DAY / 24) all.delete(k);
+    if (!all.has(key) && all.size >= USERNAMES_AN_HOUR) return true;
+    all.set(key, all.get(key) ?? now);
+    return false;
+  }
+  /** Reads back a payment to a friend, or to whoever has a username. Somebody who is here becomes a friend. For anybody else it is set aside. */
+  async function pay(s: Member, to: Handle | { person: string }, cents: Cents, said?: string) {
+    const note = said && cleanNote(said);
+    const why = await (async () => {
+      if ("person" in to) {
+        if (!s.me.friends.some((f) => f.chat === to.person)) throw new No("I don't know them anymore.");
+        return accounts.pay(s, { chat: to.person }, cents, note);
+      }
+      if (tooCurious(s, to)) throw new No("That's a lot of new people. Try again in an hour.");
+      const them = await names.whose(to);
+      if (them === s) throw new No("That's you.");
+      if (them) {
+        if (!accounts.befriend(s, them, bare(to))) throw new No("That's as many people as I can keep.");
+        return accounts.pay(s, { chat: them.id }, cents, note);
+      }
+      if (!names.apps().includes(to.app)) throw new No(`Nobody can get money by ${appOf(to.app)!.label} yet.`);
+      return accounts.pay(s, { to: bare(to) }, cents, note);
+    })();
+    if (why) throw new No(why);
+  }
+  /** Before anybody claimed it, it is still theirs. */
+  function callBack(s: Member, id: string) {
+    accounts.hear(s);
+    if (!accounts.giveBack(s, id)) throw new No("That one isn't waiting anymore.");
+  }
+
+  /** Free money to try things with, once each. It shows up like any other money. */
+  const tooEager = often(3, DAY / 24);
+  function practice(s: Member) {
+    accounts.hear(s);
+    const { practice: give } = house, now = Date.now();
+    if (!give) throw new No("Nothing is free here. This is real money.");
+    if (s.me.practised) throw new No("You had your practice money already.");
+    if (members().filter((x) => now - (x.me.practised ?? 0) < DAY).length >= PRACTICES_A_DAY) throw new No("That's all the practice money for today. Try again tomorrow.");
+    if (tooEager(s.id)) throw new Busy();
+    s.me.practised = now;
+    accounts.touch(s);
+    void accounts.walletOf(s).then((w) => give(w.account, PRACTICE)).catch((e) => {
+      console.warn(`pennywise: practice money: ${(e as Error).message}`);
+      delete s.me.practised;
+      accounts.say(s, "The practice money didn't come. Try again in a minute.");
+    });
+  }
+
   // ---------- money in and out ----------
 
   const looking = new Map<string, number>();
@@ -280,22 +375,25 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     looking.set(s.id, now);
     const { count } = s.moves, held = await house.holds(s.wallet.account);
     if (s.moves.count !== count || accounts.moving(s)) return;
-    const { balance, euros } = s.account, more = { dollars: held.dollars - balance, euros: held.euros - euros };
+    // what is set aside is still there, but it is neither news nor theirs to spend
+    const { balance, euros } = s.account, theirs = Math.max(0, held.dollars - total(s.account.held));
+    const more = { dollars: theirs - balance, euros: held.euros - euros };
     if (!more.dollars && !more.euros) return void seen.delete(s.id);
     const what = `${held.dollars} ${held.euros} ${count}`;
     if (seen.get(s.id) !== what) return void seen.set(s.id, what);
     seen.delete(s.id);
-    s.account = { ...s.account, balance: held.dollars, euros: held.euros };
+    s.account = { ...s.account, balance: theirs, euros: held.euros };
     if (more.dollars >= NEWS) came(s, more.dollars);
     if (more.euros >= NEWS) came(s, 0, more.euros);
     accounts.touch(s);
   }
   const came = (s: Member, cents: Cents, eurCents?: Cents) =>
-    accounts.add(s, { id: s.nextLine++, kind: "money", dir: "in", name: "", cents, ...(eurCents != null ? { eurCents } : {}), status: "landed", outside: true });
+    accounts.add(s, { id: s.nextLine++, kind: "money", dir: "in", at: Date.now(), name: "", cents, ...(eurCents != null ? { eurCents } : {}), status: "landed", outside: true });
 
   const carried = new Map<string, number[]>();
   /** Brings in what is waiting at somebody's door, then looks. */
   async function fetch(s: Member, every?: number) {
+    await names.pickUp(s);
     const now = Date.now(), lately = (carried.get(s.id) ?? []).filter((t) => now - t < DAY);
     if (s.me.door && s.wallet && (lately.length < CARRIES || now - lately.at(-1)! > DAY / 24) && (await house.carryIn(s.wallet))) carried.set(s.id, [...lately, now]);
     await look(s, every);
@@ -334,6 +432,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   let turn = 0;
   function rounds(every = 3_000) {
     const t = setInterval(() => {
+      accounts.sweep();
       const all = members(), s = all[turn++ % all.length];
       if (s) void (async () => {
         await fetch(s, 0);
@@ -346,16 +445,22 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     return () => clearInterval(t);
   }
 
-  const view = (s: Member) => ({
-    ...accounts.view(s),
+  /** Where a friend can be found by the username they were found by, whatever it is now. */
+  const foundBy = (them: Member, h?: Handle) => { const now = h && handlesOf(them).find((x) => x.app === h.app); return now ? { handle: bare(now) } : {}; };
+  const view = (s: Member, claim?: string) => ({
+    ...accounts.view(s), apps: names.apps(), claim: names.claim(claim, handlesOf(s)),
     me: {
-      name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros,
-      people: accounts.peopleOf(s).map((p) => ({ id: p.id.slice(2), name: p.name })),
+      name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), practised: !!s.me.practised,
+      people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...foundBy(them, f.handle) }] : []; }),
     },
   });
 
-  return { first, from, room, comeIn, signIn, signOut, byKey, letIn, ask: () => questions.ask(), invite, accept, remove, setName, setCoin, setLimit, add, out, look, fetch, rounds, view };
+  return {
+    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, ask: () => questions.ask(), invite, accept, remove, setName, setLook, setCoin, setLimit,
+    pay, callBack, practice, add, out, look, fetch, rounds, view, names,
+  };
 }
 export type Members = ReturnType<typeof createMembers>;
 export type MemberView = ReturnType<Members["view"]>;
-export type Guest = { guest: { from?: string; invited: boolean; spent?: boolean; closed?: boolean } };
+export type Guest = { guest: ReturnType<Members["guest"]> & { telegram?: string; email?: { google: boolean; code: boolean } } };
+export type { From, Look };

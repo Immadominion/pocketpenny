@@ -2,6 +2,10 @@
    their own, Ada adds money from a wallet outside, pays Ben, and Ben takes his out again.
    In between, somebody tries what they should not be able to, the plug is pulled in the
    middle of a payment, and our own file is lost. In the end the ledger has the last word.
+   Then the door is opened, and Eve comes in by herself, with money to practise with.
+
+   Claiming is not in here. It takes a username in another app, and there is no way around
+   that, not even for us: lib/accounts/held.test.ts and lib/telegram/claim.test.ts have it.
 
    npm run build
    npm run people
@@ -36,11 +40,11 @@ class Phone {
     return { clientDataJSON: b64(client), authenticatorData: b64(about), signature: b64(sign("sha256", Buffer.concat([about, sha(client)]), this.key)) };
   }
   /** What the page would ask. Answers with the status too, because some of this is meant to be refused. */
-  async ask(body, { query = "", invitation } = {}) {
+  async ask(body, { query = "", invitation, claim } = {}) {
     for (let n = 0; ; n++) {
       try {
         const r = await fetch(`${HERE}/api/account${query}`, {
-          method: body ? "POST" : "GET", headers: { cookie: this.cookie, origin: HERE, "content-type": "application/json", ...(invitation ? { "x-invitation": invitation } : {}) },
+          method: body ? "POST" : "GET", headers: { cookie: this.cookie, origin: HERE, "content-type": "application/json", ...(invitation ? { "x-invitation": invitation } : {}), ...(claim ? { "x-claim": claim } : {}) },
           ...(body ? { body: JSON.stringify({ seen: this.view?.waiting?.id, ...body }) } : {}),
         });
         this.cookie = r.headers.get("set-cookie")?.split(";")[0] ?? this.cookie;
@@ -114,10 +118,12 @@ async function compare() {
   for (const row of db.prepare("SELECT value FROM kept WHERE kind = 'account'").all()) {
     const { me, wallet, account } = JSON.parse(row.value), cents = async (coin) => Math.floor(Number(await balanceOf(coin.contract, wallet.account)) / 100_000);
     const [holds, euros] = [await cents(net.dollar), await cents(net.euro)];
+    // what waits for somebody is still in there
+    const waits = account.held.reduce((sum, h) => sum + h.cents, 0);
     // each payment lands rounded down to a cent, so the ledger may be a cent ahead for each. Never behind
-    const right = [holds - account.balance, euros - account.euros].every((ahead) => ahead >= 0 && ahead <= account.got.length);
+    const right = [holds - account.balance - waits, euros - account.euros].every((ahead) => ahead >= 0 && ahead <= account.got.length);
     if (!right) wrong++;
-    console.log(`${right ? "Right" : "WRONG"}: ${me.name} has $${account.balance / 100} and €${account.euros / 100} says our file, $${holds / 100} and €${euros / 100} says the ledger. ${account.sent.length} sent, ${account.got.length} got.`);
+    console.log(`${right ? "Right" : "WRONG"}: ${me.name} has $${account.balance / 100}${waits ? `, $${waits / 100} set aside,` : ""} and €${account.euros / 100} says our file, $${holds / 100} and €${euros / 100} says the ledger. ${account.sent.length} sent, ${account.got.length} got.`);
   }
   db.close();
   return wrong;
@@ -135,7 +141,8 @@ async function ourKey(from, to, cents) {
 const ada = new Phone("Ada"), ben = new Phone("Ben"), eve = new Phone("Eve");
 let outside;
 try {
-  await start();
+  // only with an invitation, like with real money
+  await start({ PENNYWISE_OPEN: "no" });
   await open();
   // only now: before we open, nobody has made the euros it wants to hold
   const wallet = walletWith(60);
@@ -199,7 +206,8 @@ try {
   await pause(700);
   await stop();
   log = "";
-  await start();
+  // open to anybody, and to a username in an app. The keys are made up, so nobody could sign in there
+  await start({ X_CLIENT_ID: "made up", X_CLIENT_SECRET: "made up" });
   await ada.until((x) => !x.moving && x.balance === 1_900, "the payment the stop cut in two", 120);
   check(true, "the plug was pulled in the middle of a payment, and it went out once");
 
@@ -209,6 +217,34 @@ try {
   check((await eve.ask({ do: "sign in", credentialId: ada.passkey.credentialId, answer: eve.signs(q) })).status !== 200, "nobody signs in as Ada without her passkey");
   await ada.must({ do: "sign in", credentialId: ada.passkey.credentialId, answer: ada.signs(q) });
   check(ada.view.balance === 1_900, "Ada does");
+
+  if ((await eve.join()).status !== 200) throw new Error("Eve could not get in, and it is open");
+  await eve.until((x) => x.me.ready, "an account");
+  check(true, "now that it is open, Eve comes in without an invitation");
+  await eve.must({ do: "practice money" });
+  check((await eve.ask({ do: "practice money" })).status === 422, "practice money comes once");
+  await eve.until((x) => x.balance === 2_000, "her practice money", 180);
+  check(true, "$20 to practise with is hers, on the ledger");
+
+  const leo = { app: "x", name: "made_up_leo" }, aside = async (cents) => {
+    await eve.must({ do: "pay", to: leo, cents, note: "lunch" });
+    await eve.must({ do: "yes", id: eve.view.waiting.id });
+    return eve.view.held[0];
+  };
+  const held = await aside(500);
+  check(eve.view.balance === 1_500 && held.cents === 500 && !eve.view.moving, "$5 for somebody who is not here is set aside, and goes nowhere", eve.view.balance);
+  const link = await new Phone("Leo").ask(undefined, { claim: held.code });
+  check(link.guest.claim?.state === "waiting" && link.guest.claim.from === "Eve" && !link.guest.proved, "the link says who it is from, and opens nothing");
+  await eve.must({ do: "call back", id: held.id });
+  check(eve.view.balance === 2_000 && !eve.view.held.length, "called back, it is hers again", eve.view.balance);
+  await aside(700);
+  await pause(12_000);
+  await eve.ask(undefined, { query: "?watch" });
+  await pause(6_000);
+  await eve.ask(undefined, { query: "?watch" });
+  await pause(2_000);
+  await eve.ask();
+  check(eve.view.balance === 1_300 && eve.view.lines.filter((l) => l.outside).length === 1, "what is set aside is never told as money that came in", eve.view.balance);
 
   await stop();
   check(!(await compare()), "we and the ledger agree on everybody's money");

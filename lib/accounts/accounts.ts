@@ -5,13 +5,17 @@
    Every change is written down before anyone is told about it, so a restart goes
    on from the same chat, the same account and the same payment. */
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
-  handleButton, handleOther, handleText, newAccount, readBack, receive, sendApart, settle, settled, today, tooMuch, type Account, type Leg, type Outcome, type Sent,
+  fillIn, forSomebody, handleButton, handleOther, handleText, letGo, newAccount, readBack, receive, sendApart, settle, settled, takeBack, today, tooMuch,
+  type Account, type Held, type Leg, type Outcome, type Sent,
 } from "../brain/brain.ts";
+import { fitting } from "../brain/names.ts";
 import { much } from "../brain/say.ts";
+import { shown, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
-import type { Cents } from "../money.ts";
+import { lookOf, type Look, type Tag } from "../looks.ts";
+import { usd, type Cents } from "../money.ts";
 import type { Wallet } from "../pay/house.ts";
 import type { Why } from "../pay/once.ts";
 import type { Challenge, FaceAnswer, Order, Result, Tell } from "../pay/send.ts";
@@ -31,19 +35,37 @@ export type Line =
     }
   | {
       id: number; kind: "money"; dir: "out" | "in"; name: string; cents: Cents; eurCents?: Cents; note?: string;
-      status: Sent["status"]; receipt?: string;
+      /** "held" is set aside for somebody who is not here yet, and "back" is that same money when it is theirs again */
+      status: Sent["status"] | "held" | "back"; receipt?: string;
+      /** missing on lines from before we wrote it down */
+      at?: number;
+      /** the friend on the other side, by the id the page knows them by */
+      person?: string;
+      /** the username it was sent to, before anybody here had it, and the code of the link to it */
+      to?: Handle; code?: string;
+      /** what they said it was for. Nobody else sees it. */
+      said?: Said;
       /** euros that were theirs already: `eurCents` left, and no dollars did */
       coin?: "EUR";
       /** it came from outside, and nobody said from whom */
       outside?: true;
     };
 
+export type MoneyLine = Extract<Line, { kind: "money" }>;
+/** `voice`: we have the sound too. */
+export type Said = { words: string; tag: Tag; seconds: number; wave: number[]; voice?: true };
+
 /** "group": it was asked for in a group, so the group hears how it ends. */
 export type Via = "telegram" | "imessage" | "group";
 export type View = {
   balance: Cents;
   dailyLimit: Cents;
-  waiting: { id: string; needs: "yes" | "face" } | null;
+  waiting: {
+    id: string; needs: "yes" | "face";
+    legs: { name: string; cents: Cents; eurCents?: Cents; coin?: "EUR"; note?: string; out?: string; person?: string; look?: Look; to?: Handle }[];
+  } | null;
+  /** set aside for people who are not here yet, newest first */
+  held: Pick<Held, "id" | "to" | "cents" | "note" | "at" | "until" | "code" | "told">[];
   lines: Line[];
   /** something is on its way, so look again soon */
   moving: boolean;
@@ -67,8 +89,10 @@ export type Money = {
 };
 
 /** Payments approved together. Kept until the chat has heard how every one of them ended. */
-type Job = { pay: { id: string; line: number }[]; face: boolean; via?: Via; why?: Why; said?: boolean; /** the accounts it is going to */ into?: string[] };
+type Job = { pay: { id: string; line: number }[]; face: boolean; via?: Via; why?: Why; said?: boolean; /** the accounts it is going to */ into?: string[]; /** it was set aside, and somebody claimed it */ claimed?: true };
 export type Passkey = { credentialId: string; publicKey: string };
+/** A username somebody showed us they have. `uid` is what that app itself calls the person for good, because a username can pass to somebody else. */
+export type Proved = Handle & { uid?: string };
 
 export type Me = {
   /** what they told us to call them, and what friends hear */
@@ -78,7 +102,13 @@ export type Me = {
   /** their account grows from this */
   salt: string;
   /** who they can pay, by the name they picked for them */
-  friends: { chat: string; name: string }[];
+  friends: { chat: string; name: string; /** the username they were found by */ handle?: Handle }[];
+  /** the usernames that are theirs. Each is on one account only */
+  handles?: Proved[];
+  /** until they pick one, it follows from their name */
+  look?: Look;
+  /** when they were given money to practise with */
+  practised?: number;
   /** the address money can come in by, once they asked for one */
   door?: string;
   /** the one who opened Pennywise, who may bring in as many as there is room for */
@@ -109,6 +139,8 @@ export type Member = Kept & {
   /** payments from one account go one after another */
   work: Promise<void>;
   face?: { draftId: string; challenges: Challenge[] };
+  /** their daily limit is being changed right now, so nothing more is set aside under the old one */
+  limiting?: boolean;
   /** goes up whenever money sets off from here or to here, or gets there. `at` is when it last did. */
   moves: { count: number; at: number };
 };
@@ -119,7 +151,11 @@ const written = ({ id, ref, seen, me, passkey, account, wallet, lines, nextLine,
 export class Busy extends Error { name = "PennywiseBusy"; }
 export const isBusy = (e: unknown) => e instanceof Error && e.name === "PennywiseBusy";
 
-const MOST_LINES = 400;
+/** Words go first, half of them at a time. What happened to money is kept far longer. */
+const MOST_LINES = 400, MOST_MONEY = 5_000;
+/** what the page is sent: the newest of everything, and more of what is about money */
+const SHOWN = 200, SHOWN_MONEY = 400;
+export const MOST_FRIENDS = 50;
 /** the most a plain yes may ever send in a day. The account itself refuses more */
 export const MOST_A_DAY: Cents = 5_000;
 /** a yes from before a restart still counts for this long, if nothing was signed yet */
@@ -133,11 +169,20 @@ const WHY: Record<Why, string> = {
   away: "I was away for a bit.",
 };
 const KIND = "account";
+/** What a sound is filed under. */
+export const VOICE = "voice";
+export const voiceOf = (s: { id: string }, line: number) => `${s.id} ${line}`;
+
+export const lookFor = (me: Me): Look => me.look ?? lookOf(me.name);
+export const handlesOf = (s: { me: Me }): Proved[] => s.me.handles ?? [];
+/** It can still change, so it is never thrown away. */
+const isOpen = (l: MoneyLine) => l.status === "going" || l.status === "unsure" || l.status === "held";
 
 export function createAccounts(money: Money, keep: Keep) {
   const all = new Map<string, Member>();
   const codes = createCodes(keep);
   const watchers: ((s: Member) => void)[] = [];
+  const setAside: ((s: Member, h: Held) => void)[] = [];
 
   // ---------- written down ----------
 
@@ -179,7 +224,13 @@ export function createAccounts(money: Money, keep: Keep) {
 
   function add(s: Member, line: Line) {
     s.lines.push(line);
-    if (s.lines.length > MOST_LINES) s.lines = s.lines.slice(-MOST_LINES / 2);
+    const words = s.lines.length > MOST_LINES ? s.lines.filter((l) => l.kind === "text") : [];
+    if (words.length > MOST_LINES) { const from = words.at(-MOST_LINES / 2)!.id; s.lines = s.lines.filter((l) => l.kind === "money" || l.id >= from); }
+    if (s.lines.length > MOST_MONEY) {
+      const over = new Set<Line>(s.lines.filter((l) => l.kind === "money").slice(0, -MOST_MONEY).filter((l) => !isOpen(l)));
+      if (over.size) s.lines = s.lines.filter((l) => !over.has(l));
+      for (const l of over) if (l.kind === "money" && l.said?.voice) keep.drop(VOICE, voiceOf(s, l.id));
+    }
     touch(s);
   }
   const say = (s: Member, text: string, via?: Via, asks?: string) =>
@@ -192,6 +243,14 @@ export function createAccounts(money: Money, keep: Keep) {
     s.account = o.account;
     touch(s);
     o.say.forEach((text, i) => say(s, text, via, i === o.say.length - 1 ? o.account.draft?.id : undefined));
+  }
+
+  /** What an answer changes, said and done. */
+  function act(s: Member, o: Outcome, via?: Via) {
+    if (o.held && s.limiting) throw new Busy();
+    if (o.held) { s.account = o.account; putAside(s, o.held, via); }
+    reply(s, o, via);
+    if (o.pay) release(s, o.pay, via);
   }
 
   /** Everything a person does comes through here first. */
@@ -230,8 +289,7 @@ export function createAccounts(money: Money, keep: Keep) {
     // no rate means no promise about euros
     if (!m.fresh && (o.pay ?? o.account.draft?.legs)?.some((l) => l.person.currency === "EUR"))
       return void say(s, `${NO_LINE} Nothing has left your account.`, via);
-    reply(s, o, via);
-    if (o.pay) release(s, o.pay, via);
+    act(s, o, via);
   }
 
   /** A picture, a forward, an edit: it is said so, and a waiting payment keeps waiting. */
@@ -244,9 +302,28 @@ export function createAccounts(money: Money, keep: Keep) {
     hear(s);
     prune(s);
     if (s.account.draft?.id === id) typed(s, does === "yes" ? "Yes" : "Not now", via);
-    const o = handleButton(s.account, { does, id });
-    reply(s, o, via);
-    if (o.pay) release(s, o.pay, via);
+    act(s, handleButton(s.account, { does, id }), via);
+  }
+
+  /** A payment whose parts were filled in on the page. It is read back like one that was typed, and takes the place of any that was waiting.
+      What stops it comes back in words. */
+  async function pay(s: Member, to: { chat: string } | { to: Handle }, cents: Cents, note?: string): Promise<string | undefined> {
+    hear(s);
+    s.account = { ...s.account, draft: null, open: null };
+    walletOf(s).catch(() => {});
+    const m = await money.market();
+    // looked at only now: they may have done something else while we waited
+    s.account = today(s.account);
+    let o: Outcome | { why: string };
+    if ("to" in to) o = forSomebody(s.account, { to: to.to, code: randomBytes(16).toString("base64url"), cents, note });
+    else {
+      const person = peopleOf(s).find((p) => p.id === `m ${to.chat}`);
+      if (!person) return "I don't know them anymore.";
+      if (!m.fresh && person.currency === "EUR") return `${NO_LINE} Nothing has left your account.`;
+      o = fillIn({ ...s.account, rateMicros: m.rateMicros }, { person, cents, note });
+    }
+    if ("why" in o) return o.why;
+    reply(s, o);
   }
 
   /** A payment to somebody they no longer know is not waiting for anything. */
@@ -254,7 +331,7 @@ export function createAccounts(money: Money, keep: Keep) {
     const { draft } = s.account;
     if (!draft) return;
     const know = new Set(peopleOf(s).map((p) => p.id));
-    if (draft.legs.some((l) => !l.out && !know.has(l.person.id))) s.account = { ...s.account, draft: null };
+    if (draft.legs.some((l) => !l.out && !l.to && !know.has(l.person.id))) s.account = { ...s.account, draft: null };
   }
 
   // ---------- money on its way ----------
@@ -262,8 +339,18 @@ export function createAccounts(money: Money, keep: Keep) {
   const stir = (s: Member) => { s.moves = { count: s.moves.count + 1, at: Date.now() }; };
   /** Where a friend's money goes, and who they hear it is from: whatever they call the sender. */
   function intoOf(s: Member, person: Person): NonNullable<Sent["into"]> {
-    const chat = person.id.replace(/^m /, ""), them = find(chat);
-    return { chat, from: them?.me.friends.find((f) => f.chat === s.id)?.name ?? s.me.name, account: them?.wallet?.account };
+    const chat = person.id.replace(/^m /, ""), them = find(chat), known = them?.me.friends.find((f) => f.chat === s.id)?.name;
+    return { chat, from: known ?? s.me.name, account: them?.wallet?.account, ...(them && !known ? { meet: true as const } : {}) };
+  }
+  /** From now on they can pay them, under a name that gets in nobody's way. What they call them already stays.
+      Nothing when they know too many people, or no name fits. */
+  function befriend(s: Member, them: Member, handle?: Handle): string | undefined {
+    const known = s.me.friends.find((f) => f.chat === them.id);
+    if (known) { if (handle) known.handle = handle; touch(s); return known.name; }
+    const name = s.me.friends.length < MOST_FRIENDS ? fitting(them.me.name || "Friend", s.me.friends.map((f) => f.name)) : undefined;
+    if (name) s.me.friends.push({ chat: them.id, name, ...(handle ? { handle } : {}) });
+    touch(s);
+    return name;
   }
   const orderOf = (s: Member, id: string, l: Leg, to: string): Order =>
     ({ id: `${s.ref}.${id}`, to, cents: l.cents, eurCents: l.eurCents, ...(l.coin ? { coin: l.coin } : {}) });
@@ -272,19 +359,24 @@ export function createAccounts(money: Money, keep: Keep) {
   function release(s: Member, pay: Sent[], via?: Via, byFace?: ByFace) {
     for (const p of pay) if (!p.out) p.into ??= intoOf(s, p.person);
     const into = [...new Set(pay.flatMap((p) => p.into?.chat ?? []))];
-    for (const x of [s, ...into.map(find)]) if (x) stir(x);
-    const job: Job = {
+    setOff(s, {
       face: !!byFace, via, ...(into.length ? { into } : {}),
       pay: pay.map((p) => {
         const line = s.nextLine++;
         add(s, {
-          id: line, kind: "money", dir: "out", name: p.person.name,
+          id: line, kind: "money", dir: "out", at: p.at, name: p.person.name, ...friendIn(p.person),
           cents: p.cents, eurCents: p.eurCents, note: p.note, status: "going", ...(p.coin ? { coin: p.coin } : {}),
         });
         return { id: p.id, line };
       }),
-    };
+    }, byFace);
+  }
+  /** Only a friend. Somebody paid in a group has an account here too, and which one is nobody's business. */
+  const friendIn = (p: Person) => (p.id.startsWith("m ") ? { person: p.id.slice(2) } : {});
+  function setOff(s: Member, job: Job, byFace?: ByFace) {
+    for (const x of [s, ...(job.into ?? []).map(find)]) if (x) stir(x);
     s.jobs.push(job);
+    touch(s);
     run(s, job, byFace);
   }
 
@@ -303,7 +395,7 @@ export function createAccounts(money: Money, keep: Keep) {
   }
 
   /** The payment itself. One that was signed is carried on, never signed again. */
-  async function pay(s: Member, p: Sent, i: number, tell: Tell, byFace?: ByFace, again = false): Promise<Result> {
+  async function deliver(s: Member, p: Sent, i: number, tell: Tell, byFace?: ByFace, again = false): Promise<Result> {
     const wallet = await walletOf(s).catch(() => undefined);
     if (!wallet) return { status: "failed", why: "no line" };
     if (p.into && !p.into.account) {
@@ -317,37 +409,40 @@ export function createAccounts(money: Money, keep: Keep) {
     save(s);
     if (money.begun(order.id)) return money.carryOn(wallet, order, tell);
     if (p.face) return byFace ? byFace.challenges[i].send(byFace.answers[i], tell) : { status: "failed", why: "away" };
-    if (again && Date.now() - p.at > WARM) return { status: "failed", why: "away" };
+    // a yes grows old. What somebody claimed is theirs, however long we were away
+    if (again && !p.held && Date.now() - p.at > WARM) return { status: "failed", why: "away" };
     return money.sendOnYes(wallet, order, tell);
   }
 
   async function carryAll(s: Member, job: Job, byFace?: ByFace, again = false) {
-    const { via } = job;
+    const { via } = job, quiet = !!job.claimed;
     const now = (id: string) => s.account.sent.find((x) => x.id === id)!;
     const mark = ({ id, line }: Job["pay"][number], status: Sent["status"], r?: Extract<Result, { status: "landed" }>) => {
-      const shown = s.lines.find((l) => l.id === line);
-      if (shown?.kind === "money") Object.assign(shown, { status, receipt: r?.receipt, eurCents: r?.eurCents ?? shown.eurCents });
+      const row = s.lines.find((l) => l.id === line);
+      // what somebody claimed and did not get is set aside for them again, in the same step
+      if (row?.kind === "money") Object.assign(row, { status: quiet && status === "failed" ? "held" : status, receipt: r?.receipt, eurCents: r?.eurCents ?? row.eurCents });
       s.account = settle(s.account, [{ id, status, eurCents: r?.eurCents, receipt: r?.receipt }]);
       touch(s);
     };
-    const patience = setTimeout(() => say(s, "One moment.", via), 9_000).unref();
+    // whoever sent what is claimed now did so days ago, and is not waiting for an answer
+    const patience = quiet ? undefined : setTimeout(() => say(s, "One moment.", via), 9_000).unref();
     let late: NodeJS.Timeout | undefined;
     try {
       for (const [i, part] of job.pay.entries()) {
         const p = now(part.id);
         // they heard about this one before a restart
         if (p.status === "landed" || p.status === "failed") continue;
-        late = setTimeout(() =>
+        late = quiet ? undefined : setTimeout(() =>
           say(s, `This is taking a while. The ${much([p])} to ${p.person.name} hasn't left yet. I'm still trying.`, via), 25_000).unref();
         const tell: Tell = {
           leaving: () => clearTimeout(late),
           slow() {
             if (now(part.id).status === "unsure") return;
             mark(part, "unsure");
-            say(s, `The network is slow. I don't know yet if ${p.person.name} has it. I'll text you when I do.`, via);
+            if (!quiet) say(s, `The network is slow. I don't know yet if ${p.person.name} has it. I'll text you when I do.`, via);
           },
         };
-        const result = await pay(s, p, i, tell, byFace, again);
+        const result = await deliver(s, p, i, tell, byFace, again);
         clearTimeout(late);
         if (result.status === "failed") { job.why = result.why; mark(part, "failed"); continue; }
         // theirs first: stopped between the two, this one is looked up again, and they still get it once
@@ -359,11 +454,12 @@ export function createAccounts(money: Money, keep: Keep) {
     const done = job.pay.map(({ id }) => now(id)), failed = done.filter((x) => x.status === "failed");
     if (!job.said) {
       job.said = true;
-      if (!failed.length || failed.length < done.length) say(s, settled(done), via);
+      if (quiet) { if (!failed.length) say(s, `${done[0].person.name} has your ${much(done)}.`, via); }
+      else if (!failed.length || failed.length < done.length) say(s, settled(done), via);
       else say(s, `${WHY[job.why ?? "refused"]} Your ${much(failed)} never left.`, via);
     }
     // a group asks for a new yes in the group
-    if (failed.length && via !== "group") await offerAgain(s, failed, via);
+    if (failed.length && !quiet && via !== "group") await offerAgain(s, failed, via);
   }
 
   /** What did not go is read back once more, at today's rate, unless they have moved on. */
@@ -403,9 +499,58 @@ export function createAccounts(money: Money, keep: Keep) {
     // a payment's own number only counts for its sender: everybody's first one is 1.0
     const to = find(p.into!.chat), id = `${s.ref}.${p.id}`;
     if (!to || to.account.got.some((g) => g.id === id)) return;
-    to.account = receive(to.account, { id, from: p.into!.from, cents: p.cents, eurCents, note: p.note, at: Date.now() });
-    add(to, { id: to.nextLine++, kind: "money", dir: "in", name: p.into!.from, cents: p.cents, eurCents, note: p.note, status: "landed" });
+    // somebody new to them is somebody they can pay back from now on
+    const at = Date.now(), from = (p.into!.meet && befriend(to, s)) || p.into!.from, friend = to.me.friends.some((f) => f.chat === s.id);
+    to.account = receive(to.account, { id, from, cents: p.cents, eurCents, note: p.note, at });
+    add(to, { id: to.nextLine++, kind: "money", dir: "in", at, name: from, ...(friend ? { person: s.id } : {}), cents: p.cents, eurCents, note: p.note, status: "landed" });
     save(to);
+  }
+
+  // ---------- set aside for somebody who is not here yet ----------
+
+  const lineOf = (s: Member, h: Held) => s.lines.find((l): l is MoneyLine => l.kind === "money" && l.code === h.code);
+  /** On a yes. Nothing is signed and nothing moves: it waits in their own account, and we only write down who it is for. */
+  function putAside(s: Member, h: Held, via?: Via) {
+    if (via) h.via = via;
+    add(s, { id: s.nextLine++, kind: "money", dir: "out", at: h.at, name: shown(h.to), cents: h.cents, note: h.note, status: "held", to: h.to, code: h.code });
+    // by then it is on disk
+    queueMicrotask(() => { for (const tell of setAside) try { tell(s, h); } catch (e) { console.error("pennywise:", e); } });
+  }
+
+  /** Somebody claimed it. From here on it is a payment like any other: on disk before anything is signed, and signed once.
+      It leaves the pile in the same step it becomes a payment, so whoever comes second finds nothing there: another claim, the sender calling it back, or its last day. */
+  function handOver(s: Member, id: string, to: Member): boolean {
+    const now = Date.now(), h = s.account.held.find((x) => x.id === id);
+    if (!h || s === to || h.until <= now || (h.claimed && (h.claimed.chat !== to.id || h.claimed.next > now))) return false;
+    // from now on they know each other
+    const person: Person = { id: `m ${to.id}`, name: befriend(s, to, h.to) ?? shown(h.to), currency: "USD" };
+    befriend(to, s);
+    const o = letGo(s.account, id, person, intoOf(s, person), now)!, line = lineOf(s, h);
+    s.account = o.account;
+    if (line) Object.assign(line, { status: "going", name: person.name, person: to.id });
+    setOff(s, { face: false, claimed: true, via: h.via as Via | undefined, into: [to.id], pay: [{ id: o.pay.id, line: line?.id ?? 0 }] });
+    return true;
+  }
+
+  /** Theirs again: they called it back, or nobody came for it in time. False when it is not there to take, because it is on its way or already gone. */
+  function giveBack(s: Member, id: string, late = false): boolean {
+    const o = takeBack(s.account, id);
+    if (!o) return false;
+    const { to, cents, via } = o.held, line = lineOf(s, o.held);
+    s.account = o.account;
+    if (line) line.status = "back";
+    say(s, late ? `${shown(to)} didn't claim it, so your ${usd(cents)} is back.` : `Your ${usd(cents)} for ${shown(to)} is back.`, via as Via | undefined);
+    return true;
+  }
+  /** What nobody claimed in time goes back by itself. */
+  function sweep(now = Date.now()) {
+    for (const s of all.values()) for (const h of s.account.held) if (h.until <= now) giveBack(s, h.id, true);
+  }
+  /** We wrote to them ourselves, so the sender need not. */
+  function told(s: Member, id: string) {
+    if (!s.account.held.some((h) => h.id === id)) return;
+    s.account = { ...s.account, held: s.account.held.map((h) => (h.id === id ? { ...h, told: true as const } : h)) };
+    touch(s);
   }
 
   // ---------- Face ID ----------
@@ -445,11 +590,22 @@ export function createAccounts(money: Money, keep: Keep) {
 
   /** Money on its way from here, or to here. */
   const moving = (s: Member) => s.jobs.length > 0 || [...all.values()].some((x) => x.jobs.some((j) => j.into?.includes(s.id)));
+  function shownOf(lines: Line[]) {
+    const from = lines.at(-SHOWN)?.id ?? 0, money = lines.filter((l) => l.kind === "money").at(-SHOWN_MONEY)?.id ?? 0;
+    return lines.length <= SHOWN ? lines : lines.filter((l) => l.id >= from || (l.kind === "money" && l.id >= money));
+  }
   const view = (s: Member): View => ({
     balance: s.account.balance,
     dailyLimit: s.account.dailyLimit,
-    waiting: s.account.draft && { id: s.account.draft.id, needs: s.account.draft.needs },
-    lines: s.lines.slice(-200),
+    waiting: s.account.draft && {
+      id: s.account.draft.id, needs: s.account.draft.needs,
+      legs: s.account.draft.legs.map(({ person: p, cents, eurCents, coin, note, out, to }) => {
+        const { person } = friendIn(p), them = find(person);
+        return { name: p.name, cents, eurCents, coin, note, out, to, ...(them ? { person, look: lookFor(them.me) } : {}) };
+      }),
+    },
+    held: s.account.held.map(({ id, to, cents, note, at, until, code, told }) => ({ id, to, cents, note, at, until, code, ...(told ? { told } : {}) })).reverse(),
+    lines: shownOf(s.lines),
     moving: moving(s),
     linked: s.linked?.name,
   });
@@ -485,7 +641,7 @@ export function createAccounts(money: Money, keep: Keep) {
 
   // ---------- after a restart ----------
 
-  for (const [id, k] of keep.all<Kept>(KIND)) all.set(id, { ...k, texts: [], work: Promise.resolve(), moves: { count: 0, at: Date.now() } });
+  for (const [id, k] of keep.all<Kept>(KIND)) all.set(id, { ...k, account: newAccount(k.account), texts: [], work: Promise.resolve(), moves: { count: 0, at: Date.now() } });
   for (const s of all.values()) {
     for (const job of s.jobs) run(s, job, undefined, true);
     // somebody whose account was being opened when the last server stopped
@@ -493,12 +649,14 @@ export function createAccounts(money: Money, keep: Keep) {
   }
 
   return {
-    find, all: () => [...all.values()], enroll, peopleOf, walletOf, save, touch, add, say, reply, hear, text, other, button, cannotSend, give, faceAsk, faceSend, limit,
+    find, all: () => [...all.values()], enroll, peopleOf, walletOf, save, touch, add, say, reply, hear, text, other, button, pay, cannotSend, give, befriend, handOver, giveBack, sweep, told, faceAsk, faceSend, limit,
     moving, view, linkCode, codeFor, link, unlink, cutOff, linkedTo,
     /** Gets today's rate ready before anyone asks. */
     warmUp: () => void money.market(),
     /** Called with an account after anything in it changed, once that is on disk. */
     watch: (tell: (s: Member) => void) => void watchers.push(tell),
+    /** Called when somebody set money aside, once that is on disk. */
+    whenHeld: (tell: (s: Member, h: Held) => void) => void setAside.push(tell),
   };
 }
 export type Accounts = ReturnType<typeof createAccounts>;

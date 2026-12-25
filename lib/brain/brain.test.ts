@@ -205,6 +205,17 @@ test("somebody who only has euros hears that they are there", () => {
   assert.match(said(chat({ ...ben, euros: 0 }, "send maya 5")), /^You have \$0\. Add money in the app first\./);
 });
 
+test("a name that is also a word is only a name where one goes", () => {
+  const people = ["Will", "May", "Bill", "Ty", "Maya"].map((name): Person => ({ id: name.toLowerCase(), name, currency: "USD" }));
+  const hears = (text: string) => waiting(handleText(start, people, text, NOW));
+  for (const [text, want] of [
+    ["pay will 20", "will 20"], ["20 to will for lunch", "will 20 lunch"], ["send maya and will 10 each", "maya 10, will 10"], ["bill 5", "bill 5"], ["send ty 5", "ty 5"],
+    ["will you send maya 20", "maya 20"], ["may i send maya 20", "maya 20"], ["send maya 20 and will you tell her", "maya 20"], ["maya 5 ty", "maya 5"],
+  ]) assert.equal(hears(text), want, text);
+  const read = handleText(start, people, "maya 5", NOW);
+  assert.equal(paid(handleText(read.account, people, "yes ty", NOW)), "maya 5", "and thanks is still thanks");
+});
+
 test("a yes works once", () => {
   const o = chat(start, "send maya 20", "yes");
   assert.equal(o.account.balance, 8_000);

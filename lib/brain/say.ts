@@ -30,6 +30,7 @@ export function payment(legs: Leg[]): string {
 
 export function ask(d: Draft, a: Account): string {
   if (d.legs[0].out) return `${payment(d.legs)} It can't come back. Use Face ID.`;
+  if (d.legs[0].to) return `${payment(d.legs)} They aren't here yet, so it waits for them, for a week. Send it?`;
   if (d.needs === "yes") return `${payment(d.legs)} Send it?`;
   const room = a.dailyLimit - a.sentToday;
   return `${payment(d.legs)} That's over your ${usd(a.dailyLimit)} a day. Use Face ID${room > 0 ? `, or make it ${usd(room)} or less` : ""}.`;

@@ -3,10 +3,14 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { isBusy, type Member } from "@/lib/accounts/accounts";
-import { whoIsAsking } from "@/lib/accounts/address";
-import { accounts, members } from "@/lib/accounts/live";
-import { isNo, KEY_DAYS, type Guest } from "@/lib/accounts/members";
+import { asker, fromHere, heldBy, hold, tooMany } from "@/lib/accounts/browser";
+import { accounts, members, voices } from "@/lib/accounts/live";
+import { isNo, type Guest } from "@/lib/accounts/members";
+import { No } from "@/lib/accounts/no";
+import { mail } from "@/lib/apps/live";
+import { keysOf } from "@/lib/apps/signin";
 import { smallBody } from "@/lib/body";
+import { appOf, handleOf, type Handle } from "@/lib/handles";
 import { imessageNumber } from "@/lib/imessage/live";
 import { REAL } from "@/lib/mode";
 import type { FaceAnswer } from "@/lib/pay/send";
@@ -20,49 +24,41 @@ const MAX_BODY = 12_000;
 const HEADERS = { "Cache-Control": "no-store" };
 const no = (status: number, error: string) => NextResponse.json({ error }, { status, headers: HEADERS });
 const str = (v: unknown, max: number) => (typeof v === "string" && v.length > 0 && v.length <= max ? v : undefined);
-const secure = (req: NextRequest) => (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol).startsWith("https");
-/** With that beginning a browser takes the cookie from this address alone, so no site beside ours can put its own in. It needs https, which your own machine does not have. */
-const cookie = (req: NextRequest) => (secure(req) ? "__Host-pennywise" : "pennywise");
-const wordOf = (req: NextRequest) => req.cookies.get(cookie(req))?.value;
-
-const tries = new Map<string, number[]>();
-/** Everything somebody without an account may ask. One address gets a few tries a minute. */
-function tooMany(req: NextRequest) {
-  // with nobody to say who is asking, everybody counts as one, and gets more room
-  const who = whoIsAsking(req.headers) ?? "", most = who ? 20 : 300, now = Date.now(), times = (tries.get(who) ?? []).filter((t) => now - t < 60_000);
-  if (tries.size > 5_000) tries.clear();
-  if (times.length >= most) return true;
-  tries.set(who, [...times, now]);
-  return false;
+/** Words of ours that a page passes on from behind the # of a link. */
+const word = (req: NextRequest, header: string, max: number) => { const v = str(req.headers.get(header), max); return v && /^[\w-]+$/.test(v) ? v : undefined; };
+/** In a header, because hosts write addresses down, and some of these open something. */
+const invitationIn = (req: NextRequest) => str(req.headers.get("x-invitation"), 60), claimIn = (req: NextRequest) => word(req, "x-claim", 40);
+/** That a username is theirs: from our bot's own link, or from when they came back from another app. */
+function ticketIn(req: NextRequest) {
+  const [link, held] = [word(req, "x-ticket", 80), heldBy(req, "in")];
+  return members().names.look(link) ? link : held;
 }
 
-/** Only our own page may speak for somebody. A page somewhere else cannot set either of these host headers. */
-function fromHere(req: NextRequest): boolean {
-  const origin = req.headers.get("origin");
-  if (!origin || !URL.canParse(origin)) return false;
-  const { host } = new URL(origin);
-  return host !== "" && (host === req.headers.get("host") || host === req.headers.get("x-forwarded-host"));
-}
-
-function answer(req: NextRequest, s: Member | undefined, extra: object = {}, word = wordOf(req)) {
-  // in a header, because hosts write addresses down, and this opens an account
-  const code = str(req.headers.get("x-invitation"), 60), from = code ? members().from(code, !s) : undefined;
-  const invitation = code ? { invitation: from ? { from: from.from } : { spent: true } } : {};
-  // our number is only told to somebody who came with the invitation to iMessage
-  const imessage = req.nextUrl.searchParams.has("imessage") ? imessageNumber() : undefined;
-  const body = s
-    ? { ...members().view(s), telegram: telegramName(), imessage, ...invitation, ...extra }
-    : { guest: { invited: !!from, from: from?.from, spent: !!code && !from, closed: !members().room() }, ...extra } satisfies Guest;
+/** `key` lets this browser in from now on. */
+function answer(req: NextRequest, s: Member | undefined, extra: object = {}, { key = heldBy(req), ticket = ticketIn(req) }: { key?: string; ticket?: string } = {}) {
+  const m = members(), code = invitationIn(req), claim = claimIn(req), telegram = telegramName();
+  /** the two ways an address can be shown to be somebody's */
+  const email = { google: !!keysOf("email"), code: !!mail() };
+  let body: object;
+  if (s) {
+    const from = code ? m.from(code) : undefined, invitation = code ? { invitation: from ? { from: from.from } : { spent: true } } : {};
+    // our number is only told to somebody who came with the invitation to iMessage
+    const imessage = req.nextUrl.searchParams.has("imessage") ? imessageNumber() : undefined;
+    body = { ...m.view(s, claim), telegram, imessage, email, ...invitation, ...extra };
+  } else body = { guest: { ...m.guest({ code, ticket, claim }), telegram, email }, ...extra } satisfies Guest;
   const res = NextResponse.json(body, { headers: HEADERS });
-  // anything but a plain http visit, which only happens on your own machine or network
-  if (s && word) res.cookies.set(cookie(req), word, { httpOnly: true, sameSite: "lax", path: "/", maxAge: KEY_DAYS * 86_400, secure: secure(req) });
+  if (s && key) hold(req, res, "", key);
+  // it counted, or it never will
+  if (heldBy(req, "in") && (s || !m.names.look(heldBy(req, "in")))) hold(req, res, "in", null);
   return res;
 }
 
 export function GET(req: NextRequest) {
-  const s = members().byKey(wordOf(req));
+  const s = members().byKey(heldBy(req));
   if (s) {
     accounts().warmUp();
+    // a username they just showed us goes on their account
+    members().names.redeem(s, ticketIn(req));
     // behind the reply: what came in is told the next time the page asks
     void members().fetch(s, req.nextUrl.searchParams.has("watch") ? 4_000 : 10_000).catch((e) => console.warn(`pennywise: looking for money: ${(e as Error).message}`));
   }
@@ -84,7 +80,7 @@ export async function POST(req: NextRequest) {
   try { body = JSON.parse(raw); } catch { return no(400, "not understood"); }
   if (!body || typeof body !== "object") return no(400, "not understood");
 
-  const s = members().byKey(wordOf(req));
+  const s = members().byKey(heldBy(req));
   try { return s ? await inside(req, s, body) : await atTheDoor(req, body); }
   catch (e) {
     // these are for their eyes, in our words
@@ -105,20 +101,57 @@ async function atTheDoor(req: NextRequest, body: Body) {
     // a passkey belongs to one address for good, so none is made anywhere else
     if (REAL && new URL(origin).host !== new URL(SITE_URL).host) return no(403, "not from here");
     const publicKey = str(body.publicKey, 400), name = str(body.name, 40), code = str(body.from, 60);
-    if (!credentialId || !publicKey || !name || !code) return no(400, "not understood");
-    const made = m.comeIn({ code, name, coin: coinOf(body.coin), credentialId, publicKey, origin, answer: signed(body.answer) });
-    return answer(req, made, {}, m.letIn(made));
+    if (!credentialId || !publicKey || !name) return no(400, "not understood");
+    const made = m.comeIn({ code, ticket: ticketIn(req), name, look: body.look, coin: coinOf(body.coin), credentialId, publicKey, origin, answer: signed(body.answer) });
+    return answer(req, made, {}, { key: m.letIn(made) });
   }
   if (body.do === "sign in" && credentialId) {
     const back = await m.signIn(credentialId, origin, signed(body.answer));
-    return answer(req, back, {}, m.letIn(back));
+    // they came with a username that is on this account, and maybe with money waiting for it
+    m.names.redeem(back, ticketIn(req));
+    return answer(req, back, {}, { key: m.letIn(back) });
+  }
+  if (body.do === "prove") return prove(req, body);
+  if (body.do === "code") {
+    const ticket = m.names.ticket(codeFrom(req, body)), res = answer(req, undefined, {}, { ticket });
+    hold(req, res, "in", ticket);
+    hold(req, res, "code", null);
+    return res;
   }
   return no(410, "gone");
 }
 
+/** Where somebody goes to show that a username is theirs. For mail, six numbers come to them. */
+async function prove(req: NextRequest, body: Body, s?: Member) {
+  const app = appOf(str(body.app, 20) ?? "")?.id, said = str(body.name, 254);
+  if (!app || !members().names.apps().includes(app)) throw new No("That one isn't here yet. Pick another.");
+  if (app === "telegram") return answer(req, s, { go: `https://t.me/${telegramName()}?start=${claimIn(req) ? `c_${claimIn(req)}` : "in"}` });
+  const post = app === "email" && said ? mail() : undefined;
+  if (!post) {
+    if (!keysOf(app)) throw new No("Type your address first.");
+    return answer(req, s, { go: `${SITE_URL}/api/in/${app}` });
+  }
+  const to = handleOf("email", said!);
+  if (!to) throw new No("That address doesn't look right.");
+  const waits = await post.ask(to, s?.id ?? asker(req)), res = answer(req, s, { sent: true });
+  hold(req, res, "code", waits);
+  return res;
+}
+function codeFrom(req: NextRequest, body: Body): Handle {
+  const post = mail();
+  if (!post) throw new No("That code is too old. Ask for a new one.");
+  return post.answer(heldBy(req, "code"), str(body.code, 20) ?? "");
+}
+const toWhom = (v: unknown): Handle | { person: string } | null => {
+  const o = (v ?? {}) as Record<string, unknown>, person = str(o.person, 60);
+  return person ? { person } : handleOf(str(o.app, 20) ?? "", str(o.name, 300) ?? "");
+};
+const centsOf = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 && (v as number) <= 100_000_000 ? (v as number) : undefined);
+
 /** Everything a person can do with their own account. */
 async function inside(req: NextRequest, s: Member, body: Body) {
   const a = accounts(), m = members(), id = str(body.id, 60);
+  m.names.redeem(s, ticketIn(req));
   const done = (extra?: object) => answer(req, s, extra);
   switch (body.do) {
     // the page asked before it knew that it was in already
@@ -131,6 +164,14 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       await a.text(s, words, (draftId) => draftId === body.seen, { key: str(body.key, 40) });
       return done();
     }
+    case "pay": {
+      const to = toWhom(body.to), cents = centsOf(body.cents);
+      if (!cents) break;
+      if (!to) throw new No("That name doesn't look right.");
+      await m.pay(s, to, cents, str(body.note, 200));
+      return done();
+    }
+    case "call back": m.callBack(s, id ?? ""); return done();
     case "yes": case "no":
       if (!id) break;
       a.button(s, body.do, id);
@@ -146,14 +187,23 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     // ---------- money in and out ----------
     case "add": return done({ add: await m.add(s) });
     case "take out": {
-      const to = str(body.to, 80)?.trim();
-      if (!to || !Number.isSafeInteger(body.cents) || (body.cents as number) <= 0) break;
-      await m.out(s, body.cents as number, coinOf(body.coin), to);
+      const to = str(body.to, 80)?.trim(), cents = centsOf(body.cents);
+      if (!to || !cents) break;
+      await m.out(s, cents, coinOf(body.coin), to);
       return done();
     }
     case "limit":
       if (!Number.isSafeInteger(body.cents)) break;
       return done(await m.setLimit(s, body.cents as number, body.answer ? signed(body.answer) : undefined));
+
+    case "practice money": m.practice(s); return done();
+    // what a payment was for. The sound comes on its own, at /api/voice
+    case "say": {
+      if (!Number.isSafeInteger(body.line)) break;
+      a.hear(s);
+      voices().say(s, body.line as number, { words: body.words, tag: body.tag, seconds: body.seconds, wave: body.wave });
+      return done();
+    }
 
     // ---------- friends ----------
     case "invite": return done({ invite: m.invite(s, str(body.name, 40) ?? "") });
@@ -162,14 +212,29 @@ async function inside(req: NextRequest, s: Member, body: Body) {
 
     // ---------- them ----------
     case "name": m.setName(s, str(body.name, 40) ?? ""); return done();
+    case "look": m.setLook(s, body.look); return done();
+    case "prove": a.hear(s); return prove(req, body, s);
+    case "code": {
+      a.hear(s);
+      const why = m.names.take(s, codeFrom(req, body));
+      if (why) throw new No(why);
+      const res = done();
+      hold(req, res, "code", null);
+      return res;
+    }
+    case "take off": {
+      const h = handleOf(str(body.app, 20) ?? "", str(body.name, 300) ?? "");
+      a.hear(s);
+      if (h) m.names.leave(s, h);
+      return done();
+    }
     case "coin": m.setCoin(s, coinOf(body.coin)); return done();
     case "link": return telegramName() || imessageNumber() ? done({ code: a.linkCode(s) }) : no(404, "in no chat app");
     case "unlink": a.unlink(s); return done();
     case "sign out": {
-      m.signOut(s, wordOf(req)!, body.everywhere === true);
+      m.signOut(s, heldBy(req)!, body.everywhere === true);
       const res = answer(req, undefined);
-      // the browser only drops it when told the same way it was given
-      res.cookies.set(cookie(req), "", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 0, secure: secure(req) });
+      hold(req, res, "", null);
       return res;
     }
   }

@@ -1,73 +1,11 @@
 // Real people, on a pretend network.
 import assert from "node:assert/strict";
-import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 import { test } from "node:test";
-import { inMemory, type Keep } from "../keep.ts";
+import { inMemory } from "../keep.ts";
 import type { FaceAnswer, Order } from "../pay/send.ts";
-import { createAccounts, type Line, type Money, type Member } from "./accounts.ts";
 import { nameTrouble, tidyName } from "../brain/names.ts";
-import { createMembers, isNo, type House } from "./members.ts";
+import { answer, b64, done, HERE, join, last, phone, pretend, refused, says, sha, tick, two } from "./pretend.ts";
 import { createQuestions } from "./passkey.ts";
-
-const HERE = "https://pennywise.test";
-const tick = (ms = 1) => new Promise((r) => setTimeout(r, ms));
-const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64url");
-const sha = (b: string | Uint8Array) => createHash("sha256").update(b).digest();
-
-/** A phone with a passkey on it. */
-function phone(id: string) {
-  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-  const spki = publicKey.export({ format: "der", type: "spki" });
-  return { credentialId: id, publicKey: b64(spki), raw: new Uint8Array(spki.subarray(-65)), signs: (q: string, how: Parameters<typeof answer>[2] = {}) => answer(privateKey, q, how) };
-}
-function answer(key: KeyObject, question: string, { origin = HERE, type = "webauthn.get", flags = 5, host = "pennywise.test" } = {}): FaceAnswer {
-  const client = Buffer.from(JSON.stringify({ type, challenge: question, origin })), about = Buffer.concat([sha(host), Buffer.from([flags]), Buffer.alloc(4)]);
-  return { clientDataJSON: b64(client), authenticatorData: b64(about), signature: b64(sign("sha256", Buffer.concat([about, sha(client)]), key)) };
-}
-
-function pretend({ keep = inMemory(), money: more = {}, house: over = {}, most = 4 }: { keep?: Keep; money?: Partial<Money>; house?: Partial<House>; most?: number } = {}) {
-  const orders: Order[] = [], limits: Record<string, number> = {};
-  /** what the network says each account holds */
-  const net: Record<string, { dollars: number; euros: number }> = {};
-  const held = (a: string) => (net[a] ??= { dollars: 0, euros: 0 });
-  const move = (from: string, o: Order) => {
-    orders.push(o);
-    if (o.coin) held(from).euros -= o.eurCents!; else held(from).dollars -= o.cents;
-    if (o.eurCents != null) held(o.to).euros += o.eurCents; else held(o.to).dollars += o.cents;
-    return { status: "landed" as const, receipt: "r", ...(o.eurCents != null && !o.coin ? { eurCents: o.eurCents } : {}) };
-  };
-  const accounts = createAccounts({
-    market: async () => ({ rateMicros: 934_632, fresh: true }),
-    openFor: async (_owner, salt) => ({ account: `C ${salt}`, salt }),
-    begun: () => false, carryOn: async () => { throw new Error("nothing to carry on"); },
-    sendOnYes: async (v, o) => move(v.account, o),
-    challengeFor: async (v, o) => ({ challenge: `sign ${o.to} ${o.cents}`, send: async () => move(v.account, o) }),
-    passkeyFrom: () => ({ verifier: "V", publicKey: new Uint8Array(65) }), ...more,
-  }, keep);
-  const m = createMembers(accounts, {
-    room: () => true, holds: async (a) => ({ ...held(a) }), saltFor: (id) => `salt ${id}`, addressFor: (salt) => `C ${salt}`, ownerOf: async () => null,
-    openDoor: async (salt) => `G ${salt}`, doorFor: async () => undefined,
-    // the network's own word on the limit, which only this passkey changes
-    limitOf: async (a) => limits[a] ?? 5_000,
-    limitFor: async (a, cents, passkey) => ({ challenge: `limit ${cents}`, set: async (x) => { if (x.signature !== passkey) return false; limits[a] = cents; return true; } }),
-    carryIn: async () => 0, mayGo: async (_a, to) => (to === "GEXCHANGE" ? "memo" : to.startsWith("G") ? "yes" : "never"), nameless: (w) => b64(sha(w)), ...over,
-  }, keep, { most, account: { most: 20_000 } });
-  return { accounts, m, orders, net, held, limits, keep };
-}
-type P = ReturnType<typeof pretend>;
-const join = (p: P, code: string, name: string, coin: "USD" | "EUR" = "USD", ph = phone(`key ${name}`)) => p.m.comeIn({ code, name, coin, credentialId: ph.credentialId, publicKey: ph.publicKey, origin: HERE, answer: ph.signs(p.m.ask()) });
-const says = (p: P, s: Member, words: string) => { const on = p.accounts.view(s).waiting?.id; return p.accounts.text(s, words, (id) => id === on); };
-const last = (s: Member) => (s.lines.findLast((l) => l.kind === "text") as Extract<Line, { kind: "text" }>)?.text;
-const done = async (p: P, ...all: Member[]) => { while (all.some((s) => p.accounts.moving(s))) await tick(); };
-const refused = (words: RegExp) => (e: unknown) => isNo(e) && words.test(e.message);
-/** Two people who know each other, and what the first one has. */
-async function two(p: P, coin: "USD" | "EUR" = "USD", dollars = 10_000) {
-  const ada = join(p, p.m.first(), "Ada"), code = p.m.invite(ada, "Benji").code, ben = join(p, code, "Ben", coin);
-  await tick();
-  p.held(ada.wallet!.account).dollars = dollars;
-  ada.account = { ...ada.account, balance: dollars };
-  return { ada, ben, code };
-}
 
 test("a passkey nobody can have is turned down at the door, and leaves nothing behind", () => {
   const p = pretend(), good = phone("k"), spki = Buffer.from(good.publicKey, "base64url"), off = Buffer.from(spki);
@@ -206,7 +144,9 @@ test("above the limit it takes a face, and nobody is sent more than the most at 
 });
 
 test("a name that could be mistaken for a word, or for somebody else, is not taken", () => {
-  for (const name of ["Will", "Send", "Pennywise", "Yes", "Sam Smith", "A", "Bob2", "Euro", "Sorry", "Dollar"]) assert.ok(nameTrouble(name), name);
+  for (const name of ["Send", "Pennywise", "Yes", "Yas", "Stopp", "Same", "Sam Smith", "A", "Bob2", "Euro", "Sorry", "Dollar"]) assert.ok(nameTrouble(name), name);
+  // one letter away from a word of ours, or even a word that is a name as well
+  for (const name of ["Sam", "Ann", "Sue", "May", "Hank", "Kay", "Everly", "Will", "Cash"]) assert.equal(nameTrouble(name), undefined, name);
   for (const name of ["Ada", "Ben", "Chidi", "José", "Zoë", "Omeziri", "D'Arcy", "Søren", "Олена"]) assert.equal(nameTrouble(name), undefined, name);
   for (const [name, other] of [["Maria", "Maria"], ["maria", "Maria"], ["Mariaa", "Maria"], ["Mraia", "Maria"]]) assert.match(nameTrouble(name, [other])!, /too close to Maria/);
   assert.equal(nameTrouble("Dan", ["Dad"]), undefined);

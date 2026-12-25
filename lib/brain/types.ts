@@ -1,3 +1,4 @@
+import type { Handle } from "../handles.ts";
 import type { Cents } from "../money.ts";
 import type { Person } from "../people.ts";
 import type { Received } from "./receive.ts";
@@ -9,6 +10,28 @@ export type Leg = {
   out?: string;
   /** euros they already have. `eurCents` is what leaves, and `cents` is nothing. */
   coin?: "EUR";
+  /** It is for whoever has this username, who is not here yet. A yes only sets it aside. `code` is for the link to it. */
+  to?: Handle;
+  code?: string;
+};
+
+/** Money that was sent to somebody who is not here yet. It has not moved: it is still in the sender's own account, and set aside. */
+export type Held = {
+  id: string;
+  to: Handle;
+  cents: Cents;
+  note?: string;
+  at: number;
+  /** after this it is simply theirs again */
+  until: number;
+  /** leads to it from a link. It opens nothing: only whoever has that username can claim. */
+  code: string;
+  /** the chat it was approved in, which hears how it ends */
+  via?: string;
+  /** we told them ourselves */
+  told?: true;
+  /** Somebody claimed it and the payment did not get through. It waits for them and for nobody else, and goes when they next look, but not before `next`. */
+  claimed?: { chat: string; tries: number; next: number };
 };
 
 /** The payment that was just read back and is waiting for an answer. There is only ever one. */
@@ -40,7 +63,9 @@ export type Sent = Leg & {
   receipt?: string;
   /** when it goes to a real person: the chat on this server that gets it, who they hear it is from,
       and their account, written down before anything is signed */
-  into?: { chat: string; from: string; account?: string };
+  into?: { chat: string; from: string; account?: string; /** they do not know the sender yet, and will once it lands */ meet?: true };
+  /** it was set aside before, and is again if this does not get through */
+  held?: Held;
 };
 
 export type Account = {
@@ -53,6 +78,8 @@ export type Account = {
   draft: Draft | null;
   open: Open | null;
   sent: Sent[];
+  /** Set aside, oldest first. It is not in `balance` anymore, and counts in `sentToday` for as long as it is here. */
+  held: Held[];
   /** euros they were paid. They can only be taken out. */
   euros: Cents;
   /** the most one person can get at once */
@@ -72,8 +99,10 @@ export type Outcome = {
   say: string[];
   /** approved just now: these go out */
   pay?: Sent[];
+  /** approved just now: this one is set aside */
+  held?: Held;
 };
 
 export const newAccount = (a: Partial<Account> = {}): Account => ({
-  balance: 0, euros: 0, dailyLimit: 5_000, sentToday: 0, rateMicros: 0, draft: null, open: null, sent: [], got: [], seq: 0, ...a,
+  balance: 0, euros: 0, dailyLimit: 5_000, sentToday: 0, rateMicros: 0, draft: null, open: null, sent: [], held: [], got: [], seq: 0, ...a,
 });

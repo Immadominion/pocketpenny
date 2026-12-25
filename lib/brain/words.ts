@@ -19,6 +19,9 @@ const KNOWN = new Set(
 `.split(/\s+/),
 );
 
+/** Words that are people too. They are only heard as one where a name goes: "will you send maya 20" is not to Will. */
+export const ALSO_NAMES = new Set(["will", "may", "bill", "hope", "cash", "buck", "ty"]);
+
 /** One slip: a missing, doubled or extra letter, or two swapped. Not a different letter, which is a different word. */
 export function isSlip(typed: string, word: string): boolean {
   if (typed === word) return true;

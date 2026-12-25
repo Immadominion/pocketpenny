@@ -3,7 +3,7 @@
 
 import type { Person } from "../people.ts";
 import { read } from "./read.ts";
-import { isKnown, whoIs } from "./words.ts";
+import { ALSO_NAMES, isPlain, whoIs } from "./words.ts";
 
 export const tidyName = (said: string) => { const n = said.normalize("NFKC").trim().replace(/[‘’ʼ`]/g, "'"); return n.charAt(0).toUpperCase() + n.slice(1); };
 
@@ -30,7 +30,11 @@ export function nameTrouble(name: string, others: string[] = []): string | undef
     const r = read(text, [them]);
     return !r.stranger && r.groups.length === 1 && r.groups[0].who[0]?.id === "them" && !!r.groups[0].amount;
   });
-  if (isKnown(low) || !reads) return `"${name}" is a word I use. Try another name.`;
+  // spelled just like one of our words, or heard as a yes or a no. One letter off is somebody: Sam is not "same"
+  if ((isPlain(low) && !ALSO_NAMES.has(low)) || read(low, [them]).answer || !reads) return `"${name}" is a word I use. Try another name.`;
   const close = others.find((o) => looks(o) === looks(name) || whoIs(low, [{ id: "o", name: o } as Person]) || whoIs(o.toLowerCase(), [them]));
   return close ? `That's too close to ${close}. Try another name.` : undefined;
 }
+/** A name somebody picked for themselves, made to fit beside the names that are there already. Nothing when none does. */
+export const fitting = (name: string, others: string[]): string | undefined =>
+  ["", "friend", "two", "three", "four", "five", "six"].map((more) => name + more).find((n) => !nameTrouble(n, others));

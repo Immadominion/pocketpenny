@@ -1,4 +1,4 @@
-import { accounts } from "../accounts/live.ts";
+import { accounts, OPEN } from "../accounts/live.ts";
 import { keep } from "../keep.ts";
 import { APP_URL, SITE_URL } from "../site.ts";
 import { createApi, SendblueSaid } from "./api.ts";
@@ -26,7 +26,7 @@ export function startIMessage() {
 
   const online = SITE_URL.startsWith("https://");
   const bot = createBot(accounts(), createApi({ key, secret, from: number }), keep(), {
-    ours: number, ...(online ? { site: SITE_URL, app: SITE_URL + APP_URL } : {}),
+    ours: number, open: OPEN, ...(online ? { site: SITE_URL, app: SITE_URL + APP_URL } : {}),
   });
   store.__imessage = { number, secret: door, bot };
   console.log("pennywise on imessage: ready for texts");

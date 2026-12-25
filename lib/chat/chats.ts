@@ -16,7 +16,7 @@
 import { FORWARDED } from "../brain/brain.ts";
 import { read } from "../brain/read.ts";
 import { example } from "../brain/say.ts";
-import { isBusy, type Accounts, type Line, type Member } from "../accounts/accounts.ts";
+import { isBusy, type Accounts, type Line, type Member, type MoneyLine } from "../accounts/accounts.ts";
 import { codeIn } from "../accounts/link.ts";
 import type { Keep } from "../keep.ts";
 import { eur, usd } from "../money.ts";
@@ -76,7 +76,6 @@ export type Said = {
   to?: string;
 };
 
-type MoneyLine = Extract<Line, { kind: "money" }>;
 /** What is written down about a chat. Places matter: they say which payment a tap or a yes belongs to. */
 export type Kept<Id, Who = unknown> = {
   id: Id;
@@ -120,11 +119,13 @@ export const AWAY = "I was away for a bit. Say that again?";
 const SLOW = "Slow down a little. Try me again in a minute.";
 const FIRST = "Wait for this one to land first.";
 const NOBODY = "I don't know you yet. Ask a friend who has me for an invitation, open your account in the app, then text me from there.";
+const OPEN = "I don't know you yet. Open an account in the app, then text me from there.";
 const TAKEN = "This chat is on an account already. To change that, text /unlink first, then send the code again.";
 const NO_CODE = "That code doesn't work. It lasts ten minutes and works once. Get a new one in the app.";
 
-/** `app` is where the app lives, once it has an address a phone can open. `kind` is what its chats are filed under. */
-export function createChats<Id extends string | number, Who = unknown>(accounts: Accounts, keep: Keep, way: Way<Id>, { app, kind }: { app?: string; kind: string }) {
+/** `app` is where the app lives, once it has an address a phone can open. `kind` is what its chats are filed under. `open`: anybody may come in.
+    `greet` is for somebody without an account who has a reason to be here. It answers with whether they had one. */
+export function createChats<Id extends string | number, Who = unknown>(accounts: Accounts, keep: Keep, way: Way<Id>, { app, kind, open, greet }: { app?: string; kind: string; open?: boolean; greet?: (c: Chat<Id, Who>, m: Said) => Promise<boolean> }) {
   type C = Chat<Id, Who>;
   const chats = new Map<Id, C>();
   const oops = (e: unknown) => console.error(`pennywise on ${way.via}:`, way.why(e));
@@ -260,13 +261,15 @@ export function createChats<Id extends string | number, Who = unknown>(accounts:
     if (asked) await way.clear?.(chat, asked.buttons).catch(() => {});
   };
 
-  const isOver = (l: MoneyLine) => l.status === "landed" || l.status === "failed";
+  const isOver = (l: MoneyLine) => l.status === "landed" || l.status === "failed" || l.status === "back";
   function sending(l: MoneyLine): string {
     const note = l.note ? ` for ${l.note}` : "", much = l.coin ? eur(l.eurCents!) : usd(l.cents), what = `${much} to ${l.name}${note}`;
     if (l.outside) return `${l.eurCents != null ? eur(l.eurCents) : usd(l.cents)} came in.`;
     if (l.dir === "in") return `${l.name} sent you ${l.eurCents != null ? eur(l.eurCents) : usd(l.cents)}${note}.`;
     if (l.status === "landed") return `You sent ${l.name} ${much}${note}.${l.eurCents != null && !l.coin ? ` ${l.name} got ${eur(l.eurCents)}.` : ""}`;
     if (l.status === "failed") return `Not sent: ${what}.`;
+    if (l.status === "held") return `Set aside: ${what}.`;
+    if (l.status === "back") return `Yours again: ${what}.`;
     return `${l.status === "unsure" ? "Still on its way" : "Sending"}: ${what}.`;
   }
   const receipt = (l: MoneyLine): Under | undefined => (l.status === "landed" && l.receipt ? { link: { text: "Receipt", url: l.receipt } } : undefined);
@@ -318,7 +321,8 @@ export function createChats<Id extends string | number, Who = unknown>(accounts:
     }
 
     const s = await follow(c);
-    if (!s) return void await put(c, NOBODY, app ? { link: { text: "Open Pennywise", url: app } } : undefined);
+    if (!s && own && await greet?.(c, m)) return;
+    if (!s) return void await put(c, open ? OPEN : NOBODY, app ? { link: { text: "Open Pennywise", url: app } } : undefined);
     const say = (line: string) => accounts.other(s, line, way.via);
     if (own && m.does === "unlink") {
       // what just happened is told here first, and how a payment ends has to be, too
@@ -387,7 +391,7 @@ export function createChats<Id extends string | number, Who = unknown>(accounts:
   });
 
   return {
-    chatOf, where, take, follow, hear, joined, once, lost, gone,
+    chatOf, where, take, follow, hear, joined, once, lost, gone, put, queue,
     has: (id: Id) => chats.has(id) || keep.get(kind, `${id}`) != null,
     /** After a restart: says what happened while nobody could. */
     wake(each: (c: C) => void = () => {}) {

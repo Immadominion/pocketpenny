@@ -1,8 +1,8 @@
-import { accounts } from "../accounts/live.ts";
+import { accounts, members, OPEN } from "../accounts/live.ts";
 import { keep } from "../keep.ts";
 import { APP_URL, SITE_NAME, SITE_URL } from "../site.ts";
 import { createApi, TelegramSaid, type Api } from "./api.ts";
-import { createBot, WANTED, type Update } from "./bot.ts";
+import { calledNow, createBot, WANTED, type Update } from "./bot.ts";
 
 const pause = (seconds: number) => new Promise((r) => setTimeout(r, seconds * 1_000));
 const store = globalThis as typeof globalThis & { __telegram?: { started: boolean; name?: string } };
@@ -22,7 +22,8 @@ export function startTelegram() {
 /** `ask` tries once, because this loop does its own waiting. */
 async function listen(api: Api, ask: Api, id: string) {
   const NEXT = "telegram", UNREAD = `telegram ${id} unread`;
-  const bot = createBot(accounts(), api, keep(), { me: telegramName, kind: `telegram ${id} chat`, app: SITE_URL.startsWith("https://") ? SITE_URL + APP_URL : undefined });
+  const { names } = members();
+  const bot = createBot(accounts(), api, keep(), { me: telegramName, kind: `telegram ${id} chat`, app: SITE_URL.startsWith("https://") ? SITE_URL + APP_URL : undefined, names, site: SITE_URL, open: OPEN });
   const read = (u: Update) => bot.receive(u).catch((e) => console.error("pennywise on telegram:", e instanceof Error ? e.message : "failed"));
   let ready = false, after = keep().get<number>(NEXT, id), trouble = 0;
 
@@ -41,6 +42,8 @@ async function listen(api: Api, ask: Api, id: string) {
         if (me.can_read_all_group_messages) console.warn("pennywise on telegram: this bot is sent everything people say in its groups. @BotFather can stop that with /setprivacy.");
         console.log(`pennywise on telegram: https://t.me/${me.username}`);
         store.__telegram!.name = me.username;
+        // from here on people can show their Telegram username, and be asked for by it
+        names.asks("telegram", async (uid) => (await calledNow(ask, Number(uid)))?.username);
         accounts().warmUp();
         ready = true;
         // texts Telegram had handed over when the last server stopped. Reading one twice can only make us ask again.
