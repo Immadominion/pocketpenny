@@ -7,10 +7,10 @@ import { canUseFace, showPasskey, signWithFace } from "./face";
 import type { Code, Every, Guest, Invited, MoneyLine, Said, View } from "./types";
 
 type Face = { credentialId: string; challenges: string[] };
-type Stranger = { guest: Guest; question?: string; go?: string; sent?: true };
+type Stranger = { guest: Guest; question?: string; slip?: string; go?: string; sent?: true };
 type Answer = View & {
   face?: Face; code?: Code;
-  invite?: Invited; /** the end of a link for being paid */ made?: string; question?: string; add?: { address: string };
+  invite?: Invited; /** the end of a link for being paid */ made?: string; question?: string; slip?: string; add?: { address: string };
   /** it only happens once they answer this with their passkey */
   prove?: string; credentialId?: string;
   /** where they show who they are, or that a code is in their mail */
@@ -27,7 +27,7 @@ class Failed extends Error {
   constructor(status: number, said?: string) { super(`${status}`); this.status = status; this.said = said; }
 }
 export type Body = { do: string; [more: string]: unknown };
-const here = () => new URLSearchParams(window.location.search);
+
 /* What this page was opened with. It is behind the #, so it is in nobody's list of addresses:
    an invitation, money that is waiting for somebody, and the word that says this is them. */
 const behind = (name: string) => { const v = new URLSearchParams(window.location.hash.slice(1)).get(name); return v && /^[\w-]{1,80}$/.test(v) ? v : null; };
@@ -55,7 +55,6 @@ const HEADERS = [["X-Invitation", invitation], ["X-Claim", claimCode], ["X-Ask",
 export const forget = () => { window.history.replaceState(null, "", window.location.pathname); drop(CLAIM); };
 async function ask(body?: Body, watch = false): Promise<Answer | Stranger> {
   const about = new URLSearchParams();
-  if (here().has("imessage")) about.set("imessage", "");
   if (watch) about.set("watch", "");
   const res = await fetch(`/api/account?${about}`, {
     headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...Object.fromEntries(HEADERS.flatMap(([header, get]) => { const v = get(); return v ? [[header, v]] : []; })) },
@@ -114,7 +113,7 @@ export function usePennywise() {
     void refresh();
     const back = () => document.visibilityState === "visible" && void refresh();
     // another invitation opened in this tab changes nothing but what is behind the #
-    const another = () => void (window.location.hash.length > 1 && window.location.reload());
+    const another = () => void (window.location.hash.includes("=") && window.location.reload());
     document.addEventListener("visibilitychange", back);
     window.addEventListener("hashchange", another);
     return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("hashchange", another); };

@@ -1,17 +1,17 @@
 [package]
-name = "pennywise-spending-limit"
+name = "pennywise-shared"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
 publish = false
 
-[package.metadata.stellar]
-cargo_inherit = true
-
 [lib]
-crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
-soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
 stellar-accounts = { workspace = true }
+ed25519-dalek = { workspace = true }
+p256 = { workspace = true }

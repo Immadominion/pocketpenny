@@ -10,7 +10,7 @@
 
    npm run build
    npm run people
-   npm run people -- <the folder of the last run>     faster: the contracts are up already */
+   npm run people -- <the folder of the last run>     faster: our market is up already */
 
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -57,7 +57,10 @@ class Phone {
   }
   async must(body) { const a = await this.ask(body); if (a.status !== 200) throw new Error(`${this.name}: ${body?.do} got ${a.status} ${a.error}`); return a; }
   /** Makes an account, the way the page does: a passkey, and then the same passkey used once. */
-  async join(from, coin, by = this) { return this.ask({ do: "come in", from, name: this.name, coin, ...this.passkey, answer: by.signs((await this.ask({ do: "question" })).question) }); }
+  async join(from, coin, by = this) {
+    const { question, slip } = await this.ask({ do: "question", ...this.passkey });
+    return this.ask({ do: "come in", from, name: this.name, coin, ...this.passkey, slip, answer: by.signs(question) });
+  }
   text(text) { return this.must({ do: "text", text }); }
   /** Fills a payment in, says yes to it however it has to be said, and waits for the end of it. */
   async pays(friend, cents, more = {}) {
@@ -115,7 +118,7 @@ async function start(more = {}) {
 }
 /** The plug, not a goodbye. */
 const stop = () => new Promise((r) => { server.once("exit", r); server.kill("SIGKILL"); });
-const open = async () => { for (const end = Date.now() + 170_000; !log.includes("pennywise: open"); await pause(300)) if (Date.now() > end) throw new Error(`not open: ${log.slice(-400)}`); };
+const open = async () => { for (const end = Date.now() + 170_000; !log.includes("pennywise: open, with"); await pause(300)) if (Date.now() > end) throw new Error(`not open: ${log.slice(-400)}`); };
 
 /** The ledger's word against ours, for every account. How many are wrong. */
 async function compare() {
@@ -153,7 +156,7 @@ try {
   await start({ PENNYWISE_OPEN: "no" });
   await open();
   // only now: before we open, nobody has made the euros it wants to hold
-  const wallet = walletWith(60);
+  const wallet = walletWith(70);
   wallet.catch(() => {}); // it is waited for further down
   check(true, "our own contracts went up, and we opened");
   await pause(500);
@@ -171,16 +174,24 @@ try {
 
   const door = (await ada.must({ do: "add" })).add.address;
   outside = await wallet;
-  await outside.pay(door, 40);
+  await outside.pay(door, 50);
   const v = await ada.until((x) => x.balance > 0, "her money");
-  check(v.balance === 4_000 && v.lines.filter((l) => l.outside).length === 1, "$40 from outside is hers, and told once", v.balance);
+  check(v.balance === 5_000 && v.lines.filter((l) => l.outside).length === 1, "$50 from outside is hers, and told once", v.balance);
 
   await ada.text("send ben 10 for dinner");
   check(/^\$10 to Ben for dinner\. They get €\d/.test(ada.last), ada.last);
   await ada.text("yes");
+  check(ada.view.waiting?.needs === "face" && !ada.view.moving, "euros take more than a yes");
+  await ada.face();
   await ada.until((x) => !x.moving, "the payment");
   const got = await ben.until((x) => x.me.euros > 0, "his euros", 20);
-  check(ada.view.balance === 3_000 && got.lines.at(-1).name === "Ada", `Ben got €${got.me.euros / 100} from Ada`, ada.view.balance);
+  check(ada.view.balance === 4_000 && got.lines.at(-1).name === "Ada", `Ben got €${got.me.euros / 100} from Ada`, ada.view.balance);
+  await ben.must({ do: "coin", coin: "USD" });
+  await ada.text("send ben 10");
+  await ada.text("yes");
+  await ada.until((x) => !x.moving, "the payment");
+  await ben.until((x) => x.balance === 1_000, "his dollars", 20);
+  check(ada.view.balance === 3_000, "he asked for dollars from now on, and for those a yes is enough", ada.view.balance);
   await ben.text("send ada 1");
   check(!ben.view.waiting && /picked that name/.test(ben.last), "Ben never said who Ada is to him, so her name takes no payments");
   await ben.must({ do: "call", id: ben.view.me.people[0].id, name: "Ada" });
@@ -204,7 +215,7 @@ try {
   await ada.until((x) => !x.moving && x.balance === 2_200, "the payment by face");
   check(true, "with her own face it goes");
 
-  const has = (await ben.until((x) => x.me.euros > got.me.euros, "more euros", 20)).me.euros;
+  const has = got.me.euros;
   check((await ben.ask({ do: "take out", cents: 500, coin: "EUR", to: door.replace(/^G/, "C") })).status === 422, "money cannot be sent to a wrong address");
   await ben.must({ do: "take out", cents: 500, coin: "EUR", to: outside.address });
   await ben.text("yes");

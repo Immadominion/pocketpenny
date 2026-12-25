@@ -92,8 +92,10 @@ test("a friend is paid by the name the sender picked, and hears it from the name
 test("euros land as euros for whoever wants them, and are theirs to take out", async () => {
   const p = pretend(), { ada, ben } = await two(p, "EUR");
   await says(p, ada, "send benji 20");
-  assert.match(last(ada), /^\$20 to Benji\. They get €18\.69\. Send it\?$/);
-  await says(p, ada, "yes");
+  assert.match(last(ada), /^\$20 to Benji\. They get €18\.69\. Use Face ID\.$/);
+  const { id } = p.accounts.view(ada).waiting!;
+  await p.accounts.faceAsk(ada, id);
+  p.accounts.faceSend(ada, id, [{ authenticatorData: "", clientDataJSON: "", signature: "" }]);
   await done(p, ada, ben);
   assert.deepEqual([ben.account.balance, ben.account.euros], [0, 1_869]);
   await says(p, ben, "how much do i have");
@@ -221,14 +223,30 @@ test("we lost the list: whoever has the passkey finds their account, and nobody 
 });
 
 test("nobody has an account before their passkey has worked, so no money can go where nobody can get it", async () => {
-  const p = pretend(), mine = phone("mine"), code = p.m.first(), w = { code, name: "Ada", coin: "USD" as const, credentialId: "mine", publicKey: mine.publicKey, origin: HERE };
-  const q = p.m.ask();
-  for (const answer of [phone("mine").signs(q), mine.signs(q, { flags: 1 }), mine.signs(b64(Buffer.from("not asked"))), { authenticatorData: "", clientDataJSON: "", signature: "" }])
-    assert.throws(() => p.m.comeIn({ ...w, answer }));
+  const p = pretend(), mine = phone("mine"), code = p.m.first(), who = { code, name: "Ada", credentialId: "mine", publicKey: mine.publicKey, origin: HERE };
+  const asked = () => p.m.begin("mine", mine.publicKey, 1_000), other = phone("mine");
+  for (const signs of [other.signs, (q: string) => mine.signs(q, { flags: 1 }), () => mine.signs(b64(Buffer.from("not asked"))), () => mine.signs(p.m.ask()), () => ({ authenticatorData: "", clientDataJSON: "", signature: "" })]) {
+    const { question, slip } = asked();
+    assert.throws(() => p.m.comeIn({ ...who, slip, answer: signs(question) }));
+  }
+  // a slip is ours, for one passkey and one moment
+  const { question, slip } = asked(), answer = mine.signs(question);
+  for (const not of ["", "1000", slip.replace("1000.", "9000."), p.m.begin("mine", other.publicKey, 1_000).slip, p.m.begin("yours", mine.publicKey, 1_000).slip]) assert.throws(() => p.m.comeIn({ ...who, slip: not, answer }));
   assert.equal(p.accounts.all().length, 0);
-  const ada = p.m.comeIn({ ...w, answer: mine.signs(q) });
+  const ada = p.m.comeIn({ ...who, slip, answer });
   assert.deepEqual(await p.m.add(ada), { address: "G salt mine" });
   assert.equal(ada.me.door, "G salt mine");
+});
+
+test("what a new passkey signs goes to the network once, and without it every payment takes a face", async () => {
+  const given: unknown[] = [];
+  for (const alone of [undefined, true as const]) {
+    const p = pretend({ money: { openFor: async (_owner, salt, begin) => { given.push(begin); return { account: `C ${salt}`, salt, ...(alone && { alone }) }; } } }), ada = join(p, p.m.first(), "Ada");
+    assert.equal(ada.begin, "begin C salt key Ada 1000");
+    await tick();
+    assert.deepEqual([ada.begin, ada.wallet, ada.account.dailyLimit], [undefined, { account: "C salt key Ada", salt: "salt key Ada" }, alone ? 0 : 5_000]);
+  }
+  assert.deepEqual(given, ["begin C salt key Ada 1000", "begin C salt key Ada 1000"]);
 });
 
 test("two friends who each pay for the first time are both heard, by name", async () => {

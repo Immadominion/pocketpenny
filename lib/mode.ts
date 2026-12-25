@@ -15,6 +15,8 @@ const modeOf = (said: string | undefined): Mode => {
 
 export const MODE = modeOf(process.env.NEXT_PUBLIC_MONEY);
 export const REAL = MODE === "real";
+/** Whether a friend can be paid in euros. With real money that needs a contract of our own that costs about 18 XLM to put up, so it is off until this says "yes". */
+export const EUROS = !REAL || process.env.NEXT_PUBLIC_EUROS?.trim() === "yes";
 /** What the server is told when it starts has to be what the build was made for. */
 export function sameAsBuilt(now: string | undefined) {
   const told = modeOf(now);

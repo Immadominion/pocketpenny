@@ -9,7 +9,7 @@ import { wayToEuros, type Way } from "./euros.ts";
 import { net } from "./network.ts";
 import { payOnce, type Result, type Steps, type Tell, type Why } from "./once.ts";
 import {
-  REASON, Refused, askFor, balanceOf, changeLimit, dryRun, faceSignature, housekeep, limitOn, moveEuros, network, prepare, sendDollars, sendEuros, toCents, units, type Approval,
+  REASON, Refused, askFor, askUntil, balanceOf, changeLimit, dryRun, faceSignature, housekeep, letHelp, limitOn, moveEuros, network, prepare, sendDollars, sendEuros, toCents, units, type Approval,
 } from "./stellar.ts";
 import { opOf, signedWith, withApproval, type Agreed, type Key, type Signer } from "./signing.ts";
 
@@ -42,7 +42,7 @@ async function agreedFor(v: From, o: Order, byFace: boolean): Promise<Agreed> {
   const { to } = o;
   if (o.coin) return moveEuros(v.account, to, units(o.eurCents!));
   if (!turns(o)) return sendDollars(v.account, to, units(o.cents), byFace);
-  return sendEuros(v.account, to, units(o.cents), units(o.eurCents!), byFace, (await wayFor(o)).route);
+  return sendEuros(v.account, to, units(o.cents), units(o.eurCents!), (await wayFor(o)).route);
 }
 
 /** Asks until the network answers, then signs once. A second signature could outlive the first and pay twice. */
@@ -91,7 +91,7 @@ async function deliver(v: From, o: Order, approve: () => Promise<Approval>, tell
   return payOnce(o.id, book(), network, steps, tell);
 }
 
-/** On a plain yes, up to the daily limit, which the account itself enforces. */
+/** On a plain yes: dollars, up to the daily limit, which the account itself enforces. */
 export const sendOnYes = (v: From, o: Order, tell: Tell) =>
   deliver(v, o, async () => signOnce(helper, await agreedFor(v, o, false), o.id), tell);
 
@@ -126,7 +126,10 @@ export async function challengeFor(v: From, o: Order, passkey: Key): Promise<Cha
 }
 /** What their passkey has to sign, and the approval that makes. None when it was not theirs, or nonsense: that is turned away before it takes anyone's turn. */
 async function askTheirFace(agreed: Agreed, id: string, passkey: Key) {
-  const draft = await retry("asking what to sign", 60, () => askFor(agreed, id), isRefusal), challenge = Buffer.from(draft.digest).toString("base64url");
+  return forFace(await retry("asking what to sign", 60, () => askFor(agreed, id), isRefusal), passkey);
+}
+function forFace(draft: Awaited<ReturnType<typeof askFor>>, passkey: Key) {
+  const challenge = Buffer.from(draft.digest).toString("base64url");
   return {
     challenge,
     signed(answer: FaceAnswer): Approval | undefined {
@@ -135,6 +138,24 @@ async function askTheirFace(agreed: Agreed, id: string, passkey: Key) {
       try { return { entry: draft.signedBy(passkey, faceSignature(answer)), until: draft.until }; } catch { return; }
     },
   };
+}
+
+// ---------- a new account ----------
+
+/** About ten minutes: they still have to press, and the account has to be there first. */
+const TO_BEGIN = 120;
+export const beginBy = async (): Promise<number> => (await retry("asking the time", 20, () => network.ledger())) + TO_BEGIN;
+/** The first thing a new passkey signs: that our key may send its account's dollars, up to the daily limit. That it could sign is also how we know it works.
+    Everything in it follows from the passkey and `until`, so nothing has to be remembered while they press. */
+export function beginning(account: string, limit: Cents, until: number, passkey: Key): { question: string; yes(answer: FaceAnswer): string | undefined } {
+  const { challenge, signed } = forFace(askUntil(letHelp(account, helper, units(limit)), `begin ${account}`, until), passkey);
+  return { question: challenge, yes: (answer) => signed(answer)?.entry.toXdr("base64") };
+}
+/** The same approval, read back from where it was written down. */
+export function readBegin(begin: string): Approval {
+  const entry = xdr.SorobanAuthorizationEntry.fromXdr(begin, "base64");
+  if (entry.credentials.type !== "sorobanCredentialsAddressV2") throw new Error("wrong kind of approval");
+  return { entry, until: entry.credentials.addressV2.signatureExpirationLedger };
 }
 
 // ---------- the daily limit ----------
@@ -146,7 +167,7 @@ export const limitOf = async ({ account }: From): Promise<Cents> => toCents(awai
 export type LimitChange = { challenge: string; set(answer: FaceAnswer): Promise<boolean> };
 /** Up or down, it takes their passkey, and it is good once and for about a minute. */
 export async function limitFor({ account }: From, cents: Cents, passkey: Key): Promise<LimitChange> {
-  const { challenge, signed } = await askTheirFace(await changeLimit(account, units(cents) || NOTHING), `limit ${randomUUID()}`, passkey);
+  const { challenge, signed } = await askTheirFace(await changeLimit(account, helper, units(cents) || NOTHING), `limit ${randomUUID()}`, passkey);
   return {
     challenge,
     async set(answer) {

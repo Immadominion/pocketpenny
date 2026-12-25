@@ -39,6 +39,8 @@ export type House = {
   saltFor(credentialId: string): string;
   addressFor(salt: string): string;
   ownerOf(account: string): Promise<Key | null>;
+  /** The first thing a new passkey signs, good until that ledger: that our key may send its dollars, up to the daily limit. `yes` is that approval, once it is signed. */
+  beginning(account: string, until: number, passkey: string): { question: string; yes(answer: FaceAnswer): string | undefined };
   /** an ordinary address anyone can pay into, and the way from there to the account */
   openDoor(salt: string): Promise<string>;
   /** the one they have already, if they have one */
@@ -174,9 +176,23 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     };
   }
 
+  /** What somebody's new passkey is asked to sign, and a slip that comes back with it. */
+  function begin(credentialId: string, publicKey: string, until: number): { question: string; slip: string } {
+    if (!isKey(publicKey)) throw new No("I can't use that passkey. Try another phone.");
+    return { question: house.beginning(house.addressFor(house.saltFor(credentialId)), until, publicKey).question, slip: questions.slip(`${credentialId} ${publicKey}`, until) };
+  }
+  /** That they signed it, here, and what they signed. */
+  function begun(w: { credentialId: string; publicKey: string; slip: string; origin: string; answer: FaceAnswer }): string {
+    const until = questions.slipped(w.slip, `${w.credentialId} ${w.publicKey}`);
+    if (until == null) throw new Busy();
+    const { question, yes } = house.beginning(house.addressFor(house.saltFor(w.credentialId)), until, w.publicKey), signed = signedBy(w.publicKey, question, w.origin, w.answer) && yes(w.answer);
+    if (!signed) throw new Busy();
+    return signed;
+  }
+
   /** A new account: for whoever was invited, whoever has money waiting for them, or anybody where it is open.
       They show that their passkey opens it before anybody can send money there. */
-  function comeIn(w: { code?: string; ticket?: string; ask?: string; name: string; coin?: Me["coin"]; look?: unknown; credentialId: string; publicKey: string; origin: string; answer: FaceAnswer }): Member {
+  function comeIn(w: { code?: string; ticket?: string; ask?: string; name: string; coin?: Me["coin"]; look?: unknown; credentialId: string; publicKey: string; slip: string; origin: string; answer: FaceAnswer }): Member {
     if (!isKey(w.publicKey)) throw new No("I can't use that passkey. Try another phone.");
     const invited = invitation(w.code, true), handle = names.look(w.ticket), asked = asks.look(w.ask), byLink = !invited && !rules.open && asked && mayBringByLink(asked.by) ? asked.by : undefined;
     if (!invited && !byLink && !rules.open && !(handle && names.waiting(handle).length)) throw new No(w.code ? NO_INVITE : handle ? "Nothing is waiting for you. Ask a friend for an invitation." : "You need an invitation from a friend first.");
@@ -184,12 +200,13 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     // a ticket says who somebody is, and never lets them into an account that is there
     if (handle && names.hasStill(handle)) throw new No(`${inWords(handle)} has an account already. Open that one.`);
     const name = checkName(w.name);
-    if (members().some((s) => s.passkey.credentialId === w.credentialId) || !proven(w.publicKey, w.origin, w.answer)) throw new Busy();
+    if (members().some((s) => s.passkey.credentialId === w.credentialId)) throw new Busy();
+    const signed = begun(w);
     const first = invited && !invited.by;
     const s = accounts.enroll({
       name, coin: w.coin ?? "USD", salt: house.saltFor(w.credentialId), friends: [], ...(first ? { first: true as const } : {}),
       ...(w.look ? { look: tidyLook(w.look, lookFor({ name } as Me)) } : {}),
-    }, { credentialId: w.credentialId, publicKey: w.publicKey }, rules.account);
+    }, { credentialId: w.credentialId, publicKey: w.publicKey }, rules.account, signed);
     accounts.say(s, `Hi ${name}. I'm Pennywise.${first ? " Add a friend and some money, and you can pay them here." : invited || handle ? "" : " Add some money, and you can pay anyone whose username you know."}`);
     if (first) keep.drop("mode", "first");
     if (invited?.by) {
@@ -481,7 +498,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     const t = setInterval(() => {
       accounts.sweep();
       asks.sweep();
-      void repeats.run();
+      repeats.run();
       const all = members(), s = all[turn++ % all.length];
       if (s) void (async () => {
         await fetch(s, 0);
@@ -507,7 +524,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   });
 
   return {
-    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, ask: () => questions.ask(), invite, accept, call, remove, setName, setLook, setCoin, setLimit,
+    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
     pay, meetAsker, jar, callBack, practice, add, out, look, fetch, rounds, view, names, asks, repeats,
   };
 }

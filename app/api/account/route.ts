@@ -4,7 +4,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isBusy, type Member } from "@/lib/accounts/accounts";
 import { asker, fromHere, heldBy, hold, tooMany } from "@/lib/accounts/browser";
-import { accounts, members, voices } from "@/lib/accounts/live";
+import { accounts, beginBy, members, voices } from "@/lib/accounts/live";
 import { isNo, type Guest } from "@/lib/accounts/members";
 import { No } from "@/lib/accounts/no";
 import { mail } from "@/lib/apps/live";
@@ -12,7 +12,7 @@ import { keysOf } from "@/lib/apps/signin";
 import { smallBody } from "@/lib/body";
 import { appOf, handleOf, type Handle } from "@/lib/handles";
 import { imessageNumber } from "@/lib/imessage/live";
-import { REAL } from "@/lib/mode";
+import { EUROS, REAL } from "@/lib/mode";
 import type { FaceAnswer } from "@/lib/pay/send";
 import { push } from "@/lib/push/live";
 import { SITE_URL } from "@/lib/site";
@@ -51,10 +51,8 @@ function answer(req: NextRequest, s: Member | undefined, extra: object = {}, { k
   let body: object;
   if (s) {
     const from = code ? m.from(code) : undefined, invitation = code ? { invitation: from ? { from: from.from } : { spent: true } } : {};
-    // our number is only told to somebody who came with the invitation to iMessage
-    const imessage = req.nextUrl.searchParams.has("imessage") ? imessageNumber() : undefined;
     const offered = m.names.offered(s, linkTicket(req));
-    body = { ...m.view(s, claim, ask), telegram, imessage, email, ...(offered ? { offered } : {}), ...invitation, ...extra };
+    body = { ...m.view(s, claim, ask), telegram, imessage: imessageNumber(), email, ...(offered ? { offered } : {}), ...invitation, ...extra };
   } else body = { guest: { ...m.guest({ code, ticket, claim, ask }), telegram, email }, ...extra } satisfies Guest;
   const res = NextResponse.json(body, { headers: HEADERS });
   if (s && key) hold(req, res, "", key);
@@ -80,6 +78,8 @@ const signed = (a: unknown): FaceAnswer => {
   return { authenticatorData: str(o.authenticatorData, 2_000) ?? "", clientDataJSON: str(o.clientDataJSON, 2_000) ?? "", signature: str(o.signature, 200) ?? "" };
 };
 const coinOf = (v: unknown) => (v === "EUR" ? "EUR" : "USD") as "USD" | "EUR";
+/** What somebody wants to be paid in. */
+const wants = (v: unknown) => (EUROS ? coinOf(v) : "USD");
 type Body = Record<string, unknown>;
 
 export async function POST(req: NextRequest) {
@@ -105,14 +105,15 @@ export async function POST(req: NextRequest) {
 async function atTheDoor(req: NextRequest, body: Body) {
   const m = members(), origin = req.headers.get("origin")!;
   if (tooMany(req)) return no(429, "busy");
-  if (body.do === "question") return answer(req, undefined, { question: m.ask() });
-  const credentialId = str(body.credentialId, 1_400);
+  const credentialId = str(body.credentialId, 1_400), publicKey = str(body.publicKey, 400);
+  // a new passkey signs something else than one that has an account
+  if (body.do === "question") return answer(req, undefined, credentialId && publicKey ? m.begin(credentialId, publicKey, await beginBy()) : { question: m.ask() });
   if (body.do === "come in") {
     // a passkey belongs to one address for good, so none is made anywhere else
     if (REAL && new URL(origin).host !== new URL(SITE_URL).host) return no(403, "not from here");
-    const publicKey = str(body.publicKey, 400), name = str(body.name, 40), code = str(body.from, 60);
-    if (!credentialId || !publicKey || !name) return no(400, "not understood");
-    const made = m.comeIn({ code, ticket: ticketIn(req), ask: askIn(req), name, look: body.look, coin: coinOf(body.coin), credentialId, publicKey, origin, answer: signed(body.answer) });
+    const name = str(body.name, 40), code = str(body.from, 60), slip = str(body.slip, 200);
+    if (!credentialId || !publicKey || !name || !slip) return no(400, "not understood");
+    const made = m.comeIn({ code, ticket: ticketIn(req), ask: askIn(req), name, look: body.look, coin: wants(body.coin), credentialId, publicKey, slip, origin, answer: signed(body.answer) });
     return answer(req, made, {}, { key: m.letIn(made) });
   }
   if (body.do === "sign in" && credentialId) {
@@ -139,7 +140,7 @@ async function prove(req: NextRequest, body: Body, s?: Member) {
   const post = app === "email" && said ? mail() : undefined;
   if (!post) {
     if (!keysOf(app)) throw new No("Type your address first.");
-    return answer(req, s, { go: `${SITE_URL}/api/in/${app}` });
+    return answer(req, s, { go: `${SITE_URL}/api/in/${app}${body.you === true ? "?you" : ""}` });
   }
   const to = handleOf("email", said!);
   if (!to) throw new No("That address doesn't look right.");
@@ -266,7 +267,7 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       if (h) m.names.leave(s, h);
       return done();
     }
-    case "coin": m.setCoin(s, coinOf(body.coin)); return done();
+    case "coin": m.setCoin(s, wants(body.coin)); return done();
     case "link": return telegramName() || imessageNumber() ? done({ code: a.linkCode(s) }) : no(404, "in no chat app");
     case "unlink": a.unlink(s); return done();
     case "sign out": {

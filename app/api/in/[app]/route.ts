@@ -15,6 +15,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ app:
   if (!keys || req.headers.get("sec-fetch-site") === "cross-site") return new NextResponse("gone", { status: 404, headers });
   if (tooMany(req)) return new NextResponse("busy", { status: 429, headers });
   const { url, hold: left } = begin(app as AppId, SITE_URL, keys), res = NextResponse.redirect(url, { status: 303, headers });
-  hold(req, res, "back", left);
+  // where the page they left from was, so that is where they come back to
+  hold(req, res, "back", req.nextUrl.searchParams.has("you") ? `${left}.you` : left);
   return res;
 }

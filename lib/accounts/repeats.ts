@@ -29,7 +29,7 @@ export function after(at: number, every: Every, day: number): number {
 }
 
 export function createRepeats(accounts: Accounts, keep: Keep) {
-  const all = new Map(keep.all<Repeat>(KIND)), busy = new Set<string>();
+  const all = new Map(keep.all<Repeat>(KIND));
   const put = (id: string, r: Repeat) => { all.set(id, r); keep.put(KIND, id, r); };
   const drop = (id: string) => { all.delete(id); keep.drop(KIND, id); };
   const of = (s: Member) => [...all].filter(([, r]) => r.by === s.id);
@@ -52,28 +52,23 @@ export function createRepeats(accounts: Accounts, keep: Keep) {
   }
   function part(a: string, b: string) { for (const [id, r] of all) if ((r.by === a && r.to === b) || (r.by === b && r.to === a)) drop(id); }
 
-  async function go(id: string, r: Repeat, now: number) {
+  function go(id: string, r: Repeat, now: number) {
     const s = accounts.find(r.by), friend = s?.me.friends.find((f) => f.chat === r.to);
     if (!s || !friend) return drop(id);
     // named after the day it is for: the same day can only go once, however often it is tried
-    const o = await accounts.sendAgain(s, r.to, { cents: r.cents, note: r.note, id: `r${nameOf(id)}.${Math.floor(r.due / DAY)}`, still: () => all.get(id) === r });
-    // they stopped it while we were asking
-    if (all.get(id) !== r) return;
+    const o = accounts.sendAgain(s, r.to, { cents: r.cents, note: r.note, id: `r${nameOf(id)}.${Math.floor(r.due / DAY)}` });
     const onward = () => { let due = r.due; while (due <= now) due = after(due, r.every, r.day); return { due, next: due, tries: 0 }; };
-    if ("wait" in o) return put(id, { ...r, next: now + 3_600_000 });
     if ("ok" in o) return put(id, { ...r, ...onward(), why: undefined });
     const tries = r.tries + 1, over = tries >= TRIES, line = `The ${usd(r.cents)} for ${friend.name} didn't go. ${o.why} ${over ? `I'll leave it until next ${r.every}.` : "I'll try again tomorrow."}`;
     put(id, { ...r, ...(over ? onward() : { next: now + DAY, tries }), why: o.why });
     accounts.say(s, line);
     accounts.news(s, { title: `The ${usd(r.cents)} for ${friend.name} didn't go`, body: o.why });
   }
-  async function run(now = Date.now()) {
+  function run(now = Date.now()) {
     for (const [id, r] of [...all]) {
-      if (r.next > now || busy.has(id)) continue;
-      busy.add(id);
-      try { await go(id, r, now); }
+      if (r.next > now) continue;
+      try { go(id, r, now); }
       catch (e) { console.warn(`pennywise: a payment that repeats: ${(e as Error).message}`); }
-      finally { busy.delete(id); }
     }
   }
 

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { News } from "./accounts.ts";
-import { comes, done, HERE, last, moneyOf, phone, pretend, refused, rich, says, tick, two, yes, type P } from "./pretend.ts";
+import { comes, done, HERE, last, moneyOf, phone, shows, pretend, refused, rich, says, tick, two, yes, type P } from "./pretend.ts";
 import { after } from "./repeats.ts";
 
 const DAY = 86_400_000;
@@ -101,7 +101,7 @@ test("somebody's own link stays the same, also after a restart", async () => {
 test("a link for being paid lets five people in, whoever made it", async () => {
   const p = pretend({ most: 20 }), { ada } = await friends(p), ask = p.m.asks.own(ada);
   assert.throws(() => comes(p, "Nobody"), refused(/need an invitation/));
-  const join = (name: string) => { const ph = phone(`key ${name}`); return p.m.comeIn({ name, ask, credentialId: ph.credentialId, publicKey: ph.publicKey, origin: HERE, answer: ph.signs(p.m.ask()) }); };
+  const join = (name: string) => p.m.comeIn({ name, ask, ...shows(p, phone(`key ${name}`)) });
   for (let i = 0; i < 5; i++) assert.equal(join(`Friend${"abcde"[i]}`).me.friends[0].chat, ada.id);
   assert.equal(p.m.guest({ ask }).invited, false);
   assert.throws(() => join("Friendsix"), refused(/need an invitation/));
@@ -235,20 +235,13 @@ test("what somebody asked for is paid, also when it was typed and not tapped", a
   await paid(p, ada);
   assert.equal(p.m.view(ada).asks.length, 0);
 });
-test("stopped while it was about to go, it does not go", async (t) => {
-  let slow: (() => void) | undefined, wait = false;
-  const { p, ada, on } = await weekly(t, { money: { market: () => new Promise((r) => { const go = () => r({ rateMicros: 1_170_000, fresh: true } as never); if (wait) slow = go; else go(); }) } });
-  yes(p, ada);
-  await paid(p, ada);
-  wait = true;
-  t.mock.method(Date, "now", () => Date.UTC(2026, 11, 25, 12) + 7 * DAY);
-  const going = p.m.repeats.run();
-  p.m.repeats.stop(ada, p.m.view(ada).repeats[0].id);
-  slow!();
-  await going;
-  assert.equal(p.orders.length, 1);
-  assert.equal(p.m.view(ada).repeats.length, 0);
-  void on;
+test("somebody who gets euros is never paid by itself in them: those take a face", async () => {
+  const p = pretend(), { ada, ben } = await friends(p);
+  ben.me.coin = "EUR";
+  await assert.rejects(p.m.pay(ada, { person: ben.id }, 700, undefined, { every: "week" }), refused(/gets euros, and you approve each of those yourself/));
+  assert.deepEqual(p.accounts.sendAgain(ada, ben.id, { cents: 700, id: "r1" }), { ok: true });
+  await done(p, ada, ben);
+  assert.deepEqual([ben.account.balance, ben.account.euros], [700, 0], "one that was going already lands as dollars");
 });
 test("signing out everywhere stops what repeats, also what was still on its way, and every link", async (t) => {
   const { p, ada, ben, on } = await weekly(t), link = p.m.asks.own(ada);

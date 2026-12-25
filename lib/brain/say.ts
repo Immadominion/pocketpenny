@@ -34,6 +34,7 @@ export function ask(d: Draft, a: Account): string {
   const { every } = d.legs[0], more = every ? ` Then the same every ${every}, until you stop it.` : "";
   if (d.needs === "yes") return `${payment(d.legs)}${more} Send it?`;
   const room = a.dailyLimit - a.sentToday;
+  if (a.sentToday + total(d.legs) <= a.dailyLimit) return `${payment(d.legs)}${more} Use Face ID.`;
   return `${payment(d.legs)}${more} That's over your ${usd(a.dailyLimit)} a day. Use Face ID${room > 0 ? `, or make it ${usd(room)} or less` : ""}.`;
 }
 

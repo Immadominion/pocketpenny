@@ -50,6 +50,12 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
 - Then one Face ID makes the account. The username says who you are. **Only the passkey owns the money**: whoever takes
   somebody's Telegram cannot open an account that is there already.
 
+## Connecting your accounts
+
+You, then "Connect your accounts": a row for every app that is on, with Connect, or the username and Take off. The ones that are not on yet are
+shown grey under them. Money sent to a username that is connected comes straight in. Under it, "Pay from your chats" links Telegram or
+iMessage, so you can text a payment. Home has a row that leads here until the first one is connected.
+
 ## Getting in without money waiting
 
 Practice is open to everybody, up to the most people there may be. With real money it takes an invitation or money that is waiting for you,

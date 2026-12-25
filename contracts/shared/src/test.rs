@@ -1,21 +1,30 @@
 //! These sign for real: ed25519 for our own key, P-256 WebAuthn for the owner.
 extern crate std;
-use super::*;
 use ed25519_dalek::{Signer as _, SigningKey};
 use p256::ecdsa::{signature::hazmat::PrehashSigner, Signature, SigningKey as P256Key};
-use pennywise_ed25519_verifier::Ed25519VerifierContract;
-use pennywise_spending_limit::{SpendingLimitPolicyContract, SpendingLimitPolicyContractClient};
-use pennywise_webauthn_verifier::WebauthnVerifierContract;
 use soroban_sdk::{
-    auth::ContractContext,
+    auth::{Context, ContractContext},
+    map,
     testutils::{Address as _, Ledger},
+    vec,
     xdr::ToXdr,
-    Bytes, InvokeError, Symbol,
+    Address, Bytes, BytesN, Env, IntoVal, InvokeError, Map, String, Symbol, Val, Vec,
 };
 use stellar_accounts::{
-    policies::spending_limit::SpendingLimitError, verifiers::webauthn::WebAuthnSigData,
+    policies::spending_limit::{
+        SpendingLimitAccountParams, SpendingLimitData, SpendingLimitError,
+    },
+    smart_account::{
+        AuthDigestPreimage, AuthPayload, ContextRuleType, Signer, SmartAccountError,
+    },
+    verifiers::webauthn::WebAuthnSigData,
 };
 use std::string::ToString;
+
+const ACCOUNT: &[u8] = include_bytes!("../wasm/account.wasm");
+const LIMIT: &[u8] = include_bytes!("../wasm/spending_limit.wasm");
+const PASSKEY: &[u8] = include_bytes!("../wasm/passkey_verifier.wasm");
+const KEY: &[u8] = include_bytes!("../wasm/key_verifier.wasm");
 
 const ONE: i128 = 10_000_000;
 const DAY: u32 = 17_280;
@@ -40,7 +49,7 @@ enum Who {
     Stranger,
 }
 
-fn world(valid_until: Option<u32>) -> World {
+fn world() -> World {
     let e = Env::default();
     e.ledger().set_sequence_number(1_000);
     e.ledger().set_max_entry_ttl(3_110_400);
@@ -49,29 +58,49 @@ fn world(valid_until: Option<u32>) -> World {
     let helper_key = SigningKey::from_bytes(&[7; 32]);
     let owner_key = P256Key::from_slice(&[9; 32]).unwrap();
     let helper = Signer::External(
-        e.register(Ed25519VerifierContract, ()),
+        e.register(KEY, ()),
         Bytes::from_array(&e, &helper_key.verifying_key().to_bytes()),
     );
     let point = owner_key.verifying_key().to_encoded_point(false);
     let owner = Signer::External(
-        e.register(WebauthnVerifierContract, ()),
+        e.register(PASSKEY, ()),
         Bytes::from_slice(&e, point.as_bytes()),
     );
     let (dollar, desk) = (Address::generate(&e), Address::generate(&e));
-    let policy = e.register(SpendingLimitPolicyContract, ());
-    let allowance = Allowance {
-        dollar: dollar.clone(),
-        desk: desk.clone(),
-        limit_policy: policy.clone(),
-        daily_limit: 50 * ONE,
-        period_ledgers: DAY,
-        valid_until,
-    };
-    let account = e.register(PennywiseAccount, (owner.clone(), helper.clone(), allowance));
-    World { e, account, dollar, desk, policy, helper, helper_key, owner, owner_key }
+    let policy = e.register(LIMIT, ());
+    let nothing: Map<Address, Val> = Map::new(&e);
+    let account = e.register(ACCOUNT, (vec![&e, owner.clone()], nothing));
+    let w = World { e, account, dollar, desk, policy, helper, helper_key, owner, owner_key };
+    w.let_help(50 * ONE);
+    w
 }
 
 impl World {
+    /// What a new account's owner signs: our key, for the dollar only, up to this much a day.
+    fn rule(&self, limit: i128) -> Vec<Val> {
+        let e = &self.e;
+        let params: Val =
+            SpendingLimitAccountParams { spending_limit: limit, period_ledgers: DAY }.into_val(e);
+        (
+            ContextRuleType::CallContract(self.dollar.clone()),
+            String::from_str(e, "pennywise"),
+            None::<u32>,
+            vec![e, self.helper.clone()],
+            map![e, (self.policy.clone(), params)],
+        )
+            .into_val(e)
+    }
+    fn let_help(&self, limit: i128) {
+        let e = &self.e;
+        let args = self.rule(limit);
+        let asked = self.call(&self.account, "add_context_rule", args.clone());
+        assert_eq!(self.ask(Who::Helper, &[0], &[asked.clone()]), NO_RULE);
+        assert_eq!(self.ask(Who::Owner, &[0], &[asked]), Ok(()));
+        // the owner's yes is checked above, so here it is only acted on
+        e.mock_all_auths();
+        e.invoke_contract::<Val>(&self.account, &Symbol::new(e, "add_context_rule"), args);
+        e.set_auths(&[]);
+    }
     fn call(&self, contract: &Address, fn_name: &str, args: Vec<Val>) -> Context {
         Context::Contract(ContractContext {
             contract: contract.clone(),
@@ -147,8 +176,10 @@ impl World {
         .to_xdr(e)
     }
     fn spent(&self) -> i128 {
-        SpendingLimitPolicyContractClient::new(&self.e, &self.policy)
-            .get_spending_limit_data(&1, &self.account)
+        let args = (1u32, &self.account).into_val(&self.e);
+        let what = Symbol::new(&self.e, "get_spending_limit_data");
+        self.e
+            .invoke_contract::<SpendingLimitData>(&self.policy, &what, args)
             .cached_total_spent
     }
 }
@@ -158,31 +189,33 @@ const NO_RULE: Result<(), u32> = Err(SmartAccountError::UnvalidatedContext as u3
 
 #[test]
 fn the_helper_pays_up_to_the_limit_and_not_a_unit_more() {
-    let w = world(None);
-    assert_eq!(w.ask(Who::Helper, &[2, 1], &w.pay(20 * ONE)), Ok(()));
-    assert_eq!(w.ask(Who::Helper, &[2, 1], &w.pay(30 * ONE + 1)), OVER);
-    assert_eq!(w.ask(Who::Helper, &[2, 1], &w.pay(30 * ONE)), Ok(()));
-    assert_eq!(w.ask(Who::Helper, &[2, 1], &w.pay(1)), OVER);
+    let w = world();
+    assert_eq!(w.ask(Who::Helper, &[1], &[w.transfer(20 * ONE)]), Ok(()));
+    assert_eq!(w.ask(Who::Helper, &[1], &[w.transfer(30 * ONE + 1)]), OVER);
+    assert_eq!(w.ask(Who::Helper, &[1], &[w.transfer(30 * ONE)]), Ok(()));
+    assert_eq!(w.ask(Who::Helper, &[1], &[w.transfer(1)]), OVER);
     assert_eq!(w.spent(), 50 * ONE);
 }
 
 #[test]
-fn dollars_sent_directly_count_too() {
-    let w = world(None);
-    assert_eq!(w.ask(Who::Helper, &[1], &[w.transfer(40 * ONE)]), Ok(()));
-    assert_eq!(w.ask(Who::Helper, &[2, 1], &w.pay(11 * ONE)), OVER);
+fn euros_take_the_owner() {
+    let w = world();
+    for rules in [[0, 0], [0, 1], [1, 1]] {
+        assert_eq!(w.ask(Who::Helper, &rules, &w.pay(ONE)), NO_RULE);
+    }
+    assert_eq!(w.ask(Who::Owner, &[0, 0], &w.pay(ONE)), Ok(()));
 }
 
 #[test]
 fn two_payments_in_one_transaction_are_added_up() {
-    let w = world(None);
+    let w = world();
     assert_eq!(w.ask(Who::Helper, &[1, 1], &[w.transfer(30 * ONE), w.transfer(30 * ONE)]), OVER);
     assert_eq!(w.spent(), 0);
 }
 
 #[test]
 fn the_window_rolls() {
-    let w = world(None);
+    let w = world();
     assert_eq!(w.ask(Who::Helper, &[1], &[w.transfer(50 * ONE)]), Ok(()));
     w.e.ledger().set_sequence_number(1_000 + DAY - 1);
     assert_eq!(w.ask(Who::Helper, &[1], &[w.transfer(1)]), OVER);
@@ -192,18 +225,19 @@ fn the_window_rolls() {
 
 #[test]
 fn the_passkey_has_no_limit_and_does_not_use_up_the_helpers() {
-    let w = world(None);
+    let w = world();
     assert_eq!(w.ask(Who::Owner, &[0, 0], &w.pay(5_000 * ONE)), Ok(()));
     assert_eq!(w.spent(), 0);
 }
 
 #[test]
 fn the_helper_cannot_reach_anything_else() {
-    let w = world(None);
+    let w = world();
     let none = || Vec::new(&w.e);
     let other = Address::generate(&w.e);
     for (what, context) in [
         ("the account's own rules", w.call(&w.account, "add_signer", none())),
+        ("the account's code", w.call(&w.account, "upgrade", none())),
         ("the limit", w.call(&w.policy, "set_spending_limit", none())),
         ("another token", w.call(&other, "transfer", none())),
         ("a payment under the owner's rule", w.transfer(ONE)),
@@ -212,18 +246,18 @@ fn the_helper_cannot_reach_anything_else() {
     }
     for (what, context) in [
         ("the account's own rules", w.call(&w.account, "add_signer", none())),
+        ("a rule of its own", w.call(&w.account, "add_context_rule", w.rule(ONE))),
+        ("the account's code", w.call(&w.account, "upgrade", none())),
         ("the limit", w.call(&w.policy, "set_spending_limit", none())),
         ("the desk under the dollar rule", w.call(&w.desk, "pay", none())),
     ] {
         assert_eq!(w.ask(Who::Helper, &[1], &[context]), NO_RULE, "{what}");
     }
-    let dodge = w.pay(ONE);
-    assert_eq!(w.ask(Who::Helper, &[2, 2], &dodge), NO_RULE);
 }
 
 #[test]
 fn the_helper_cannot_hand_out_an_allowance() {
-    let w = world(None);
+    let w = world();
     let args = (&w.account, Address::generate(&w.e), ONE, 2_000u32).into_val(&w.e);
     let approve = w.call(&w.dollar, "approve", args);
     assert_eq!(w.ask(Who::Helper, &[1], &[approve]), Err(SpendingLimitError::NotAllowed as u32));
@@ -231,17 +265,17 @@ fn the_helper_cannot_hand_out_an_allowance() {
 
 #[test]
 fn a_wrong_key_is_refused() {
-    let w = world(None);
-    assert!(w.ask(Who::Stranger, &[2, 1], &w.pay(ONE)).is_err());
+    let w = world();
+    assert!(w.ask(Who::Stranger, &[1], &[w.transfer(ONE)]).is_err());
     assert_eq!(w.spent(), 0);
 }
 
 #[test]
-fn the_helper_stops_when_its_time_is_up_and_the_owner_does_not() {
-    let w = world(Some(2_000));
-    w.e.ledger().set_sequence_number(2_000);
-    assert_eq!(w.ask(Who::Helper, &[2, 1], &w.pay(ONE)), Ok(()));
-    w.e.ledger().set_sequence_number(2_001);
-    assert_eq!(w.ask(Who::Helper, &[2, 1], &w.pay(ONE)), NO_RULE);
-    assert_eq!(w.ask(Who::Owner, &[0, 0], &w.pay(ONE)), Ok(()));
+fn before_the_owner_says_so_the_helper_can_do_nothing() {
+    let mut w = world();
+    let nothing: Map<Address, Val> = Map::new(&w.e);
+    w.account = w.e.register(ACCOUNT, (vec![&w.e, w.owner.clone()], nothing));
+    assert!(w.ask(Who::Helper, &[0], &[w.transfer(1)]).is_err());
+    assert!(w.ask(Who::Helper, &[1], &[w.transfer(1)]).is_err());
+    assert_eq!(w.ask(Who::Owner, &[0], &[w.transfer(5_000 * ONE)]), Ok(()));
 }

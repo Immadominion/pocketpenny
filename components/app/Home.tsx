@@ -6,6 +6,7 @@ import { carriedLine } from "@/lib/app/carried";
 import { exampleOf } from "@/lib/app/draft";
 import type { MoneyLine } from "@/lib/app/types";
 import { forgetAsk, payAsk } from "@/lib/app/usePennywise";
+import { ConnectRow } from "./Connect";
 import { Crew } from "./Crew";
 import { Pots } from "./Pots";
 import { PayBox, within, type PayBoxHandle } from "./PayBox";
@@ -65,6 +66,7 @@ function Mine() {
           </section>
         )}
         {(money.length > 0 || view.balance > 0 || view.jar.cents > 0) && <Pots />}
+        <ConnectRow />
         {view.held.length > 0 && (
           <section aria-labelledby="held">
             <h2 id="held" className="px-3 font-display text-[26px] font-semibold tracking-[-0.02em]">Waiting to be claimed</h2>

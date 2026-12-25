@@ -55,11 +55,11 @@ test("hello, a read-back, a tap, and a receipt", async () => {
   await t.text("/start");
   assert.equal(t.last().text, "Tell me who and how much. Like: send maya 20 for dinner.");
   await t.text("send maya 20 for dinner");
-  assert.equal(t.last().text, "$20 to Maya for dinner. They get €18.69. Send it?");
+  assert.equal(t.last().text, "$20 to Maya for dinner. Send it?");
   await t.tap("yes", t.last().id);
   assert.deepEqual(t.paid, ["maya 2000"]);
   const line = t.said.at(-2)!;
-  assert.equal(line.text, "You sent Maya $20 for dinner. Maya got €18.69.");
+  assert.equal(line.text, "You sent Maya $20 for dinner.");
   assert.deepEqual(line.buttons, [{ text: "Receipt", url: RECEIPT }]);
   assert.equal(t.last().text, "Sent. Maya has it.");
   assert.equal(t.withYes().length, 0);
@@ -80,7 +80,7 @@ test("a change moves the buttons, and the old Yes sends nothing", async () => {
   await t.text("send maya 20");
   const old = t.last().id;
   await t.text("actually make it 10");
-  assert.deepEqual(t.withYes().map((m) => m.text), ["$10 to Maya. They get €9.34. Send it?"]);
+  assert.deepEqual(t.withYes().map((m) => m.text), ["$10 to Maya. Send it?"]);
   await t.tap("yes", old);
   assert.deepEqual(t.paid, []);
   assert.match(t.texts().join("\n"), /That one's old, so I left it\./);
@@ -95,7 +95,7 @@ test("a yes typed before the read-back arrived does not count", async () => {
   t.drop("yes");
   await t.bot.quiet();
   assert.deepEqual(t.paid, []);
-  assert.equal(t.last().text, "Still waiting: $20 to Maya. They get €18.69. Send it?");
+  assert.equal(t.last().text, "Still waiting: $20 to Maya. Send it?");
   assert.equal(t.withYes().length, 1);
   await t.text("yes");
   assert.deepEqual(t.paid, ["maya 2000"]);
@@ -182,9 +182,9 @@ test("a friend's money lands in their own chat, and nothing said there can send 
   await lands(t.accounts, t.maya);
   await t.bot.quiet();
   // no receipt: it leads to the sender's account
-  assert.deepEqual(t.said.filter((m) => m.text === "Ada sent you €18.69 for dinner.").map((m) => m.buttons), [[]]);
+  assert.deepEqual(t.said.filter((m) => m.text === "Ada sent you $20 for dinner.").map((m) => m.buttons), [[]]);
   await t.text("who paid me", maya);
-  assert.equal(t.last().text, "Ada sent you €18.69 for dinner just now.");
+  assert.equal(t.last().text, "Ada sent you $20 for dinner just now.");
 });
 
 test("one person cannot wear it out", async () => {

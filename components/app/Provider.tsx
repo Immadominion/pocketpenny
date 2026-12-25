@@ -6,7 +6,7 @@ import type { Asking } from "@/lib/app/ask";
 import type { Draft } from "@/lib/app/draft";
 import { usePennywise, type Pennywise } from "@/lib/app/usePennywise";
 
-export type SheetName = "add" | "out" | "invite" | "chat" | "ask" | "link" | "jar" | "repeats";
+export type SheetName = "add" | "out" | "invite" | "telegram" | "imessage" | "ask" | "link" | "jar" | "repeats";
 /** What is lit for somebody who has just come in. */
 export type Lit = "money" | "pay";
 type More = {

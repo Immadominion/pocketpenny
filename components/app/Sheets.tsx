@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { centsOf } from "@/lib/app/draft";
 import type { Code, Invited, MoneyLine } from "@/lib/app/types";
 import { invitation, forget } from "@/lib/app/usePennywise";
@@ -142,9 +142,7 @@ function AcceptSheet() {
 }
 
 /** Where we can be texted: a bot's name on Telegram, or a number on iMessage. */
-export type There = { app: "telegram" | "imessage"; to: string };
-/** Telegram is open to everybody. Our number is only told to somebody who came with the invitation. */
-export const thereOf = (v: { telegram?: string; imessage?: string }): There | null => (v.imessage ? { app: "imessage", to: v.imessage } : v.telegram ? { app: "telegram", to: v.telegram } : null);
+type There = { app: "telegram" | "imessage"; to: string };
 /** +12025550100, the way people write it, and never cut in two at the end of a line. */
 const written = (number: string) => number.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "+1\u00a0($1)\u00a0$2-$3");
 /** Opens that chat, with the code already in it. */
@@ -154,7 +152,10 @@ const chatWith = ({ app, to }: There, code?: string) =>
 /** Puts a chat app on this same account, for whoever texts the code from there. */
 function ChatSheet() {
   const { sheet, open: show, view, link, unlink, setLinking } = useMine();
-  const open = sheet === "chat", linked = view.linked, there = thereOf(view);
+  const open = sheet === "telegram" || sheet === "imessage", last = useRef<There["app"]>("telegram");
+  // it stays the one it was while it goes away
+  if (open) last.current = sheet;
+  const app = last.current, to = view[app], there: There | null = to ? { app, to } : null, linked = view.linkedIn === app ? view.linked : undefined;
   const [code, setCode] = useState<Code | null>(null), [left, setLeft] = useState(0);
   useEffect(() => setLinking(open), [open, setLinking]);
   // a code as soon as it opens
@@ -179,7 +180,7 @@ function ChatSheet() {
   const label = there.app === "imessage" ? "iMessage" : "Telegram";
   return (
     <Sheet open={open} onClose={() => show(null)} title={`${SITE_NAME} on ${label}`}>
-      <Words>{linked ? `${linked === "iMessage" ? linked : `${linked}'s chat`} has this same money.` : `Text this to ${there.app === "imessage" ? written(there.to) : `@${there.to}`}, nobody else. Same money in both.`}</Words>
+      <Words>{linked ? `${app === "imessage" ? "iMessage" : `${linked}'s chat`} has this same money.` : `Text this to ${there.app === "imessage" ? written(there.to) : `@${there.to}`}, nobody else. ${view.linkedIn ? "It moves here from your other chat." : "Same money in both."}`}</Words>
       <div className="grid h-[132px] place-content-center text-center" aria-live="polite">
         {linked ? <span className="mx-auto"><AppMark app={there.app} size={72} /></span> : code ? (
           <>

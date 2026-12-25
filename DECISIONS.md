@@ -4,13 +4,16 @@ Why Pennywise is built the way it is. The numbers were read back from the networ
 
 ## 1. The account is a smart account, and only its owner's passkey owns it
 
-Each person's money sits in a contract account of their own, built on OpenZeppelin's `stellar-accounts` 0.8.0. It has no admin and no way to be upgraded. It is born with three rules:
+Each person's money sits in a contract account of their own, OpenZeppelin's smart account, 0.8.0. It has no admin, and only the owner's passkey can give it new code. It is born with the first rule. Its owner signs the second one with their face, right after:
 
 | Rule | Covers | Who can approve | Limit |
 |---|---|---|---|
 | 0 | anything | the person's passkey | none |
 | 1 | calls to the dollar | our server's key | up to $50 in any 24 hours |
-| 2 | calls to the euro market | our server's key | the dollars it takes count under rule 1 |
+
+**None of it is our code, and we did not put it up.** Until 25 December we uploaded copies of our own, for about 115 XLM. The Stellar Development Foundation has the same contracts on the network, for anybody to use, and somebody who starts small should not have to pay for a second set. We built all four again from the public source and got the same bytes. `contracts/shared` has them, the tests that try to break them, and how to build them.
+
+**What that gave up.** The account cannot tell our key "only through this market", so our key cannot buy euros for anybody. A payment that arrives as euros takes a face every time.
 
 **Why not an ordinary account.** It can share signing power but has no idea how much was spent. We tried one on the test network: after a $20 payment our key sent $60 more, and nothing stopped it.
 
@@ -100,18 +103,19 @@ At most $200 to one person at a time. A penny is the least, because Joel wants t
 
 ## 8. What it costs to run
 
-One account, the house, puts up the contracts and pays every fee. Nobody else ever needs XLM. Until it is filled the site says "I'm not open yet", and the log says how much is missing and where to send it. New accounts wait when it runs low, and payments go on.
+One account, the house, pays every fee. Nobody else ever needs XLM. Until it is filled the site says "I'm not open yet", and the log says how much is missing and where to send it. New accounts wait when it runs low, and payments go on.
 
 | | XLM, from dry runs on the real network |
 |---|---|
-| Putting up the contracts, once | about 115 |
-| Keeping them awake, from the third month | about 26 a month |
-| A new account | about 0.5 |
+| Opening for business, once | 13 has to be there. 6 of it goes to the three accounts that send payments, and the rest is for people and fees |
+| Keeping the contracts awake, from spring, if nobody else does | up to about 20 a month |
+| A new account, its limit and its first dollars | about 0.5 |
+| The euro market, once, only with `NEXT_PUBLIC_EUROS=yes` | about 18 |
 | A door | 1.5, locked and not spent |
 | A payment in dollars | 0.005 |
 | A payment in euros | 0.02 to 0.05 |
 
-**Contracts fall asleep.** The network puts a contract away when nobody has paid to keep it, about four months after it went up. While one we all share is asleep, no payment moves. So the server looks every day and pays for more time before that happens, wakes one that is asleep already, and warns in the log when it could not. A person's own account wakes by itself with their next payment.
+**Contracts fall asleep.** The network puts a contract away when nobody has paid to keep it. Many others use the same ones, and any of them may pay first, so we wait until 14 days are left. While one we all share is asleep, no payment moves. So the server looks every day and pays for more time before that happens, wakes one that is asleep already, and warns in the log when it could not. A person's own account wakes by itself with their next payment.
 
 ## 9. Telegram and iMessage
 
@@ -136,7 +140,7 @@ Accounts, chats, codes and payments on their way are in one SQLite file, `pennyw
 
 - **The file stays locked** while a server runs. A second one waits ten seconds, says so, and stops.
 - **A file remembers which money it is for.** The server refuses to start on practice's file with real money, and the other way round.
-- **It refuses to start with other contracts** than people's accounts were opened with. So never rebuild `contracts/wasm`, and never change the secret, once people are in.
+- **It refuses to start with other contracts** than people's accounts were opened with. So never change the addresses in `lib/pay/network.main.json`, never rebuild `contracts/wasm`, and never change the secret, once people are in.
 
 **Not chosen:** a separate database. It would be one more thing to pay for and to keep up, and only one server may send anyway.
 

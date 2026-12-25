@@ -148,11 +148,10 @@ function seal(tx: Transaction, signers: Keypair[], until = Infinity, most = MAX_
   return { hash: Buffer.from(tx.hash()).toString("hex"), envelope: tx.toEnvelope().toXdr("base64"), until };
 }
 
-/** An approval for exactly this call, good for about a minute, not signed yet. */
-export async function askFor(agreed: Agreed, paymentId: string) {
-  const until = (await network.ledger()) + APPROVAL_LEDGERS;
-  return draftApproval(agreed, paymentId, until, net.passphrase);
-}
+/** An approval for exactly this call, not signed yet, and good until that ledger. */
+export const askUntil = (agreed: Agreed, paymentId: string, until: number) => draftApproval(agreed, paymentId, until, net.passphrase);
+/** The same, good for about a minute from now. */
+export const askFor = async (agreed: Agreed, paymentId: string) => askUntil(agreed, paymentId, (await network.ledger()) + APPROVAL_LEDGERS);
 
 /** Puts the approval on the call it is for and has the network check it. Nothing is sent yet. */
 export async function prepare({ entry, until }: Approval, channel: Keypair): Promise<Ticket> {
@@ -227,6 +226,14 @@ const keyOf = (what: Up) => ("contract" in what
 /** Whether a contract is up, or its code is. One that has fallen asleep still counts. */
 export const isUp = async (what: Up) => (await within(15_000, server.getLedgerEntries(keyOf(what)))).entries.length > 0;
 
+/** What the code a contract runs is called. */
+export async function codeOf(contract: string): Promise<Uint8Array> {
+  const found = (await within(15_000, server.getLedgerEntries(keyOf({ contract })))).entries[0]?.val;
+  const runs = found?.type === "contractData" && found.contractData.val.type === "scvContractInstance" && found.contractData.val.instance.executable;
+  if (!runs || runs.type !== "contractExecutableWasm") throw new Error("no code there");
+  return runs.wasmHash.value;
+}
+
 /** A day at five seconds a ledger. */
 const DAY_OF_LEDGERS = 17_280;
 /** How many days the network still keeps this for. Nothing, or less, when it is asleep: then nobody can use it until somebody pays to wake it. */
@@ -261,13 +268,13 @@ export function sendDollars(from: string, to: string, dollars: bigint, byFace: b
 export function moveEuros(from: string, to: string, euros: bigint): Agreed {
   return { account: from, op: call(net.euro.contract, "transfer", addr(from), addr(to), i128(euros)), rules: [FACE_RULE] };
 }
-/** Dollars from a smart account that land as euros, in one step or not at all. On the open market it takes a `route`. */
-export function sendEuros(from: string, to: string, dollars: bigint, atLeast: bigint, byFace: boolean, route?: xdr.ScVal): Agreed {
+/** Dollars from a smart account that land as euros, in one step or not at all. On the open market it takes a `route`. Our own key has no rule for the desk either. */
+export function sendEuros(from: string, to: string, dollars: bigint, atLeast: bigint, route?: xdr.ScVal): Agreed {
   return {
     account: from,
     op: call(net.desk, "pay", addr(from), addr(to), i128(dollars), i128(atLeast), ...(route ? [route] : [])),
     within: [call(net.dollar.contract, "transfer", addr(from), addr(net.desk), i128(dollars))],
-    rules: byFace ? [FACE_RULE, FACE_RULE] : [2, 1],
+    rules: [FACE_RULE, FACE_RULE],
   };
 }
 export const giveBack = (from: string, euros: bigint) => call(net.euro.contract, "transfer", addr(from), addr(net.desk), i128(euros));
@@ -277,24 +284,30 @@ export const FACE_RULE = 0;
 /** The rule our own key has for dollars. The limit is on this one. */
 const HELPER_RULE = 1;
 
-/** Another daily limit for our own key, kept by the network. Only the owner can approve that. */
-export async function changeLimit(account: string, limit: bigint): Promise<Agreed> {
+/** Lets our own key send this account's dollars, up to a limit a day that the network keeps, and nothing else. Only the owner can approve that. */
+export const letHelp = (account: string, helper: Key, limit: bigint): Agreed => ({
+  account, rules: [FACE_RULE],
+  op: call(account, "add_context_rule",
+    list([symbol("CallContract"), addr(net.dollar.contract)]), xdr.ScVal.scvString("pennywise"), xdr.ScVal.scvVoid(), list([signerValue(helper)]),
+    xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: addr(net.spendingLimit), val: struct({ spending_limit: i128(limit), period_ledgers: u32(DAY_OF_LEDGERS) }) })])),
+});
+/** Whether its owner approved that. */
+export const helped = async (account: string): Promise<boolean> => (await readContract(call(account, "get_context_rules_count"))) > HELPER_RULE;
+/** Another daily limit for our own key. Only the owner can approve that too. */
+export async function changeLimit(account: string, helper: Key, limit: bigint): Promise<Agreed> {
+  if (!(await helped(account))) return letHelp(account, helper, limit);
   const rule = (await dryRun(call(account, "get_context_rule", u32(HELPER_RULE)))).result!.retval;
   return { account, op: call(net.spendingLimit, "set_spending_limit", i128(limit), rule, addr(account)), rules: [FACE_RULE] };
 }
 /** The limit the network has for our own key right now. */
 export const limitOn = async (account: string): Promise<bigint> =>
-  BigInt((await readContract(call(net.spendingLimit, "get_spending_limit_data", u32(HELPER_RULE), addr(account)))).spending_limit);
+  (await helped(account)) ? BigInt((await readContract(call(net.spendingLimit, "get_spending_limit_data", u32(HELPER_RULE), addr(account)))).spending_limit) : 0n;
 
-/** A new account with its three rules: the owner, our helper key for dollars up to the limit, and the same key at the desk. */
-export function openAccount(deployer: string, salt: Uint8Array, owner: Key, helper: Key, dailyLimit: bigint) {
-  const allowance = struct({
-    dollar: addr(net.dollar.contract), desk: addr(net.desk), limit_policy: addr(net.spendingLimit),
-    daily_limit: i128(dailyLimit), period_ledgers: u32(DAY_OF_LEDGERS), valid_until: xdr.ScVal.scvVoid(),
-  });
+/** A new account. Its one rule is that its owner may do anything. */
+export function openAccount(deployer: string, salt: Uint8Array, owner: Key) {
   const op = Operation.createCustomContract({
-    address: new Address(deployer), wasmHash: Buffer.from(net.accountWasm, "hex"), salt: Buffer.from(salt),
-    constructorArgs: [signerValue(owner), signerValue(helper), allowance],
+    address: new Address(deployer), wasmHash: Buffer.from(net.account, "hex"), salt: Buffer.from(salt),
+    constructorArgs: [list([signerValue(owner)]), xdr.ScVal.scvMap([])],
   });
   return { op, address: contractAddress(net.passphrase, deployer, salt) };
 }

@@ -1,8 +1,8 @@
 /* What running this takes, all paid from one account of ours: the house.
 
-   It puts up our contracts once, opens people's accounts, and pays the small cost of
-   every payment. Somebody fills it before anything can start. It never holds
-   anybody's money.
+   It opens people's accounts and pays the small cost of every payment. The contracts those
+   take are on the network already, so a few dollars go a long way. Somebody fills it before
+   anything can start. It never holds anybody's money.
 
    Each person can also have a door: an ordinary address anyone can pay into, exchanges
    too, which cannot pay an account like ours directly. Whatever comes to a door is
@@ -10,26 +10,30 @@
 
 import { Address, Asset, Operation, StrKey } from "@stellar/stellar-sdk";
 import type { Cents } from "../money.ts";
-import { REAL } from "../mode.ts";
-import { channels, helper, pause, queue, retry, withChannel } from "./channels.ts";
+import { EUROS, REAL } from "../mode.ts";
+import { channels, pause, queue, retry, withChannel } from "./channels.ts";
 import { keypair } from "./keys.ts";
-import { MARKET, DESK_SALT, SALTS, VENUE, contractAddress, net, wasmOf, type Part } from "./network.ts";
+import { MARKET, MARKET_AT, MARKET_SALT, DESK_SALT, VENUE, contractAddress, net, wasmOf } from "./network.ts";
 import { wayToEuros } from "./euros.ts";
-import { addr, call, i128, sha256, struct, u32, u64, type Key } from "./signing.ts";
-import { canReceive } from "./send.ts";
-import { DOLLAR, EURO, Refused, balanceOf, daysAwake, exists, friendbot, giveBack, heldBy, housekeep, isUp, keepAwake, needsMemo, openAccount, priceEnds, readContract, spendable, toCents, units, type Up } from "./stellar.ts";
+import { addr, call, i128, opOf, sha256, struct, u32, u64, withApproval, type Key } from "./signing.ts";
+import { canReceive, readBegin } from "./send.ts";
+import { DOLLAR, EURO, Refused, balanceOf, codeOf, daysAwake, exists, friendbot, giveBack, heldBy, helped, housekeep, isUp, keepAwake, needsMemo, network, openAccount, priceEnds, readContract, spendable, toCents, units, type Up } from "./stellar.ts";
 
 /** Somebody's account, and what its address and its door grow from. */
 export type Wallet = { account: string; salt: string };
 
 export const DAILY_LIMIT: Cents = 5_000;
 const COIN = 10_000_000n;
-/** What each contract costs to put up, from a dry run on the real network on 24 December 2026, rounded up. */
-const COST: Record<Part, bigint> = { passkeyVerifier: 21n, keyVerifier: 5n, spendingLimit: 18n, market: 20n, account: 51n };
-/** What an account that sends payments starts with, and gets again when it is nearly out. */
-const FOR_A_CHANNEL = 5n, NEARLY_OUT = 2n;
+/** What our market costs to put up, from a dry run on the real network on 25 December 2026, rounded up. Only when there are euros. */
+const FOR_THE_MARKET = 20n;
+/** What an account that sends payments starts with, and gets again when it is nearly out. Half of it stays put, because every address needs that. A payment takes about 0.005. */
+const FOR_A_CHANNEL = 2n, NEARLY_OUT = COIN / 2n;
+/** One more person: 0.5 for their account, their limit and the first dollars in it, and 1.5 lent to their door, which only somebody who adds money has. From dry runs on the real network, 25 December 2026. */
+const A_PERSON = 2n;
 /** Kept back, so that payments go on when no more accounts can be opened. */
-const KEPT_BACK = 10n;
+const KEPT_BACK = 3n;
+/** For the fees of opening. The 1 that an address nobody has paid yet will keep for itself is counted on its own. Without it, whoever sends exactly what we ask for ends a hair short of letting the first one in. */
+const FOR_OPENING = 1n;
 const MOST_FOR_SETUP = 60n * COIN;
 
 const bank = keypair("bank");
@@ -46,18 +50,17 @@ let house: House = { address: bank.publicKey(), has: 0, needs: 0, step: "looking
 export const theHouse = () => house;
 const coins = (n: bigint) => Number(n) / Number(COIN);
 
-const parts: { part: Part; args?: () => ReturnType<typeof addr>[] }[] = [
-  { part: "keyVerifier", args: () => [] },
-  { part: "passkeyVerifier", args: () => [] },
-  { part: "spendingLimit", args: () => [] },
-  { part: "market", args: () => [struct({
-    dollar: addr(net.dollar.contract), euro: addr(net.euro.contract), venue: addr(REAL ? VENUE : net.desk), oracle: addr(net.oracle),
-    max_below_bps: u32(MARKET.mostBelowBps), max_age: u64(MARKET.maxAge),
-  })] },
-  // only its code: everybody gets one of their own
-  { part: "account" },
-];
-const whereIs = (part: Part) => contractAddress(net.passphrase, bank.publicKey(), SALTS[part]);
+const marketCode = () => ({ code: sha256(wasmOf("market")) });
+/** The one contract of ours: it turns dollars into euros. */
+async function setUpMarket() {
+  if (!(await isUp(marketCode()))) await atBank(() => housekeep(bank, [Operation.uploadContractWasm({ wasm: wasmOf("market") })], [], MOST_FOR_SETUP));
+  if (!(await isUp({ contract: MARKET_AT }))) await atBank(() => housekeep(bank, [Operation.createCustomContract({
+    address: new Address(bank.publicKey()), wasmHash: marketCode().code, salt: MARKET_SALT, constructorArgs: [struct({
+      dollar: addr(net.dollar.contract), euro: addr(net.euro.contract), venue: addr(REAL ? VENUE : net.desk), oracle: addr(net.oracle),
+      max_below_bps: u32(MARKET.mostBelowBps), max_age: u64(MARKET.maxAge),
+    })],
+  })], [], MOST_FOR_SETUP));
+}
 
 /** Practice only: a coin of our own that stands for euros, and a desk full of it. */
 async function setUpPractice() {
@@ -76,27 +79,18 @@ async function setUpPractice() {
 
 /** Looks at what is there and does what is missing. Every step can be done again. */
 async function setUp(): Promise<boolean> {
-  const missing = await Promise.all(parts.map(async (p) => {
-    const code = wasmOf(p.part);
-    const [hasCode, isThere] = await Promise.all([isUp({ code: sha256(code) }), p.args ? isUp({ contract: whereIs(p.part) }) : true]);
-    return { ...p, code, hasCode, isThere };
-  }));
+  const noMarket = EUROS && !(await isUp(marketCode()));
   const quiet = (await Promise.all(channels.map(async (k) => ((await exists(k.publicKey())) ? [] : [k])))).flat();
   if (!REAL && !(await exists(bank.publicKey()))) await friendbot(bank.publicKey());
 
-  const has = await spendable(bank.publicKey());
-  const costs = missing.filter((p) => !p.hasCode).reduce((sum, p) => sum + COST[p.part], 0n) + BigInt(quiet.length) * FOR_A_CHANNEL;
-  const needs = costs ? (costs + KEPT_BACK + 1n) * COIN - has : 0n;
+  const has = await spendable(bank.publicKey()), isThere = await exists(bank.publicKey());
+  const costs = (noMarket ? FOR_THE_MARKET : 0n) + BigInt(quiet.length) * FOR_A_CHANNEL;
+  const needs = costs ? (costs + FOR_OPENING + KEPT_BACK + A_PERSON + (isThere ? 0n : 1n)) * COIN - has : 0n;
   house = { ...house, has: coins(has), needs: needs > 0n ? Math.ceil(coins(needs)) : 0, step: needs > 0n ? "waiting" : "setting up" };
   if (needs > 0n) return false;
 
   if (!REAL) await setUpPractice();
-  for (const { part, args, code, hasCode, isThere } of missing) {
-    if (!hasCode) await atBank(() => housekeep(bank, [Operation.uploadContractWasm({ wasm: code })], [], MOST_FOR_SETUP));
-    if (!isThere) await atBank(() => housekeep(bank, [Operation.createCustomContract({
-      address: new Address(bank.publicKey()), wasmHash: sha256(code), salt: SALTS[part], constructorArgs: args!(),
-    })], [], MOST_FOR_SETUP));
-  }
+  if (EUROS) await setUpMarket();
   if (quiet.length) await atBank(() => housekeep(bank, quiet.map((k) => Operation.createAccount({ destination: k.publicKey(), startingBalance: `${FOR_A_CHANNEL}` }))));
   house = { ...house, has: coins(await spendable(bank.publicKey())), needs: 0, step: "open" };
   return true;
@@ -110,12 +104,15 @@ async function mindThePrice() {
 }
 
 /** The network only keeps code and contracts that somebody pays for, however much they are used. One that falls asleep
-    takes every payment down with it, so there is always at least this much ahead. */
-const DAYS_AHEAD = 45, A_MONTH = 30;
+    takes every payment down with it, so there is always at least this much ahead. The shared ones are used by many others,
+    and any of them may pay for the next month first, so we wait until it is up to us. */
+const DAYS_AHEAD = 14, A_MONTH = 30;
 /** Far more than a month of the dearest one, and less than it costs to wake it. */
 const MOST_FOR_A_MONTH = 60n * COIN;
 async function stayAwake() {
-  const all: Up[] = parts.flatMap((p): Up[] => [{ code: sha256(wasmOf(p.part)) }, ...(p.args ? [{ contract: whereIs(p.part) }] : [])]);
+  const all: Up[] = [{ code: Buffer.from(net.account, "hex") }];
+  for (const contract of [net.passkeyVerifier, net.keyVerifier, net.spendingLimit]) all.push({ contract }, { code: await codeOf(contract) });
+  if (EUROS) all.push(marketCode(), { contract: MARKET_AT });
   if (!REAL) all.push({ code: sha256(wasmOf("practiceDesk")) }, { contract: net.desk });
   let least = Infinity;
   for (const what of all) {
@@ -126,15 +123,15 @@ async function stayAwake() {
     } catch (e) { console.warn(`pennywise: paying for another month: ${(e as Error).message}`); }
     least = Math.min(least, days);
   }
-  if (least < DAYS_AHEAD) console.warn(`pennywise: in ${least} days nobody can pay anymore, because our contracts fall asleep. Send XLM to ${house.address}. It is tried again every day.`);
+  if (least < DAYS_AHEAD) console.warn(`pennywise: in ${least} days nobody can pay anymore, because the contracts it takes fall asleep. Send XLM to ${house.address}. It is tried again every day.`);
 }
 
 /** Keeps the accounts that send payments from running dry. */
 async function tend() {
   const [has, ...sending] = await Promise.all([bank, ...channels].map((k) => spendable(k.publicKey())));
   house = { ...house, has: coins(has) };
-  if (house.has < 40) console.warn(`pennywise: ${house.has} XLM left in the house, at ${house.address}. Add some soon.`);
-  const dry = channels.filter((_, i) => sending[i] < NEARLY_OUT * COIN);
+  if (!roomInTheHouse()) console.warn(`pennywise: ${house.has} XLM left in the house, at ${house.address}. Nobody new can come in until there is more.`);
+  const dry = channels.filter((_, i) => sending[i] < NEARLY_OUT);
   if (dry.length && has > BigInt(dry.length) * FOR_A_CHANNEL * COIN)
     await atBank(() => housekeep(bank, dry.map((k) => Operation.payment({ destination: k.publicKey(), asset: Asset.native(), amount: `${FOR_A_CHANNEL}` }))));
 }
@@ -153,8 +150,8 @@ export function openHouse(): Promise<void> {
     }
     console.log(`pennywise: open, with ${house.has} XLM in the house`);
     const mind = () => {
-      void mindThePrice().catch((e) => console.warn(`pennywise: asking how long the price goes on: ${(e as Error).message}`));
-      void stayAwake().catch((e) => console.warn(`pennywise: asking how long our contracts stay awake: ${(e as Error).message}`));
+      if (EUROS) void mindThePrice().catch((e) => console.warn(`pennywise: asking how long the price goes on: ${(e as Error).message}`));
+      void stayAwake().catch((e) => console.warn(`pennywise: asking how long the contracts stay awake: ${(e as Error).message}`));
     };
     mind();
     setInterval(mind, DAY).unref();
@@ -168,28 +165,47 @@ export function openHouse(): Promise<void> {
 export const saltFor = (credentialId: string) => sha256(Buffer.from(`pennywise account ${credentialId}`)).toString("hex");
 export const addressFor = (salt: string) => contractAddress(net.passphrase, bank.publicKey(), Buffer.from(salt, "hex"));
 /** Whether there is enough in the house for one more person, with their door. It is counted again before anything is spent. */
-export const roomInTheHouse = () => house.step === "open" && house.has > Number(KEPT_BACK);
+export const roomInTheHouse = () => house.step === "open" && house.has > Number(KEPT_BACK + A_PERSON);
 /** Just started, and still looking at what is there. That takes seconds, and is not the same as being full. */
 export const almostOpen = () => house.step === "looking" || house.step === "setting up";
 /** Asked in the bank's queue, right before spending, so two people at once cannot both have the last of it. */
 async function mustHaveRoom() {
   const has = await spendable(bank.publicKey());
   house = { ...house, has: coins(has) };
-  if (has < (KEPT_BACK + 2n) * COIN) throw new Refused("not enough in the house", []);
+  if (has < (KEPT_BACK + A_PERSON) * COIN) throw new Refused("not enough in the house", []);
 }
 
 /** An account whose only owner is this passkey. Nobody else, us included, can ever take that over.
-    Asking again with the same salt finds the same account. */
-export const openFor = (owner: Key, salt: string): Promise<Wallet> => retry("opening an account", 180, () => atBank(async () => {
-  const { op, address } = openAccount(bank.publicKey(), Buffer.from(salt, "hex"), owner, helper, units(DAILY_LIMIT));
-  const theirs = await ownerOf(address);
-  if (!theirs) { await mustHaveRoom(); await housekeep(bank, [op]); }
-  else if (Buffer.compare(theirs.publicKey, owner.publicKey)) throw new Refused("that account has another owner", []);
-  return { account: address, salt };
-}), (e) => e instanceof Refused);
+    Asking again with the same salt finds the same account. `begin` is what they signed when they came in.
+    `alone`: our key may not help with it, so they approve every payment themselves until they pick a limit. */
+export async function openFor(owner: Key, salt: string, begin?: string): Promise<Wallet & { alone?: true }> {
+  const account = await retry("opening an account", 180, () => atBank(async () => {
+    const { op, address } = openAccount(bank.publicKey(), Buffer.from(salt, "hex"), owner);
+    const theirs = await ownerOf(address);
+    if (!theirs) { await mustHaveRoom(); await housekeep(bank, [op]); }
+    else if (Buffer.compare(theirs.publicKey, owner.publicKey)) throw new Refused("that account has another owner", []);
+    return address;
+  }), (e) => e instanceof Refused);
+  return { account, salt, ...(begin && !(await letUsHelp(account, begin)) ? { alone: true as const } : {}) };
+}
+/** Puts what they signed on the network: up to the daily limit, our key may send their dollars. It is good for some minutes, and only then is no a no. */
+async function letUsHelp(account: string, begin: string): Promise<boolean> {
+  const { entry, until } = readBegin(begin);
+  for (let no = 0; ; await pause(2_000)) try {
+    // where the network is comes first: what is not there after the last moment never will be
+    const now = await network.ledger();
+    if (await helped(account)) return true;
+    if (now > until || no > 5) return false;
+    await withChannel((channel) => housekeep(channel, [withApproval(opOf(entry), [entry])]));
+  } catch (e) {
+    // a server that has not heard of the new account yet says no as well
+    if (e instanceof Refused) no++;
+    console.warn(`pennywise: setting a first limit: ${(e as Error).message}`);
+  }
+}
 
 /** The contracts every account is opened with. An account never forgets them, so a server with others cannot pay from it. */
-export const builtOn = () => [net.passkeyVerifier, net.keyVerifier, net.spendingLimit, net.desk].join(" ");
+export const builtOn = () => [net.passkeyVerifier, net.keyVerifier, net.spendingLimit].join(" ");
 
 /** Who owns the account at this address, asked of the network itself. Null when nobody has it. */
 export async function ownerOf(account: string): Promise<Key | null> {
@@ -222,6 +238,8 @@ let rate = { micros: 0, at: 0 };
 let reading: Promise<void> | undefined;
 const FRESH_FOR = 120_000;
 export async function marketNow(): Promise<{ rateMicros: number; fresh: boolean }> {
+  // nothing is promised in euros, so no rate is ever too old
+  if (!EUROS) return { rateMicros: 0, fresh: true };
   const age = () => Date.now() - rate.at;
   if (age() > 20_000) {
     const next = (reading ??= wayToEuros(ASKED_FOR)

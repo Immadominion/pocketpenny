@@ -63,11 +63,11 @@ test("the first text, a read-back, a typed yes, and a receipt", async () => {
   await t.text("hi");
   assert.deepEqual(t.said.map(({ to, text }) => [to, text]), [[ADA, "Hi. Who are we paying?"]]);
   await t.text("send maya 20 for dinner");
-  assert.equal(t.last(), "$20 to Maya for dinner. They get €18.69. Send it?");
+  assert.equal(t.last(), "$20 to Maya for dinner. Send it?");
   await t.text("Yes");
   assert.deepEqual(t.paid, ["maya 2000"]);
   // nothing here can be rewritten, so the payment is told once it has landed, and never as on its way
-  assert.deepEqual(t.words().slice(2), ["Sent. Maya has it.", `You sent Maya $20 for dinner. Maya got €18.69.\nhttps://pennywise.test/receipt/${TX}`]);
+  assert.deepEqual(t.words().slice(2), ["Sent. Maya has it.", `You sent Maya $20 for dinner.\nhttps://pennywise.test/receipt/${TX}`]);
 });
 
 test("somebody who starts with what they want gets that", async () => {
@@ -87,17 +87,17 @@ test("a yes counts for the last read-back only, by both clocks", async () => {
   t.drop("send maya 20");
   t.drop("yes");
   await t.bot.quiet();
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $20 to Maya. They get €18.69. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $20 to Maya. Send it?"]);
   // it got here after the read-back, but was sent before it
   const before = Date.now();
   await t.text("make it 10");
   await t.text("yes", { date_sent: new Date(before + 4_000).toISOString() });
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $10 to Maya. They get €9.34. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $10 to Maya. Send it?"]);
   // a phone whose clock is wrong cannot say it was later than it was
   t.drop("make it 15");
   t.drop("yes", { date_sent: new Date(Date.now() + 60_000).toISOString() });
   await t.bot.quiet();
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $15 to Maya. They get €14.01. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $15 to Maya. Send it?"]);
   await t.text("yh");
   assert.deepEqual(t.paid, ["maya 1500"]);
 });
@@ -130,7 +130,7 @@ test("a reply to an older text is not a yes to the newest", async () => {
   const old = t.said.at(-1)!.handle;
   await t.text("make it 10");
   await t.text("yes", { reply_to: { message_handle: old } });
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $10 to Maya. They get €9.34. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $10 to Maya. Send it?"]);
   await t.text("yes", { reply_to: { message_handle: t.said.at(-1)!.handle } });
   assert.deepEqual(t.paid, ["maya 1000"]);
 });
@@ -224,10 +224,10 @@ test("make it 10, then yes, and only the yes got here: nothing goes", async () =
   const change = t.row("make it 10");
   t.inbox.push(change);
   await t.text("yes");
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $20 to Maya. They get €18.69. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $20 to Maya. Send it?"]);
   await t.bot.receive(change);
   await t.bot.quiet();
-  assert.equal(t.last(), "$10 to Maya. They get €9.34. Send it?");
+  assert.equal(t.last(), "$10 to Maya. Send it?");
   // a text we have, listed under another handle, is not one we miss
   t.inbox.splice(0, 1, { ...change, message_handle: "another" });
   // nor is somebody else's, an SMS, or one sent after the yes
@@ -675,7 +675,7 @@ test("a friend's money lands in their chat, without the way to the sender's acco
   await t.text("yes");
   await lands(t.accounts, t.ada, t.maya);
   await t.bot.quiet();
-  assert.deepEqual(t.said.filter((m) => m.to === BEN).at(-1)!.text, "Ada sent you €18.69 for dinner.");
+  assert.deepEqual(t.said.filter((m) => m.to === BEN).at(-1)!.text, "Ada sent you $20 for dinner.");
 });
 
 test("beside Telegram: neither hears the other's chats, and an account is in one of them", async () => {

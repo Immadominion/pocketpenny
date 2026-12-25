@@ -2,7 +2,8 @@
    a payment is checked by the network itself, against the same passkey.
 
    What is signed here is longer than what a payment is signed as, so an answer
-   to one can never be used as the other. */
+   to one can never be used as the other. The one thing a new passkey signs first is not
+   from here: that is an approval for the network, and says what it is for. */
 
 import { createPublicKey, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FaceAnswer } from "../pay/send.ts";
@@ -32,6 +33,18 @@ export function createQuestions(mark: (what: string) => string, born = Date.now(
       for (const [old, over] of used) if (over <= now) used.delete(old);
       used.set(q, until);
       return true;
+    },
+    /** A number we told somebody and did not write down. It comes back with what they did with it. */
+    slip(about: string, n: number, now = Date.now()): string {
+      const body = `${n}.${now}`;
+      return `${body}.${mark(`slip ${about} ${body}`)}`;
+    },
+    /** The number, once, when it is ours, about that, and not too old. */
+    slipped(slip: string, about: string, now = Date.now()): number | undefined {
+      const [n, at] = slip.split(".").map(Number), until = at + GOOD_FOR, ours = Buffer.from(`${n}.${at}.${mark(`slip ${about} ${n}.${at}`)}`), theirs = Buffer.from(slip);
+      if (theirs.length !== ours.length || !timingSafeEqual(theirs, ours) || at < born || until <= now || used.has(slip)) return;
+      used.set(slip, until);
+      return n;
     },
   };
 }

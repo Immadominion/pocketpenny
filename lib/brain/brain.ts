@@ -92,6 +92,7 @@ export function readBack(account: Account, legs: Leg[], now = Date.now()): Outco
     `why` is what stops it, for its owner to read. */
 export function fillIn(account: Account, leg: Pick<Leg, "person" | "cents" | "note" | "ask" | "every">, now = Date.now()): Outcome | { why: string } {
   if (leg.every && !account.dailyLimit) return { why: "You approve every payment yourself, so none can go by itself. You can change that on your own page." };
+  if (leg.every && leg.person.currency === "EUR") return { why: `${leg.person.name} gets euros, and you approve each of those yourself. So it can't go by itself.` };
   if (leg.every && leg.cents > account.dailyLimit) return { why: `To go by itself, it has to fit in your ${usd(account.dailyLimit)} a day.` };
   const cleared = { ...account, draft: null, open: null }, no = stops(cleared, [leg], now);
   return no ? { why: no.why } : review(cleared, [leg], now);
@@ -235,7 +236,7 @@ function release(account: Account, draft: Draft, now: number, face: boolean): Ou
   if (draft.legs[0].to) return setAside(account, draft, now);
   const again = check({ ...account, draft: null }, draft.legs, now);
   if (again) return again;
-  if (!face && over(account, total(draft.legs))) return review({ ...account, draft: null }, draft.legs, now);
+  if (!face && takesFace(account, draft.legs)) return review({ ...account, draft: null }, draft.legs, now);
   const pay: Sent[] = draft.legs.map((leg, i) => ({ ...leg, id: `${draft.id}.${i}`, at: now, status: "going", face }));
   const cents = total(pay);
   return {
@@ -306,7 +307,7 @@ function review(account: Account, wants: Want[], now: number, later = false, why
   if (stopped) return stopped;
 
   const seq = account.seq + 1;
-  const draft: Draft = { id: String(seq), legs, needs: over(account, total(legs)) ? "face" : "yes" };
+  const draft: Draft = { id: String(seq), legs, needs: takesFace(account, legs) ? "face" : "yes" };
   const next = { ...cleared, draft, seq };
   const before = lately(account, legs, now);
   const lead = later ? "I can only send right now, not later. " : before ? `You sent ${before.person.name} ${usd(before.cents)} ${ago(before.at, now)}. Again? ` : "";
@@ -358,6 +359,8 @@ export function tooMuch(account: Account, cents: Cents): string | undefined {
 }
 
 const over = (a: Account, cents: Cents) => a.sentToday + cents > a.dailyLimit;
+/** Our own key may send dollars, up to a limit a day. Anything else is for its owner to approve. */
+const takesFace = (a: Account, legs: Leg[]) => over(a, total(legs)) || legs.some((l) => l.eurCents != null);
 const isMoving = (s: Sent) => s.status === "going" || s.status === "unsure";
 /** What they just sent to somebody who is not here, if that was the last thing they sent. */
 const justAside = (a: Account, now: number) => { const h = a.held.at(-1); return h && now - h.at < REPEAT_WINDOW && h.at >= (a.sent.at(-1)?.at ?? 0) ? h : undefined; };

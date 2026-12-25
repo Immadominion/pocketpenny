@@ -15,7 +15,7 @@ import { much } from "../brain/say.ts";
 import { inWords, shown, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
 import { lookOf, type Look, type Tag } from "../looks.ts";
-import { eur, toEurCents, usd, type Cents } from "../money.ts";
+import { eur, usd, type Cents } from "../money.ts";
 import type { Wallet } from "../pay/house.ts";
 import type { Why } from "../pay/once.ts";
 import type { Challenge, FaceAnswer, Order, Result, Tell } from "../pay/send.ts";
@@ -73,6 +73,7 @@ export type View = {
   moving: boolean;
   /** Whose Telegram is on this account, by first name. An iMessage chat is only called that: we know no name there. */
   linked?: string;
+  linkedIn?: "telegram" | "imessage";
 };
 
 /** Where somebody's money is, and what its address grew from. */
@@ -86,8 +87,9 @@ export type Money = {
   carryOn(from: Wallet, o: Order, tell: Tell): Promise<Result>;
   challengeFor(from: Wallet, o: Order, passkey: Key): Promise<Challenge>;
   passkeyFrom(spki: string): Key;
-  /** Opens an account owned by this passkey and nobody else. The same salt finds the same one again. */
-  openFor(owner: Key, salt: string): Promise<Wallet>;
+  /** Opens an account owned by this passkey and nobody else. The same salt finds the same one again. `begin` is what they signed when they came in,
+      and `alone` says that it came too late: every payment takes their face until they pick a limit. */
+  openFor(owner: Key, salt: string, begin?: string): Promise<Wallet & { alone?: true }>;
 };
 
 /** Payments approved together. Kept until the chat has heard how every one of them ended. */
@@ -128,6 +130,8 @@ type Kept = {
   seen: number;
   me: Me;
   passkey: Passkey;
+  /** what they signed when they came in, until it is on the network */
+  begin?: string;
   account: Account;
   wallet?: Wallet;
   lines: Line[];
@@ -147,8 +151,8 @@ export type Member = Kept & {
   /** goes up whenever money sets off from here or to here, or gets there. `at` is when it last did. */
   moves: { count: number; at: number };
 };
-const written = ({ id, ref, seen, me, passkey, account, wallet, lines, nextLine, jobs, linked }: Member): Kept =>
-  ({ id, ref, seen, me, passkey, account, wallet, lines, nextLine, jobs, linked });
+const written = ({ id, ref, seen, me, passkey, begin, account, wallet, lines, nextLine, jobs, linked }: Member): Kept =>
+  ({ id, ref, seen, me, passkey, begin, account, wallet, lines, nextLine, jobs, linked });
 
 /** Told by name, because two parts of the server can each have their own copy of this file. */
 export class Busy extends Error { name = "PennywiseBusy"; }
@@ -212,10 +216,10 @@ export function createAccounts(money: Money, keep: Keep) {
   const find = (id?: string) => (id ? all.get(id) : undefined);
 
   /** Somebody new, with a passkey that is the only owner of their account. It is opened right away. */
-  function enroll(me: Me, passkey: Passkey, account: Partial<Account> = {}): Member {
+  function enroll(me: Me, passkey: Passkey, account: Partial<Account> = {}, begin?: string): Member {
     const now = Date.now();
     const s: Member = {
-      id: randomUUID(), ref: randomUUID(), seen: now, me, passkey, account: newAccount(account),
+      id: randomUUID(), ref: randomUUID(), seen: now, me, passkey, begin, account: newAccount(account),
       lines: [], nextLine: 1, jobs: [], texts: [], work: Promise.resolve(), moves: { count: 0, at: 0 },
     };
     all.set(s.id, s);
@@ -276,8 +280,14 @@ export function createAccounts(money: Money, keep: Keep) {
   function walletOf(s: Member): Promise<Wallet> {
     if (s.wallet) return Promise.resolve(s.wallet);
     if (!s.opening) {
-      s.opening = Promise.resolve().then(() => money.openFor(money.passkeyFrom(s.passkey.publicKey), s.me.salt));
-      s.opening.then((wallet) => { s.wallet = wallet; touch(s); }, () => { s.opening = undefined; });
+      s.opening = Promise.resolve().then(() => money.openFor(money.passkeyFrom(s.passkey.publicKey), s.me.salt, s.begin)).then(({ alone, ...wallet }) => {
+        s.wallet = wallet;
+        s.begin = undefined;
+        if (alone) { s.account = { ...s.account, dailyLimit: 0 }; say(s, "Every payment asks for you, for now. You can change that on your page."); }
+        touch(s);
+        return wallet;
+      });
+      s.opening.catch(() => { s.opening = undefined; });
     }
     return s.opening;
   }
@@ -480,7 +490,7 @@ export function createAccounts(money: Money, keep: Keep) {
     // whoever typed an address can type it again
     if (failed.some((f) => f.out)) return;
     const m = await money.market();
-    if (!m.fresh || !m.rateMicros) return;
+    if (!m.fresh) return;
     // whoever is not a friend any more is not offered again
     const now = peopleOf(s);
     const legs: Leg[] = failed.flatMap(({ person, cents, note }) => { const them = now.find((x) => x.id === person.id); return them ? [{ person: them.given ? { id: them.id, name: person.name, currency: them.currency } : them, cents, note }] : []; });
@@ -521,16 +531,12 @@ export function createAccounts(money: Money, keep: Keep) {
   }
 
   /** A payment they approved once, going again by itself. The same id again changes nothing. */
-  async function sendAgain(s: Member, chat: string, { cents, note, id, still }: { cents: Cents; note?: string; id: string; /** whether they still want it */ still(): boolean }): Promise<{ ok: true } | { wait: true } | { why: string }> {
-    const m = await money.market();
-    // nothing is waited for between here and the payment being written down
-    if (!still()) return { wait: true };
+  function sendAgain(s: Member, chat: string, { cents, note, id }: { cents: Cents; note?: string; id: string }): { ok: true } | { why: string } {
     if (s.account.sent.some((x) => x.id === id)) return { ok: true };
     const person = peopleOf(s).find((p) => p.id === `m ${chat}`);
     if (!person) return { why: "I don't know them anymore." };
-    const euros = person.currency === "EUR";
-    if (euros && !m.fresh) return { wait: true };
-    const o = sendApart(today(s.account), { person, cents, note, ...(euros ? { eurCents: toEurCents(cents, m.rateMicros) } : {}) }, id, intoOf(s, person));
+    // dollars, whatever they get otherwise: euros take somebody's face, and nobody is here
+    const o = sendApart(today(s.account), { person, cents, note }, id, intoOf(s, person));
     if ("why" in o) return o;
     s.account = o.account;
     release(s, [o.pay]);
@@ -658,7 +664,7 @@ export function createAccounts(money: Money, keep: Keep) {
     held: s.account.held.map(({ id, to, cents, note, at, until, code, told }) => ({ id, to, cents, note, at, until, code, ...(told ? { told } : {}) })).reverse(),
     lines: shownOf(s.lines),
     moving: moving(s),
-    linked: s.linked?.name,
+    linked: s.linked?.name, linkedIn: s.linked && (typeof s.linked.chat === "number" ? "telegram" : "imessage"),
   });
 
   // ---------- the same account in another chat ----------

@@ -4,7 +4,7 @@ import type { Person } from "../people.ts";
 import { handleButton, handleText, newAccount, receive, settle, type Account, type Outcome } from "./brain.ts";
 
 const NOW = Date.UTC(2026, 11, 24, 12);
-const PEOPLE: Person[] = ["Maya", "Dad", "Sam", "Mei", "Ravi", "Ana"].map((name) => ({ id: name.toLowerCase(), name, currency: name === "Maya" ? "EUR" : "USD" }));
+const PEOPLE: Person[] = ["Maya", "Dad", "Sam", "Mei", "Ravi", "Ana"].map((name) => ({ id: name.toLowerCase(), name, currency: name === "Ana" ? "EUR" : "USD" }));
 const start = newAccount({ balance: 10_000, rateMicros: 934_632 }); // $100, and $20 lands as €18.69
 
 function chat(from: Account, ...texts: string[]): Outcome {
@@ -80,7 +80,7 @@ const FIRST_TEXTS: [string, string | null][] = [
   ["send maya 20 for the 30 she lent me", "maya 20 the 30 she lent me"],
   ["send maya 20 for dinner and drinks", "maya 20 dinner and drinks"],
   // euros are worked out backwards for someone paid in euros
-  ["send maya 20 euros", "maya 21.4"],
+  ["send ana 20 euros", "ana 21.4"],
   // never guessed
   ["send maya -20", null],
   ["send maya 0", null],
@@ -175,7 +175,7 @@ test("anything else sends nothing, and says what is still waiting", () => {
     const o = chat(start, "send maya 20 for dinner", t);
     assert.equal(o.pay, undefined, t);
     assert.equal(waiting(o), "maya 20 dinner", t);
-    assert.match(o.say.at(-1)!, /\$20 to Maya for dinner\. They get €18\.69\. Send it\?$/, t);
+    assert.match(o.say.at(-1)!, /\$20 to Maya for dinner\. Send it\?$/, t);
   }
 });
 
@@ -279,7 +279,7 @@ test("a yes to a question about the amount sends nothing", () => {
 test("over the daily limit needs Face ID, not a yes", () => {
   const o = chat(start, "send maya 60");
   assert.equal(o.account.draft?.needs, "face");
-  assert.equal(said(o), "$60 to Maya. They get €56.07. That's over your $50 a day. Use Face ID, or make it $50 or less.");
+  assert.equal(said(o), "$60 to Maya. That's over your $50 a day. Use Face ID, or make it $50 or less.");
   for (const t of ["yes", "send it", "yh"]) assert.equal(chat(o.account, t).pay, undefined, t);
   const id = o.account.draft!.id;
   assert.equal(handleButton(o.account, { does: "yes", id }, NOW).pay, undefined);
@@ -331,7 +331,7 @@ test("a payment read back before the first one left is stopped at yes too", () =
 
 test("points out a repeat once the first has landed", () => {
   const o = chat(land(chat(start, "send maya 20", "yes")), "send maya 20");
-  assert.equal(said(o), "You sent Maya $20 just now. Again? $20 to Maya. They get €18.69. Send it?");
+  assert.equal(said(o), "You sent Maya $20 just now. Again? $20 to Maya. Send it?");
   assert.equal(paid(chat(o.account, "yes")), "maya 20");
 });
 
@@ -351,7 +351,7 @@ test("answers what people ask", () => {
   const says = (a: Account, t: string) => said(chat(a, t));
   for (const t of ["how much do i have left", "whats my blance", "how mcuh do i have", "balance?", "how much money do I have"]) assert.equal(says(sent, t), "You have $80.", t);
   for (const t of ["did maya get it", "did she get it?", "has it landed", "did it go through", "has maya gotten the money"])
-    assert.equal(says(sent, t), "Yes. Maya got €18.69 for dinner just now.", t);
+    assert.equal(says(sent, t), "Yes. Maya got $20 for dinner just now.", t);
   for (const t of ["who did I pay", "last payment", "what did i send today"]) assert.equal(says(sent, t), "$20 to Maya for dinner.", t);
   assert.equal(says(sent, "how much can i send today"), "$30 more today on just a yes. Above that, Face ID.");
   assert.equal(says(sent, "did sam get it"), "I haven't sent Sam anything yet.");
@@ -367,12 +367,12 @@ test("says so when it does not know yet, or it did not go", () => {
 
 test("a question leaves the payment waiting", () => {
   const o = chat(start, "send maya 20 for dinner", "how much do i have left");
-  assert.deepEqual(o.say, ["You have $100.", "Still waiting: $20 to Maya for dinner. They get €18.69. Send it?"]);
+  assert.deepEqual(o.say, ["You have $100.", "Still waiting: $20 to Maya for dinner. Send it?"]);
   assert.equal(paid(chat(o.account, "yh")), "maya 20");
 });
 
 test("the exact words", () => {
-  assert.equal(said(chat(start, "send maya 20 for dinner")), "$20 to Maya for dinner. They get €18.69. Send it?");
+  assert.equal(said(chat(start, "send maya 20 for dinner")), "$20 to Maya for dinner. Send it?");
   assert.equal(said(chat(start, "send dad and sam 10 each")), "$10 each to Dad and Sam. That's $20. Send it?");
   assert.equal(said(chat(start, "send dad 100 every 1st")).startsWith("I can only send right now, not later. $100 to Dad."), true);
   assert.equal(said(chat(start, "blah")), "Tell me who and how much. Like: send maya 20 for dinner.");
@@ -394,6 +394,16 @@ test("money from somebody else counts once, however often it is reported", () =>
 
 test("a penny is a payment, and less than a euro cent is not", () => {
   assert.equal(waiting(chat(start, "send sam 1 penny")), "sam 0.01");
-  assert.match(said(chat(start, "send maya 1 penny")), /less than one euro cent. Maya gets euros. How much for Maya\?/);
-  assert.equal(waiting(chat(start, "send maya 1 penny", "2 pennies")), "maya 0.02");
+  assert.match(said(chat(start, "send ana 1 penny")), /less than one euro cent. Ana gets euros. How much for Ana\?/);
+  assert.equal(waiting(chat(start, "send ana 1 penny", "2 pennies")), "ana 0.02");
+});
+
+test("euros go only by face, however little it is", () => {
+  const o = chat(start, "send ana 1");
+  assert.equal(said(o), "$1 to Ana. They get €0.93. Use Face ID.");
+  assert.equal(paid(chat(o.account, "yes")), null);
+  assert.equal(paid(handleButton(o.account, { does: "yes", id: o.account.draft!.id }, NOW)), null);
+  const gone = handleButton(o.account, { does: "face", id: o.account.draft!.id }, NOW);
+  assert.deepEqual([paid(gone), gone.account.sentToday], ["ana 1", 0]);
+  assert.equal(chat(start, "send ana and sam 1 each").account.draft!.needs, "face");
 });

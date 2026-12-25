@@ -5,12 +5,12 @@ import { test } from "node:test";
 import { Address, xdr } from "@stellar/stellar-sdk";
 import { net } from "./network.ts";
 import { checkFee, draftApproval, ledgerNow, onceOnly, rawSignature, signedMark, type Agreed } from "./signing.ts";
-import { sendEuros } from "./stellar.ts";
+import { letHelp, sendEuros } from "./stellar.ts";
 
 const REAL = "AAAAAgAAAAFmPkNcfoLfFo2rt+WtULDnmOdOhWcq0hISy4JU/dPKGTfDkEJyKahLAGHCCwAAABEAAAABAAAAAgAAAA8AAAAQY29udGV4dF9ydWxlX2lkcwAAABAAAAABAAAAAgAAAAMAAAACAAAAAwAAAAEAAAAPAAAAB3NpZ25lcnMAAAAAEQAAAAEAAAABAAAAEAAAAAEAAAADAAAADwAAAAhFeHRlcm5hbAAAABIAAAAB6D0AcjnOmCjEnjKyQDkA95z28uCz/EVLvIRIKc80DgkAAAANAAAAICwMnAqQ77D0pzuiuYxPdhN949YhMo2/p9N09u6HFIrVAAAADQAAAEAokpDExBkO1Xb4GCG/EVH8/0SddK8qjq8IhUZOTJp1pPAsfhXNtZUHmf2LDg/pu3mIV9UlbborKjpGISLvUOoKAAAAAAAAAAHjDQWoOVZC83D+TNnKd0z3dqws5T7QsnD7wT42uYuwVwAAAANwYXkAAAAABAAAABIAAAABZj5DXH6C3xaNq7flrVCw55jnToVnKtISEsuCVP3TyhkAAAASAAAAAfrj+nYIx7sfqHiiIJdDmNQaYOYSYHcEhX67/n50QMqqAAAACgAAAAAAAAAAAAAAAAvrwgAAAAAKAAAAAAAAAAAAAAAACxYCTgAAAAEAAAAAAAAAAVBFzV7Acpp2j9WtAlBYUt9PAo3Ogw5axSIJukhIOy8BAAAACHRyYW5zZmVyAAAAAwAAABIAAAABZj5DXH6C3xaNq7flrVCw55jnToVnKtISEsuCVP3TyhkAAAASAAAAAeMNBag5VkLzcP5M2cp3TPd2rCzlPtCycPvBPja5i7BXAAAACgAAAAAAAAAAAAAAAAvrwgAAAAAA";
 const leo = "CBTD4Q24P2BN6FUNVO36LLKQWDTZRZ2OQVTSVUQSCLFYEVH52PFBTYUW";
 const maya = "CD5OH6TWBDD3WH5IPCRCBF2DTDKBUYHGCJQHOBEFP25747TUIDFKVIP5";
-const pay = (dollars = 200_000_000n, least = 185_991_758n, to = maya) => sendEuros(leo, to, dollars, least, false);
+const pay = (dollars = 200_000_000n, least = 185_991_758n, to = maya) => sendEuros(leo, to, dollars, least);
 const draft = (a: Agreed, id = "p1", until = 100) => draftApproval(a, id, until, net.passphrase);
 const digest = (a: Agreed, id?: string, until?: number) => Buffer.from(draft(a, id, until).digest).toString("hex");
 const key = { verifier: net.keyVerifier, publicKey: new Uint8Array(32) };
@@ -26,10 +26,16 @@ test("we write the same approval the network accepted before", () => {
 });
 
 test("a signature is good for one amount, one person, one minimum, one payment, one moment", () => {
-  const all = [digest(pay()), digest(pay(200_000_001n)), digest(pay(undefined, 1n)), digest(pay(undefined, undefined, leo)),
-    digest(sendEuros(leo, maya, 200_000_000n, 185_991_758n, true)), digest(pay(), "p2"), digest(pay(), "p1", 101)];
+  const all = [digest(pay()), digest(pay(200_000_001n)), digest(pay(undefined, 1n)), digest(pay(undefined, undefined, leo)), digest(pay(), "p2"), digest(pay(), "p1", 101)];
   assert.equal(new Set(all).size, all.length);
   assert.equal(digest(pay()), digest(pay()), "and signing it again changes nothing");
+});
+
+test("the first thing a passkey signs is good for one account, one key of ours and one limit, until one moment", () => {
+  const help = (account = leo, k = key, limit = 500_000_000n) => letHelp(account, k, limit), other = { ...key, publicKey: new Uint8Array(32).fill(1) };
+  const all = [digest(help()), digest(help(maya)), digest(help(leo, other)), digest(help(leo, key, 500_000_001n)), digest(help(), "p1", 101), digest(pay())];
+  assert.equal(new Set(all).size, all.length);
+  assert.deepEqual(help().rules, [0], "only its owner can say so");
 });
 
 test("the lock belongs to the payment", () => {

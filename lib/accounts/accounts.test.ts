@@ -9,7 +9,7 @@ import { codeIn, createCodes, GOOD_FOR } from "./link.ts";
 
 const NOTHING = { authenticatorData: "", clientDataJSON: "", signature: "" };
 
-test("Ada says yes and it lands with Maya, in euros, and only Ada has a receipt", async () => {
+test("Ada says yes and it lands with Maya, and only Ada has a receipt", async () => {
   const { accounts, ada, maya, paid } = pretend();
   await types(accounts, ada, "send maya 20 for dinner");
   const { waiting, lines } = accounts.view(ada), asked = lines.at(-1)!;
@@ -20,8 +20,8 @@ test("Ada says yes and it lands with Maya, in euros, and only Ada has a receipt"
   assert.equal(last(ada), "Sent. Maya has it.");
   assert.deepEqual(paid, ["maya 2000"]);
   const [out, got] = [moneyOf(ada)[0], moneyOf(maya)[0]];
-  assert.deepEqual([out.receipt, out.eurCents, got.dir, got.name, got.eurCents, got.receipt], [RECEIPT, 1_869, "in", "Ada", 1_869, undefined]);
-  assert.deepEqual([accounts.view(ada).balance, maya.account.balance, maya.account.euros], [8_000, 0, 1_869]);
+  assert.deepEqual([out.receipt, out.eurCents, got.dir, got.name, got.eurCents, got.receipt], [RECEIPT, undefined, "in", "Ada", undefined, undefined]);
+  assert.deepEqual([accounts.view(ada).balance, maya.account.balance, maya.account.euros], [8_000, 2_000, 0]);
 });
 
 test("two people at once keep their own money and chats", async () => {
@@ -76,7 +76,7 @@ test("no connection: says so, gives the money back, and one yes tries again", as
   await types(accounts, ada, "send maya 20 for dinner");
   await types(accounts, ada, "yes");
   await lands(accounts, ada);
-  assert.deepEqual(saidTo(ada).slice(-2), ["I can't get through right now. Your $20 never left.", "$20 to Maya for dinner. They get €18.69. Send it?"]);
+  assert.deepEqual(saidTo(ada).slice(-2), ["I can't get through right now. Your $20 never left.", "$20 to Maya for dinner. Send it?"]);
   assert.deepEqual([ada.account.balance, moneyOf(maya).length], [10_000, 0]);
   down = false;
   await types(accounts, ada, "yes");
@@ -103,16 +103,23 @@ test("slow: says it does not know, refuses a repeat, and tells the truth in the 
 
 test("the rate moved: nothing goes until a new yes to the new euros", async () => {
   let rateMicros = RATE.rateMicros;
-  const { accounts, ada } = pretend({ market: async () => ({ rateMicros, fresh: true }), sendOnYes: async () => { rateMicros = 930_000; return { status: "failed", why: "rate moved" }; } });
+  const { accounts, ada, maya } = pretend({ market: async () => ({ rateMicros, fresh: true }), challengeFor: async () => ({ challenge: "x", send: async () => { rateMicros = 930_000; return { status: "failed", why: "rate moved" }; } }) });
+  maya.me.coin = "EUR";
   await types(accounts, ada, "send maya 20");
+  assert.equal(last(ada), "$20 to Maya. They get €18.69. Use Face ID.");
   await types(accounts, ada, "yes");
+  assert.equal(accounts.view(ada).moving, false, "euros take more than a yes, however few they are");
+  const { id } = accounts.view(ada).waiting!;
+  await accounts.faceAsk(ada, id);
+  accounts.faceSend(ada, id, [NOTHING]);
   await lands(accounts, ada);
-  assert.equal(last(ada), "$20 to Maya. They get €18.60. Send it?");
+  assert.equal(last(ada), "$20 to Maya. They get €18.60. Use Face ID.");
   assert.equal(ada.account.balance, 10_000);
 });
 
 test("no rate, no promise", async () => {
-  const { accounts, ada } = pretend({ market: async () => ({ rateMicros: 0, fresh: false }) });
+  const { accounts, ada, maya } = pretend({ market: async () => ({ rateMicros: 0, fresh: false }) });
+  maya.me.coin = "EUR";
   await types(accounts, ada, "send maya 20");
   assert.equal(last(ada), "I can't get through right now. Nothing has left your account.");
   assert.equal(accounts.view(ada).waiting, null);

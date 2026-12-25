@@ -1,9 +1,9 @@
 import { keep } from "../keep.ts";
 import { REAL } from "../mode.ts";
-import { addressFor, almostOpen, builtOn, carryIn, doorFor, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, roomInTheHouse, saltFor } from "../pay/house.ts";
+import { DAILY_LIMIT, addressFor, almostOpen, builtOn, carryIn, doorFor, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, roomInTheHouse, saltFor } from "../pay/house.ts";
 import { nameless, sealedBytes, unsealedBytes } from "../pay/keys.ts";
 import { practiceDollars } from "../pay/practice.ts";
-import { begun, carryOn, challengeFor, limitFor, limitOf, passkeyFrom, sendOnYes } from "../pay/send.ts";
+import { beginBy, beginning, begun, carryOn, challengeFor, limitFor, limitOf, passkeyFrom, sendOnYes } from "../pay/send.ts";
 import { news, push } from "../push/live.ts";
 import { APP_URL, SITE_URL } from "../site.ts";
 import { createAccounts, type Accounts } from "./accounts.ts";
@@ -25,9 +25,11 @@ const AT_ONCE = 20_000;
 const A_DAY = 50;
 export const members = () => (store.__members ??= createMembers(accounts(), {
   room: roomInTheHouse, soon: almostOpen, holds, saltFor, addressFor, ownerOf, openDoor, doorFor, carryIn, mayGo, nameless,
+  beginning: (account, until, passkey) => beginning(account, DAILY_LIMIT, until, passkeyFrom(passkey)),
   limitOf: (account) => limitOf({ account }), limitFor: (account, cents, passkey) => limitFor({ account }, cents, passkeyFrom(passkey)),
   ...(REAL ? {} : { practice: practiceDollars }),
 }, keep(), { most: MOST, open: OPEN, apps: signIns, account: { most: AT_ONCE, aDay: A_DAY } }));
+export { beginBy };
 /** What people said their payments were for. */
 export const voices = () => (store.__voices ??= createVoices(keep(), { seal: sealedBytes, open: unsealedBytes }, accounts().touch));
 
@@ -36,7 +38,7 @@ export function start() {
   if (REAL && !SITE_URL.startsWith("https://")) console.warn("pennywise: NEXT_PUBLIC_SITE_URL has to be this site's https address, or nobody can make a passkey.");
   const m = members(), was = keep().get<{ at: string }>("mode", "contracts")?.at;
   if (was && was !== builtOn() && accounts().all().length)
-    throw new Error("people's accounts were opened with other contracts than this Pennywise has, so nobody could pay. Either PENNYWISE_SEED or the files in contracts/wasm changed. Put back what was there before.");
+    throw new Error(`people's accounts were opened with other contracts than this Pennywise has, so nobody could pay. lib/pay/network.${REAL ? "main" : "practice"}.json changed. Put back what was there before.`);
   keep().put("mode", "contracts", { at: builtOn() });
   // for whoever asked to be told. What it says stays here until their own browser comes for it
   accounts().whenNews((s, n) => { if (push().has(s.id)) { news().tell(s.id, n); void push().knock(s.id); } });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { carriedCard } from "@/lib/app/carried";
 import { canUseFace, makePasskey, showPasskey } from "@/lib/app/face";
 import { faceWord } from "@/lib/app/face-word";
@@ -50,10 +50,10 @@ export function MakeCard({ onIn, calm }: { onIn(): void; /** there is something 
     try {
       const key = made ?? (await makePasskey(tidy));
       if (!made) { setMade(key); return; }
-      const question = (await act({ do: "question" }))?.question;
-      if (!question) return;
-      const { answer } = await showPasskey(question, key.credentialId);
-      if (await act({ do: "come in", from: invitation() ?? undefined, name: tidy, look: mine, ...key, answer }, undefined, setWhy)) { forget(); onIn(); }
+      const first = await act({ do: "question", ...key });
+      if (!first?.question) return;
+      const { answer } = await showPasskey(first.question, key.credentialId);
+      if (await act({ do: "come in", from: invitation() ?? undefined, name: tidy, look: mine, ...key, slip: first.slip, answer }, undefined, setWhy)) { forget(); onIn(); }
     } catch { setProblem("That didn't finish. Try once more."); }
     finally { setBusy(false); }
   };
@@ -79,17 +79,17 @@ function NoKeys() {
   );
 }
 
-/** Shows that a username is theirs, at the app that knows. `only` when it has to be that one. */
-export function Prove({ apps, only, onDone }: { apps: AppId[]; only?: Handle; onDone?(): void }) {
+/** Shows that a username is theirs, at the app that knows. `only` when it has to be that one, `at` when they picked the app already. */
+export function Prove({ apps, only, at, onDone }: { apps: AppId[]; only?: Handle; at?: AppId; onDone?(): void }) {
   const { act, view, guest } = useHere(), ways = view?.email ?? guest?.email;
   // the page only shows the first letter of somebody's address, so they type it themselves
   const known = only?.app === "email" && !isMasked(only) ? only.name : "";
-  const [mail, setMail] = useState(known), [step, setStep] = useState<"pick" | "mail" | "code" | "away">(only?.app === "email" ? "mail" : "pick");
+  const [mail, setMail] = useState(known), [step, setStep] = useState<"pick" | "mail" | "code" | "away">((only?.app ?? at) === "email" ? "mail" : "pick");
   const [code, setCode] = useState(""), [why, setWhy] = useState<string | null>(null), [busy, setBusy] = useState(false), [went, setWent] = useState<string | null>(null);
 
   const go = async (app: AppId, name?: string) => {
     setBusy(true); setWhy(null);
-    const a = await act({ do: "prove", app, ...(name ? { name } : {}) }, undefined, setWhy);
+    const a = await act({ do: "prove", app, ...(name ? { name } : {}), ...(at ? { you: true } : {}) }, undefined, setWhy);
     setBusy(false);
     if (a?.sent) return setStep("code");
     if (!a?.go) return;
@@ -97,6 +97,14 @@ export function Prove({ apps, only, onDone }: { apps: AppId[]; only?: Handle; on
     if (app === "telegram") { setWent(a.go); setStep("away"); window.open(a.go, "_blank", "noopener"); }
     else { keepClaim(); window.location.assign(a.go); }
   };
+  const off = useRef(false);
+  useEffect(() => {
+    if (!at || at === "email" || off.current) return;
+    off.current = true;
+    void go(at);
+    // once, for the press that brought them here
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const send = (e: FormEvent) => {
     e.preventDefault();
     const h = handleOf("email", mail);
@@ -134,6 +142,7 @@ export function Prove({ apps, only, onDone }: { apps: AppId[]; only?: Handle; on
       <p role="alert" className="min-h-[22px] text-center text-[15px] font-medium">{why}</p>
     </form>
   );
+  if (at && (busy || !why)) return <span className="typing text-ink/40"><i /><i /><i /></span>;
   const all = only ? [appOf(only.app)!] : APPS.filter((a) => apps.includes(a.id));
   return (
     <div className="grid justify-items-center gap-2.5">

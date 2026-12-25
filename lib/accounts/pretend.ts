@@ -47,6 +47,7 @@ export function pretend({ keep = inMemory(), net = {}, money: more = {}, house: 
   }, keep);
   const m = createMembers(accounts, {
     room: () => true, holds: async (a) => ({ ...held(a) }), saltFor: (id) => `salt ${id}`, addressFor: (salt) => `C ${salt}`, ownerOf: async () => null,
+    beginning: (a, until) => ({ question: b64(sha(`begin ${a} ${until}`)), yes: () => `begin ${a} ${until}` }),
     openDoor: async (salt) => `G ${salt}`, doorFor: async () => undefined,
     // the network's own word on the limit, which only this passkey changes
     limitOf: async (a) => limits[a] ?? 5_000,
@@ -56,7 +57,12 @@ export function pretend({ keep = inMemory(), net = {}, money: more = {}, house: 
   return { accounts, m, orders, net, held, limits, keep, move };
 }
 export type P = ReturnType<typeof pretend>;
-export const join = (p: P, code: string, name: string, coin: "USD" | "EUR" = "USD", ph = phone(`key ${name}`)) => p.m.comeIn({ code, name, coin, credentialId: ph.credentialId, publicKey: ph.publicKey, origin: HERE, answer: ph.signs(p.m.ask()) });
+/** What a new passkey hands over: itself, and what it signed first. */
+export function shows(p: P, ph: ReturnType<typeof phone>) {
+  const { question, slip } = p.m.begin(ph.credentialId, ph.publicKey, 1_000);
+  return { credentialId: ph.credentialId, publicKey: ph.publicKey, slip, origin: HERE, answer: ph.signs(question) };
+}
+export const join = (p: P, code: string, name: string, coin: "USD" | "EUR" = "USD", ph = phone(`key ${name}`)) => p.m.comeIn({ code, name, coin, ...shows(p, ph) });
 export const says = (p: P, s: Member, words: string) => { const on = p.accounts.view(s).waiting?.id; return p.accounts.text(s, words, (id) => id === on); };
 export const last = (s: Member) => (s.lines.findLast((l) => l.kind === "text") as Extract<Line, { kind: "text" }>)?.text;
 export const done = async (p: P, ...all: Member[]) => { while (all.some((s) => p.accounts.moving(s))) await tick(); };
@@ -73,8 +79,7 @@ export async function two(p: P, coin: "USD" | "EUR" = "USD", dollars = 10_000) {
 
 /** Everybody in one place, open to anybody: Ada has $100, and nobody knows anybody. */
 export const comes = (p: P, name: string, more: { ticket?: string; code?: string; look?: unknown; ph?: ReturnType<typeof phone> } = {}) => {
-  const ph = more.ph ?? phone(`key ${name}`);
-  return p.m.comeIn({ name, ticket: more.ticket, code: more.code, look: more.look, credentialId: ph.credentialId, publicKey: ph.publicKey, origin: HERE, answer: ph.signs(p.m.ask()) });
+  return p.m.comeIn({ name, ticket: more.ticket, code: more.code, look: more.look, ...shows(p, more.ph ?? phone(`key ${name}`)) });
 };
 export async function rich(p: P, name: string, dollars = 10_000) {
   const s = comes(p, name);

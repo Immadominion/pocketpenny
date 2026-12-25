@@ -26,7 +26,7 @@ export function pretend(over: Partial<Money> = {}, keep: Keep = inMemory()) {
     accounts.enroll({ name, coin, salt: name.toLowerCase(), friends: [] }, { credentialId: `key ${name}`, publicKey: "" }, { balance });
   if (!accounts.all().length) {
     const ada = enroll("Ada", "USD", 10_000);
-    for (const them of [enroll("Maya", "EUR"), enroll("Dad"), enroll("Sam")]) meet(ada, them);
+    for (const them of [enroll("Maya"), enroll("Dad"), enroll("Sam")]) meet(ada, them);
   }
   return { accounts, keep, paid, who, enroll, ada: who("Ada"), maya: who("Maya"), dad: who("Dad"), sam: who("Sam") };
 }

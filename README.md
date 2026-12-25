@@ -18,7 +18,7 @@ npm run build
 npm start
 ```
 
-That is practice: real accounts and real transactions, on Stellar's test network, where money is free. No keys and no settings are needed. The first start takes about a minute, because it puts up its own contracts.
+That is practice: real accounts and real transactions, on Stellar's test network, where money is free. No keys and no settings are needed. The first start takes about a minute, because it puts up the desk that sells practice euros.
 
 Open http://localhost:5210 in Chrome or Safari, on a computer or phone that has Touch ID, Face ID or a passkey. Press Open Pennywise, make a card, and take the practice money it offers.
 
@@ -28,7 +28,7 @@ To see all of it without a second person, made-up people do it, with somebody tr
 
 ```bash
 npm run people    # a little over three minutes. Needs the build, and prints what held and what did not
-npm test          # 438 tests: what it understands, limits, repeats, bad networks, restarts
+npm test          # 441 tests: what it understands, limits, repeats, bad networks, restarts
 ```
 
 The contracts have tests of their own (`cd contracts && cargo test`). The market contract also has some that run it against a copy of the real network (`cd contracts/market-fork && cargo test`).
@@ -40,7 +40,7 @@ The first run fetches five font files from Fontshare, because their licence does
 - **Money for somebody who is not here yet stays in the sender's own account.** It is set aside, so it cannot be spent twice, and nobody else holds it. The sender can call it back until it is claimed. After 7 days it comes back by itself.
 - **A link opens nothing by itself.** Only whoever shows that the username is theirs can claim: on that app's own sign-in page, by a code to their email, or by writing to our bot on Telegram.
 - **The username says who you are. Only your passkey owns the money.** It is a smart account on Stellar. The key is made on your phone or laptop and never leaves your own devices. Somebody who takes over your Telegram cannot open your account.
-- **A plain yes covers up to $50 a day.** Our server's key can move that much and no more. The network enforces it, not our server. You can move the limit with your face. Above it, you approve each payment with your face.
+- **A plain yes covers up to $50 a day, in dollars.** Our server's key can move that much and no more. A payment that arrives as euros always takes your face. The network enforces it, not our server. You can move the limit with your face. Above it, you approve each payment with your face.
 - **It says it back first.** Nothing moves until you hold the button, or say yes, to exactly what it read back.
 - **Never twice.** Each approval carries a number made from the payment, and the network accepts it once. Stop the server in the middle of a payment, and the next one finishes it, once.
 - **Ask, and split.** Ask a friend for $30, or pick who was at dinner and everybody is asked for their share. You can only ask somebody who has already said who you are to them. Everybody else gets a link.
@@ -63,13 +63,13 @@ Texts are read by plain code in `lib/brain`. No model is involved. "actually mak
 | `lib/apps` | Signing in with another app, to show that a username is yours |
 | `lib/chat`, `lib/telegram`, `lib/imessage` | The chat apps. What they share is in `lib/chat` |
 | `app`, `components` | The pages |
-| `contracts` | The account, its limit, the market, and the desk that practice uses instead |
+| `contracts` | The euro market and the desk that practice uses instead, which are ours. `shared` has the account, its limit and its key checkers, which are not, and the tests that try to break them |
 
 How the web app goes, screen by screen: `FLOW.md`. Why each part is the way it is, and what was tried: `DECISIONS.md`.
 
 ## Real money
 
-The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. Everything but the euro market is the same as in practice.
+The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. Nothing of ours has to be put up first, so it opens with 13 XLM. Everything but the euro market is the same as in practice. Paying somebody in euros is off until `NEXT_PUBLIC_EUROS=yes`, because that market costs about 18 XLM to put up.
 
 **On 25 December 2026 nobody had moved real money with it.** The market trade was tried on a copy of the real network's state and in a dry run on the real network. Nobody outside has checked the contracts.
 
@@ -106,7 +106,7 @@ npm run check -- https://your-address
 
 - Nothing you see. The front page, the people on it, the web app, the chats, claiming, the payments and the contracts were made during the hackathon.
 - The first versions of the front page, in this history until 25 December, had a bridge and a van adapted from Plinth, a site by the same maker from July 2026. They are gone.
-- The account is built on OpenZeppelin's `stellar-accounts`. The spending limit and the two key checkers are theirs, unchanged.
+- The account, the spending limit and the two key checkers are OpenZeppelin's, unchanged. The Stellar Development Foundation put them on the network for anybody to use, and we use those.
 
 ## Credits
 

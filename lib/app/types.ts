@@ -33,10 +33,10 @@ export type Claim = { from: string; look: Look; by?: Handle; cents: Cents; note?
 /** how an address can be shown to be theirs: Google says so, or a code in the mail */
 export type MailWays = { google: boolean; code: boolean };
 export type View = {
-  balance: Cents; dailyLimit: Cents; waiting: Waiting | null; lines: Line[]; moving: boolean; linked?: string;
+  balance: Cents; dailyLimit: Cents; waiting: Waiting | null; lines: Line[]; moving: boolean; linked?: string; /** which chat app that is in */ linkedIn?: "telegram" | "imessage";
   me: Me; apps: AppId[]; held: Held[]; claim?: Claim;
   asks: Asked[]; asking: Asking[]; asked?: AskLink; jar: { cents: Cents; roundUp: boolean }; repeats: Repeat[];
-  /** the bot's name, when we are on Telegram, and our number for whoever was invited there */
+  /** the bot's name, when we are on Telegram, and our number when we are on iMessage */
   telegram?: string; imessage?: string; email?: MailWays; invitation?: { from?: string; spent?: true };
   /** the username that the link they came by says is theirs */
   offered?: Handle;
