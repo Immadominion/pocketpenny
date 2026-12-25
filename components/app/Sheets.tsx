@@ -9,11 +9,13 @@ import { eur, eurExact, usd, usdExact } from "@/lib/money";
 import { REAL } from "@/lib/mode";
 import { SITE_NAME } from "@/lib/site";
 import { AppMark } from "./AppMark";
+import { AskSheet, LinkSheet } from "./AskSheet";
+import { JarSheet, RepeatsSheet } from "./JarSheet";
 import { useMine } from "./Provider";
 import { Sheet } from "./Sheet";
 
-const Words = ({ children }: { children: ReactNode }) => <p className="mt-2 text-[17px] leading-relaxed text-ink/60">{children}</p>;
-const Why = ({ children }: { children: string | null }) => <p role="alert" className="min-h-[36px] pt-2.5 text-[15px] font-medium leading-snug text-[#B3372B]">{children}</p>;
+export const Words = ({ children }: { children: ReactNode }) => <p className="mt-2 text-[17px] leading-relaxed text-ink/60">{children}</p>;
+export const Why = ({ children }: { children: string | null }) => <p role="alert" className="min-h-[36px] pt-2.5 text-[15px] font-medium leading-snug text-[#B3372B]">{children}</p>;
 
 /** Puts something on the clipboard, and says so for a moment. */
 export function useCopy() {
@@ -192,4 +194,4 @@ function ChatSheet() {
   );
 }
 
-export const Sheets = () => <><AddSheet /><OutSheet /><InviteSheet /><AcceptSheet /><ChatSheet /></>;
+export const Sheets = () => <><AddSheet /><OutSheet /><InviteSheet /><AcceptSheet /><ChatSheet /><AskSheet /><LinkSheet /><JarSheet /><RepeatsSheet /></>;

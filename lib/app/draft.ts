@@ -2,10 +2,10 @@
 
 import { appOf, handleIn, handleOf, type AppId, type Handle } from "../handles.ts";
 import type { Cents } from "../money.ts";
-import type { Friend } from "./types.ts";
+import type { Every, Friend } from "./types.ts";
 
 export type Who = { handle: Handle; person?: undefined } | { person: Friend; handle?: undefined };
-export type Draft = { who?: Who; cents?: Cents; note?: string };
+export type Draft = { who?: Who; cents?: Cents; note?: string; /** the ask that this pays */ ask?: string; every?: Every };
 
 const AMOUNT = /(^|[\s,])\$?(\d{1,5}(?:[.,]\d{1,2})?)(?:\s?(?:dollars?|bucks|usd|\$))?(?=$|[\s,.!?])/i;
 export const centsOf = (s: string): Cents => {
@@ -16,6 +16,7 @@ export const centsOf = (s: string): Cents => {
 const PENNIES = /(^|[\s,])(?:(\d{1,5})\s?(?:pennies|pennys|cents?|p|c|¢)|(?:a|one|1)\s?penny)(?=$|[\s,.!?])/i;
 /** Something the box should not guess about: more than one person, a question, a yes. Pennywise answers those. */
 const TALK = /\b(and|each|both|everyone|split|yes|no|cancel|how|what|when|who|why|balance|help)\b|\?/i;
+const OFTEN = /\b(?:every\s+(week|month)|(week|month)ly)\b/i;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The app a bare @ is taken for: the first that has usernames and works today. */
@@ -34,7 +35,8 @@ export function noSuch(text: string, usual: AppId): string | null {
 }
 /** Null when it is better answered than guessed at. */
 export function draftOf(text: string, people: Friend[], usual?: AppId): Draft | null {
-  let rest = ` ${text.trim()} `, who: Who | undefined;
+  const often = OFTEN.exec(text), every = often ? ((often[1] ?? often[2]).toLowerCase() as Every) : undefined;
+  let rest = ` ${text.replace(OFTEN, " ").trim()} `, who: Who | undefined;
   const found = handleIn(rest, usual);
   if (found) { who = { handle: found.handle }; rest = ` ${found.rest} `; }
   else {
@@ -67,5 +69,5 @@ export function draftOf(text: string, people: Friend[], usual?: AppId): Draft | 
   if (!note && who && left) note = left;
   if (!who && !cents) return null;
   if (!who && left) return null;
-  return { who, cents: cents || undefined, note: note?.trim().slice(0, 60) || undefined };
+  return { who, cents: cents || undefined, note: note?.trim().slice(0, 60) || undefined, ...(every ? { every } : {}) };
 }

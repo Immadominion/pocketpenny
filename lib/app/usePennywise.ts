@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { appOf, type Handle } from "../handles";
 import type { Look } from "../looks";
 import { canUseFace, showPasskey, signWithFace } from "./face";
-import type { Code, Guest, Invited, MoneyLine, Said, View } from "./types";
+import type { Code, Every, Guest, Invited, MoneyLine, Said, View } from "./types";
 
 type Face = { credentialId: string; challenges: string[] };
 type Stranger = { guest: Guest; question?: string; go?: string; sent?: true };
 type Answer = View & {
   face?: Face; code?: Code;
-  invite?: Invited; question?: string; add?: { address: string };
+  invite?: Invited; /** the end of a link for being paid */ made?: string; question?: string; add?: { address: string };
   /** it only happens once they answer this with their passkey */
   prove?: string; credentialId?: string;
   /** where they show who they are, or that a code is in their mail */
@@ -34,17 +34,31 @@ const behind = (name: string) => { const v = new URLSearchParams(window.location
 export const invitation = () => behind("from");
 /* The envelope they came for. Signing in goes by another site and back, and this has to be there still. */
 const CLAIM = "pennywise claim";
-export const claimCode = () => { try { return behind("c") ?? sessionStorage.getItem(CLAIM); } catch { return behind("c"); } };
-export const keepClaim = () => { const c = behind("c"); if (c) try { sessionStorage.setItem(CLAIM, c); } catch { /* they open the link again */ } };
-const HEADERS = [["from", "X-Invitation"], ["c", "X-Claim"], ["in", "X-Ticket"]] as const;
+const kept = (name: string, at: string) => { try { return behind(name) ?? sessionStorage.getItem(at); } catch { return behind(name); } };
+const keep = (name: string, at: string) => { const v = behind(name); if (v) try { sessionStorage.setItem(at, v); } catch { /* they open the link again */ } };
+const drop = (at: string) => { try { sessionStorage.removeItem(at); } catch { /* it was not there */ } };
+export const claimCode = () => kept("c", CLAIM);
+export const keepClaim = () => keep("c", CLAIM);
+/* Who they came to pay. It waits while they make a card and put money in, until they paid or said not now. */
+const ASK = "pennywise ask";
+export const askCode = () => kept("a", ASK);
+export const keepAsk = () => keep("a", ASK);
+/** They said they would, so the box opens for it as soon as they can. */
+export const payAsk = {
+  set: () => { try { sessionStorage.setItem(`${ASK} now`, "1"); } catch { /* it is on the page for them to press */ } },
+  is: () => { try { return !!sessionStorage.getItem(`${ASK} now`); } catch { return false; } },
+  done: () => drop(`${ASK} now`),
+};
+export const forgetAsk = () => { drop(ASK); payAsk.done(); if (behind("a")) window.history.replaceState(null, "", window.location.pathname); };
+const HEADERS = [["X-Invitation", invitation], ["X-Claim", claimCode], ["X-Ask", askCode], ["X-Ticket", () => behind("in")]] as const;
 /** It has done its work, so it should not be there when somebody else looks at the address. */
-export const forget = () => { window.history.replaceState(null, "", window.location.pathname); try { sessionStorage.removeItem(CLAIM); } catch { /* it was not there */ } };
+export const forget = () => { window.history.replaceState(null, "", window.location.pathname); drop(CLAIM); };
 async function ask(body?: Body, watch = false): Promise<Answer | Stranger> {
   const about = new URLSearchParams();
   if (here().has("imessage")) about.set("imessage", "");
   if (watch) about.set("watch", "");
   const res = await fetch(`/api/account?${about}`, {
-    headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...Object.fromEntries(HEADERS.flatMap(([name, header]) => { const v = name === "c" ? claimCode() : behind(name); return v ? [[header, v]] : []; })) },
+    headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...Object.fromEntries(HEADERS.flatMap(([header, get]) => { const v = get(); return v ? [[header, v]] : []; })) },
     ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     // a face, or an address of their own, can take a while. Anything else is quick or lost.
     signal: AbortSignal.timeout(body?.do.startsWith("face") || body?.do === "add" || body?.do === "limit" ? 180_000 : 30_000),
@@ -147,7 +161,7 @@ export function usePennywise() {
   const unlink = useCallback(() => act({ do: "unlink" }), [act]);
   const tap = useCallback((does: "yes" | "no", id: string) => act({ do: does, id }, { text: does === "yes" ? "Yes" : "Not now" }), [act]);
   /** Reads it back: nothing moves until that is approved. */
-  const pay = useCallback((to: Handle | { person: string }, cents: number, note: string | undefined, onNo: (why: string) => void) => act({ do: "pay", to, cents, ...(note ? { note } : {}) }, undefined, onNo), [act]);
+  const pay = useCallback((to: Handle | { person: string }, cents: number, note: string | undefined, onNo: (why: string) => void, more: { ask?: string; every?: Every } = {}) => act({ do: "pay", to, cents, ...(note ? { note } : {}), ...more }, undefined, onNo), [act]);
   const callBack = useCallback((id: string) => act({ do: "call back", id }), [act]);
   const setLook = useCallback((look: Look) => act({ do: "look", look }), [act]);
   /** What a payment was for. The sound goes on its own, because it is so much bigger than the words. */

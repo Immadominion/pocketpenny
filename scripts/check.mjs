@@ -8,7 +8,7 @@ if (!base || !URL.canParse(base)) {
   process.exit(1);
 }
 const root = new URL(base), here = root.origin, local = ["localhost", "127.0.0.1", "[::1]"].includes(root.hostname);
-const PAGES = ["/", "/app", "/claim"];
+const PAGES = ["/", "/app", "/claim", "/pay"];
 
 let bad = 0;
 const say = (ok, what, more = "") => {

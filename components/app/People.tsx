@@ -50,12 +50,12 @@ function SoonCard({ held, all }: { held: Held; all: Held[] }) {
       <span className="relative w-fit"><img src="/things/envelope.webp" alt="" width={92} height={92} /><AppMark app={held.to.app} size={38} className="absolute -bottom-1 -right-2" /></span>
       <h2 className="mt-5 truncate font-display text-[28px] font-semibold leading-[34px] tracking-[-0.02em]">{shown(held.to)}</h2>
       <p className="mb-5 mt-1 text-[16px] leading-snug text-ink/60">{usd(all.reduce((n, h) => n + h.cents, 0))} is waiting{held.to.app === "email" ? "" : ` for them on ${appOf(held.to.app)!.label}`}.</p>
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-3"><ShareClaim held={held} small /><button type="button" onClick={() => payNext({ handle: held.to })} className="quiet">Pay again<ArrowRightIcon className="h-4 w-4" /></button></div>
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-3"><ShareClaim held={held} small /><button type="button" onClick={() => payNext({ who: { handle: held.to } })} className="quiet">Pay again<ArrowRightIcon className="h-4 w-4" /></button></div>
     </article>
   );
 }
 function PersonCard({ person, lines }: { person: Friend; lines: MoneyLine[] }) {
-  const { payNext, act } = useMine();
+  const { payNext, askNext, act } = useMine();
   const [sure, setSure] = useState(false);
   const sum = (dir: "in" | "out") => lines.filter((l) => l.dir === dir).reduce((n, l) => n + l.cents, 0);
   return (
@@ -70,7 +70,7 @@ function PersonCard({ person, lines }: { person: Friend; lines: MoneyLine[] }) {
         <dl className="mt-auto grid pt-5 grid-cols-3">
           {[["You sent", usd(sum("out"))], ["They sent", usd(sum("in"))], ["Last", when(lines.at(-1)?.at).replace(/ ago$/, "") || "Never"]].map(([k, v]) => <div key={k}><dd className="truncate pr-2 text-[18px] font-bold tabular-nums tracking-[-0.01em]">{v}</dd><dt className="text-[14px] text-ink/60">{k}</dt></div>)}
         </dl>
-        <button type="button" onClick={() => payNext({ person })} className="btn mt-6">Pay {person.name}<ArrowRightIcon /></button>
+        <div className="mt-6 flex gap-2"><button type="button" onClick={() => payNext({ who: { person } })} className="btn min-w-0 flex-1"><span className="truncate">Pay {person.name}</span></button><button type="button" onClick={() => askNext({ people: [person] })} className="btn" data-kind="soft">Ask</button></div>
       </div>
     </article>
   );

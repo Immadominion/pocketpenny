@@ -2,7 +2,8 @@
    their own, Ada adds money from a wallet outside, pays Ben, and Ben takes his out again.
    In between, somebody tries what they should not be able to, the plug is pulled in the
    middle of a payment, and our own file is lost. In the end the ledger has the last word.
-   Then the door is opened, and Eve comes in by herself, with money to practise with.
+   Then the door is opened, and Eve comes in by herself, with money to practise with. They
+   ask each other for money, keep the change, send pennies, and pay by a link.
 
    Claiming is not in here. It takes a username in another app, and there is no way around
    that, not even for us: lib/accounts/held.test.ts and lib/telegram/claim.test.ts have it.
@@ -40,11 +41,11 @@ class Phone {
     return { clientDataJSON: b64(client), authenticatorData: b64(about), signature: b64(sign("sha256", Buffer.concat([about, sha(client)]), this.key)) };
   }
   /** What the page would ask. Answers with the status too, because some of this is meant to be refused. */
-  async ask(body, { query = "", invitation, claim } = {}) {
+  async ask(body, { query = "", invitation, claim, link } = {}) {
     for (let n = 0; ; n++) {
       try {
         const r = await fetch(`${HERE}/api/account${query}`, {
-          method: body ? "POST" : "GET", headers: { cookie: this.cookie, origin: HERE, "content-type": "application/json", ...(invitation ? { "x-invitation": invitation } : {}), ...(claim ? { "x-claim": claim } : {}) },
+          method: body ? "POST" : "GET", headers: { cookie: this.cookie, origin: HERE, "content-type": "application/json", ...(invitation ? { "x-invitation": invitation } : {}), ...(claim ? { "x-claim": claim } : {}), ...(link ? { "x-ask": link } : {}) },
           ...(body ? { body: JSON.stringify({ seen: this.view?.waiting?.id, ...body }) } : {}),
         });
         this.cookie = r.headers.get("set-cookie")?.split(";")[0] ?? this.cookie;
@@ -58,6 +59,13 @@ class Phone {
   /** Makes an account, the way the page does: a passkey, and then the same passkey used once. */
   async join(from, coin, by = this) { return this.ask({ do: "come in", from, name: this.name, coin, ...this.passkey, answer: by.signs((await this.ask({ do: "question" })).question) }); }
   text(text) { return this.must({ do: "text", text }); }
+  /** Fills a payment in, says yes to it however it has to be said, and waits for the end of it. */
+  async pays(friend, cents, more = {}) {
+    await this.must({ do: "pay", to: { person: friend }, cents, ...more });
+    if (this.view.waiting.needs === "face") await this.face();
+    else await this.must({ do: "yes", id: this.view.waiting.id });
+    return this.until((x) => !x.moving, "a payment to land");
+  }
   async until(ok, what, most = 90) {
     for (const end = Date.now() + most * 1_000; Date.now() < end; await pause(700)) { const v = await this.ask(undefined, { query: "?watch" }); if (v.status === 200 && !v.guest && ok(v)) return v; }
     throw new Error(`${this.name} waited ${most} s for ${what}`);
@@ -119,11 +127,11 @@ async function compare() {
     const { me, wallet, account } = JSON.parse(row.value), cents = async (coin) => Math.floor(Number(await balanceOf(coin.contract, wallet.account)) / 100_000);
     const [holds, euros] = [await cents(net.dollar), await cents(net.euro)];
     // what waits for somebody is still in there
-    const waits = account.held.reduce((sum, h) => sum + h.cents, 0);
+    const waits = account.held.reduce((sum, h) => sum + h.cents, 0) + (account.jar ?? 0);
     // each payment lands rounded down to a cent, so the ledger may be a cent ahead for each. Never behind
     const right = [holds - account.balance - waits, euros - account.euros].every((ahead) => ahead >= 0 && ahead <= account.got.length);
     if (!right) wrong++;
-    console.log(`${right ? "Right" : "WRONG"}: ${me.name} has $${account.balance / 100}${waits ? `, $${waits / 100} set aside,` : ""} and €${account.euros / 100} says our file, $${holds / 100} and €${euros / 100} says the ledger. ${account.sent.length} sent, ${account.got.length} got.`);
+    console.log(`${right ? "Right" : "WRONG"}: ${me.name} has $${account.balance / 100}${waits ? `, $${waits / 100} set aside or in the jar,` : ""} and €${account.euros / 100} says our file, $${holds / 100} and €${euros / 100} says the ledger. ${account.sent.length} sent, ${account.got.length} got.`);
   }
   db.close();
   return wrong;
@@ -251,6 +259,38 @@ try {
   await eve.ask();
   check(eve.view.balance === 1_300 && eve.view.lines.filter((l) => l.outside).length === 1, "what is set aside is never told as money that came in", eve.view.balance);
 
+  const toBen = ada.view.me.people.find((p) => p.name === "Ben").id, [toAda] = ben.view.me.people;
+  await ben.must({ do: "ask", of: [{ person: toAda.id, cents: 200 }], note: "popcorn" });
+  await ada.ask();
+  const [wants] = ada.view.asks;
+  check(wants?.name === "Ben" && wants.cents === 200 && wants.note === "popcorn", "Ben asks for $2, and Ada sees who, how much and what for", JSON.stringify(ada.view.asks));
+  await ada.pays(toBen, 200, { ask: wants.id });
+  await ben.ask();
+  check(!ada.view.asks.length && !ben.view.asking.length && ada.view.balance === 1_700, "she pays it, and nobody is asked any more", ada.view.balance);
+
+  await ada.must({ do: "round up", on: true });
+  await ada.pays(toBen, 160);
+  check(ada.view.balance === 1_500 && ada.view.jar.cents === 40, "she keeps the change: $1.60 goes, and 40 pennies are in the jar", `${ada.view.balance} ${ada.view.jar.cents}`);
+  await ada.must({ do: "round up", on: false });
+  check((await ada.ask({ do: "pay", to: { person: toBen }, cents: 1_540 })).status === 422, "what is in the jar cannot be spent");
+
+  await ada.pays(toBen, 5, { every: "month" });
+  const [monthly] = ada.view.repeats;
+  check(ada.view.balance === 1_495 && monthly?.cents === 5 && monthly.next > Date.now() + 27 * 86_400_000, "5 pennies go now, and again in a month", JSON.stringify(ada.view.repeats));
+  await ada.must({ do: "stop repeating", id: monthly.id });
+  check(!ada.view.repeats.length, "until she stops it");
+
+  const { made } = await eve.must({ do: "my link" });
+  check((await new Phone("Leo").ask(undefined, { link: made })).guest.asked?.from === "Eve", "Eve's own link says it is hers, to somebody who has no account");
+  await ada.ask({ do: "meet" }, { link: made });
+  const met = ada.view.me.people.find((p) => p.name === "Eve");
+  check(met?.given === true, "opening it is how Ada gets to know her, under the name she gave herself");
+  await ada.must({ do: "call", id: met.id, name: "Eve" });
+  await ada.pays(met.id, 1);
+  await eve.until((x) => x.balance === 1_301, "a penny", 60);
+  check(ada.view.balance === 1_494, "and one penny gets there", ada.view.balance);
+  const hers = ada.view.balance + ada.view.jar.cents;
+
   await stop();
   check(!(await compare()), "we and the ledger agree on everybody's money");
 
@@ -263,7 +303,7 @@ try {
   const again = (await ada.ask({ do: "question" })).question;
   await ada.must({ do: "sign in", credentialId: ada.passkey.credentialId, answer: ada.signs(again) });
   await ada.must({ do: "name", name: "Ada" });
-  await ada.until((x) => x.balance === 1_900, "her balance, from the ledger");
+  await ada.until((x) => x.balance === hers, "her balance, from the ledger. The jar was only a line in our file, so what was in it is with the rest");
   check(ada.view.dailyLimit === 1_500, "our file was lost, and Ada's passkey found her money and her limit again", ada.view.dailyLimit);
 } catch (e) {
   bad++;

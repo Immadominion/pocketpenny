@@ -3,8 +3,10 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Coin, PENNYWISE } from "@/components/coin/Coin";
 import { centsOf, draftOf, exampleOf, noSuch, usualOf, type Draft, type Who } from "@/lib/app/draft";
+import { askOf } from "@/lib/app/ask";
 import { faceWord } from "@/lib/app/face-word";
-import type { Friend, Held, Leg, MoneyLine } from "@/lib/app/types";
+import type { Every, Friend, Held, Leg, MoneyLine } from "@/lib/app/types";
+import { dayOf } from "@/lib/app/when";
 import { APPS, appOf, handleOf, inWords, shown, type AppId, type Handle } from "@/lib/handles";
 import { lookOf, tagOf } from "@/lib/looks";
 import { eur, pennies, short, usd } from "@/lib/money";
@@ -15,15 +17,15 @@ import { useMine } from "./Provider";
 import { SayIt } from "./SayIt";
 import { Thing } from "./tags";
 import { Trip } from "./Trip";
-import { ArrowRightIcon, ArrowUpIcon, CheckIcon, CopyIcon, LinkIcon, XIcon } from "./icons";
+import { ArrowRightIcon, ArrowUpIcon, CaretDownIcon, CheckIcon, CopyIcon, LinkIcon, PlusIcon, XIcon } from "./icons";
 
-export type PayBoxHandle = { pay(who: Who | undefined): void; type(line: string): void; focus(): void };
+export type PayBoxHandle = { pay(d: Draft): void; type(line: string): void; focus(): void };
 const whoName = (w: Who) => (w.handle ? shown(w.handle) : w.person.name);
 const list = (all: string[]) => (all.length < 2 ? (all[0] ?? "") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`);
 
 /** The one place money leaves from. Type a line, or pick somebody, and it is read back before it goes. */
 export const PayBox = forwardRef<PayBoxHandle, { picked?: string; onPicked(id?: string): void; lit?: ReactNode }>(function PayBox({ onPicked, lit }, ref) {
-  const { view, me, ghost, unsent, resend, send, pay, tap, face, useFace: byFace, act, sheet } = useMine();
+  const { view, me, ghost, unsent, resend, send, pay, tap, face, useFace: byFace, act, sheet, askNext } = useMine();
   const [text, setText] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [why, setWhy] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export const PayBox = forwardRef<PayBoxHandle, { picked?: string; onPicked(id?: 
   const lastId = view.lines.at(-1)?.id ?? 0;
 
   useImperativeHandle(ref, () => ({
-    pay: (who) => { setSent(null); setWhy(null); setDraft({ who }); },
+    pay: (d) => { setSent(null); setWhy(null); setDraft(d); },
     type: (said) => { setText(said); line.current?.focus({ preventScroll: true }); },
     focus: () => line.current?.focus(),
   }), []);
@@ -59,7 +61,7 @@ export const PayBox = forwardRef<PayBoxHandle, { picked?: string; onPicked(id?: 
   const readBack = useCallback(async (d: Draft) => {
     if (!d.who || !d.cents || d.who.person?.given) return setDraft(d);
     setBusy(true); setWhy(null);
-    const a = await pay(d.who.handle ?? { person: d.who.person!.id }, d.cents, d.note, setWhy);
+    const a = await pay(d.who.handle ?? { person: d.who.person!.id }, d.cents, d.note, setWhy, { ask: d.ask, every: d.every });
     setBusy(false);
     if (a?.waiting) { setDraft(null); setText(""); setSince(Infinity); }
     else setDraft(d);
@@ -69,6 +71,8 @@ export const PayBox = forwardRef<PayBoxHandle, { picked?: string; onPicked(id?: 
     e.preventDefault();
     if (!text.trim() || busy || ghost) return;
     setSent(null); setWhy(null);
+    const wants = askOf(text, me.people);
+    if (wants) { setText(""); return askNext(wants); }
     const d = draftOf(text, me.people, usualOf(view.apps));
     if (d) { setSince(Infinity); return void readBack(d); }
     const no = noSuch(text, usualOf(view.apps));
@@ -181,7 +185,8 @@ function Grow({ children, className, under, at }: { children: ReactNode; classNa
       const top = outer.current!.getBoundingClientRect().top, tabs = document.querySelector(".nav-links")?.getBoundingClientRect().top ?? 0;
       // on a phone the tabs lie over the bottom of the page
       const over = top + inner.current!.offsetHeight + 28 - (tabs > window.innerHeight / 2 ? tabs : window.innerHeight);
-      if (over > 0) window.scrollBy({ top: Math.min(over, top - 92), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      const by = top < 72 ? top - 92 : over > 0 ? Math.min(over, top - 92) : 0;
+      if (by) window.scrollBy({ top: by, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }, 240); // once it has grown, because a page cannot scroll past its own end
     return () => clearTimeout(t);
   }, [at]);
@@ -246,23 +251,24 @@ function Naming({ person, onClose, onNamed }: { person: Friend; onClose(): void;
 const quick = (have: number) => (have < 500 ? [1, 5, 25, 100] : have < 5_000 ? [100, 500, 1_000, 2_000] : [500, 1_000, 2_000, 5_000]);
 /** What the line did not say yet. */
 function Fill({ draft, people, apps, busy, why, setWhy, onGo, onClose }: { draft: Draft; people: Friend[]; apps: AppId[]; busy: boolean; why: string | null; setWhy(w: string | null): void; onGo(d: Draft): void; onClose(): void }) {
-  const { view } = useMine();
+  const { view, open } = useMine();
   const [who, setWho] = useState<Who | undefined>(draft.who);
   const [app, setApp] = useState<AppId>(draft.who?.handle?.app ?? apps[0] ?? "telegram");
-  const [name, setName] = useState(""), [much, setMuch] = useState(draft.cents ? `${draft.cents % 100 ? (draft.cents / 100).toFixed(2) : draft.cents / 100}` : ""), [note, setNote] = useState(draft.note ?? "");
+  const [name, setName] = useState(""), [much, setMuch] = useState(draft.cents ? `${draft.cents % 100 ? (draft.cents / 100).toFixed(2) : draft.cents / 100}` : ""), [note, setNote] = useState(draft.note ?? ""), [every, setEvery] = useState<Every | undefined>(draft.every);
   const amount = useRef<HTMLInputElement>(null);
   const a = appOf(app)!, cents = centsOf(much), typed: Handle | null = name ? handleOf(app, name) : null;
   const like = name && !who ? people.filter((p) => p.name.toLowerCase().startsWith(name.replace(/^@/, "").toLowerCase())).slice(0, 4) : !who ? people.slice(0, 5) : [];
 
+  const whole = (to: Who): Draft => ({ who: to, cents, note: note.trim() || undefined, ask: draft.ask, ...(to.person ? { every } : {}) });
   const go = (e: FormEvent) => {
     e.preventDefault();
     const to = who ?? (typed ? { handle: typed } : undefined);
     if (!to) return setWhy(name ? `That isn't a ${a.label} ${a.asks}.` : "Who is it for?");
     if (!cents) { setWhy(null); return amount.current?.focus(); }
     setWho(to);
-    onGo({ who: to, cents, note: note.trim() || undefined });
+    onGo(whole(to));
   };
-  if (who?.person?.given) return <Naming person={who.person} onClose={onClose} onNamed={(person) => { setWho({ person }); if (cents) onGo({ who: { person }, cents, note: note.trim() || undefined }); }} />;
+  if (who?.person?.given) return <Naming person={who.person} onClose={onClose} onNamed={(person) => { setWho({ person }); if (cents) onGo(whole({ person })); }} />;
   return (
     <form onSubmit={go} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }} className="enter px-6 pb-6 pt-5 sm:px-9 sm:pb-8 sm:pt-7">
       <div className="flex min-h-[48px] items-center gap-3">
@@ -304,17 +310,34 @@ function Fill({ draft, people, apps, busy, why, setWhy, onGo, onClose }: { draft
         <span className={`amount text-[76px] sm:text-[100px] ${much ? "" : "opacity-25"}`}>$</span>
         <input ref={amount} autoFocus={!!who} inputMode="decimal" value={much} placeholder="0" aria-label="How much, in dollars" maxLength={7} onChange={(e) => { const v = e.target.value.replace(",", "."); if (/^\d{0,4}(\.\d{0,2})?$/.test(v)) { setMuch(v); setWhy(null); } }} className="amount h-[84px] min-w-0 flex-1 text-[76px] sm:h-[108px] sm:text-[100px]" />
       </label>
-      <div className="flex gap-1.5">
-        {quick(view.balance).map((q) => <button key={q} type="button" aria-pressed={cents === q} onClick={() => { setMuch(q % 100 ? (q / 100).toFixed(2) : `${q / 100}`); setWhy(null); }} className="press h-11 rounded-full bg-mist px-4 text-[16px] font-bold tabular-nums text-ink/70 aria-pressed:bg-night aria-pressed:text-white">{short(q)}</button>)}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {!draft.ask && quick(view.balance).map((q) => <button key={q} type="button" aria-pressed={cents === q} onClick={() => { setMuch(q % 100 ? (q / 100).toFixed(2) : `${q / 100}`); setWhy(null); }} className="press h-11 rounded-full bg-mist px-4 text-[16px] font-bold tabular-nums text-ink/70 aria-pressed:bg-night aria-pressed:text-white">{short(q)}</button>)}
         {pennies(cents) && <span key={cents} className="enter self-center pl-2 text-[16px] text-ink/60">{pennies(cents)}</span>}
+        {who?.person && !draft.ask && <HowOften value={every} onPick={(e) => { setEvery(e); setWhy(null); }} />}
       </div>
       <label className="mt-5 flex items-center gap-3 border-t border-ink/10 pt-4">
         <Thing key={tagOf(note)} tag={tagOf(note)} size={30} className="enter" />
         <input value={note} maxLength={60} placeholder="What's it for?" aria-label="What it is for" onChange={(e) => setNote(e.target.value)} className="h-11 min-w-0 flex-1 text-[19px] font-medium" />
         <button type="submit" disabled={busy} className="btn !min-h-[50px]">{busy ? "One moment" : <>Next<ArrowRightIcon /></>}</button>
       </label>
-      <p role="alert" className={`text-[16px] font-medium text-[#B3372B] ${why ? "enter pt-3" : ""}`}>{why}</p>
+      <div className={`flex min-h-0 flex-wrap items-center gap-x-4 gap-y-2 ${why ? "enter pt-3" : ""}`}>
+        <p role="alert" className="text-[16px] font-medium text-[#B3372B]">{why}</p>
+        {why && cents > view.balance && <button type="button" onClick={() => open("add")} className="btn" data-size="s" data-kind="soft"><PlusIcon />Add money</button>}
+      </div>
     </form>
+  );
+}
+
+const OFTEN = { "": "Just once", week: "Every week", month: "Every month" } as const;
+/** The phone's own list to pick from, under a label of ours. */
+function HowOften({ value, onPick }: { value?: Every; onPick(e?: Every): void }) {
+  return (
+    <label className={`press relative flex h-11 items-center gap-1.5 rounded-full pl-2.5 pr-4 text-[16px] font-bold sm:ml-auto ${value ? "bg-night text-white" : "bg-mist text-ink/70"}`}>
+      <img src="/things/calendar.webp" alt="" width={26} height={26} />{OFTEN[value ?? ""]}<CaretDownIcon className="h-3.5 w-3.5 opacity-60" />
+      <select aria-label="How often" value={value ?? ""} onChange={(e) => onPick((e.target.value || undefined) as Every | undefined)} className="absolute inset-0 cursor-pointer opacity-0">
+        {Object.entries(OFTEN).map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+      </select>
+    </label>
   );
 }
 
@@ -331,6 +354,7 @@ function ReadBack({ legs }: { legs: Leg[] }) {
           : l.out ? <>It can&apos;t come back. <span className="break-all">{l.out}</span></>
           : legs.length > 1 && same ? `${usd(l.cents)} each.`
           : l.eurCents != null ? `They get ${eur(l.eurCents)}.` : pennies(total)}
+        {l.every && <span className="block">Then the same every {l.every}, until you stop it.</span>}
       </p>
     </div>
   );
@@ -343,6 +367,7 @@ const ENDS: Record<MoneyLine["status"], (n: string, much: string) => string> = {
 function Went({ lines, legs, held }: { lines: MoneyLine[]; legs: Leg[]; held: Held[] }) {
   const [l] = lines, bad = lines.find((x) => x.status === "failed"), moving = lines.some((x) => x.status === "going" || x.status === "unsure");
   const names = l.to ? shown(l.to) : legs[0].out ? "your wallet" : list(lines.map((x) => x.name)), much = l.coin ? eur(l.eurCents!) : usd(lines.reduce((n, x) => n + x.cents, 0));
+  const { view } = useMine(), next = legs[0].every && l.status === "landed" ? view.repeats.find((r) => r.person === l.person && r.cents === l.cents)?.next : undefined;
   const said = bad ? ENDS.failed(bad.name, usd(bad.cents)) : !moving && lines.length > 1 ? `${names} have it.` : ENDS[l.status](names, much);
   const mine = l.status === "held" ? held.find((h) => l.to && h.to.app === l.to.app && h.to.name === l.to.name && h.cents === l.cents) : undefined;
   // an address does not break, so the words are as big as the longest one lets them be
@@ -351,6 +376,8 @@ function Went({ lines, legs, held }: { lines: MoneyLine[]; legs: Leg[]; held: He
     <div className="text-center [container-type:inline-size]" aria-live="polite">
       <p key={said} style={{ "--fit": `max(20px, ${(160 / long).toFixed(1)}cqw)` } as CSSProperties} className={`enter mx-auto text-balance break-words font-display text-[length:min(34px,var(--fit))] font-semibold leading-[1.05] tracking-[-0.02em] sm:text-[length:min(44px,var(--fit))] ${long < 17 ? "max-w-[18ch]" : ""}`}>{said}</p>
       {mine && <ShareClaim held={mine} />}
+      {l.saved && <p className="enter mt-3 inline-flex items-center gap-2 text-[17px] text-ink/60"><img src="/things/jar.webp" alt="" width={30} height={30} />{pennies(l.saved)} went in your jar.</p>}
+      {next && <p className="enter mt-3 text-[17px] text-ink/60">The next one goes on {dayOf(next)}.</p>}
     </div>
   );
 }

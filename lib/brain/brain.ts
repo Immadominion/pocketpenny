@@ -91,6 +91,7 @@ export function readBack(account: Account, legs: Leg[], now = Date.now()): Outco
 /** A payment with nothing missing, because its parts were filled in and not typed as words. It takes the place of whatever was waiting.
     `why` is what stops it, for its owner to read. */
 export function fillIn(account: Account, leg: Pick<Leg, "person" | "cents" | "note" | "ask" | "every">, now = Date.now()): Outcome | { why: string } {
+  if (leg.every && !account.dailyLimit) return { why: "You approve every payment yourself, so none can go by itself. You can change that on your own page." };
   if (leg.every && leg.cents > account.dailyLimit) return { why: `To go by itself, it has to fit in your ${usd(account.dailyLimit)} a day.` };
   const cleared = { ...account, draft: null, open: null }, no = stops(cleared, [leg], now);
   return no ? { why: no.why } : review(cleared, [leg], now);

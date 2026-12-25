@@ -85,7 +85,7 @@ export function createAsks(accounts: Accounts, keep: Keep) {
     const a = look(code);
     if (!a) return code ? { spent: true as const } : undefined;
     const friend = s && called(s, a.by.id);
-    return { id: a.id, from: friend?.name ?? a.by.me.name, look: lookFor(a.by.me), cents: a.cents, note: a.note, ...(friend ? { person: a.by.id } : {}), ...(s === a.by ? { mine: true as const } : {}) };
+    return { id: a.id, from: friend?.name ?? a.by.me.name, look: lookFor(a.by.me), cents: a.cents, note: a.note, ...(friend ? { person: a.by.id } : {}), ...(s === a.by ? { mine: true as const } : {}), ...(s && a.cents && (all.get(a.id)!.paid.includes(s.id) || going(s, a.id)) ? { paid: true as const } : {}) };
   }
 
   /** Whether paying this person this much is what that ask was about. Less than was asked for leaves it open. */

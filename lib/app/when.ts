@@ -16,3 +16,5 @@ export function left(until: number, now = Date.now()) {
   return h > 24 ? `${Math.ceil(h / 24)} days left` : h > 1 ? `${h} hours left` : "Under an hour left";
 }
 export const monthOf = (at: number) => new Date(at).toLocaleDateString([], { month: "long", ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+/** "1 Jan": the day something is for. */
+export const dayOf = (at: number) => new Date(at).toLocaleDateString([], { day: "numeric", month: "short" });

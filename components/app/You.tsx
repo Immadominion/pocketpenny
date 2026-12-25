@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { pushOff } from "@/lib/app/push";
 import { APPS, inWords } from "@/lib/handles";
 import type { Look } from "@/lib/looks";
 import { SITE_NAME } from "@/lib/site";
@@ -11,15 +12,17 @@ import { CardEditor } from "./Card";
 import { Prove, useFaceWord } from "./Enter";
 import { useHere, useMine } from "./Provider";
 import { COINS, Either, thereOf } from "./Sheets";
+import { Switch } from "./Switch";
+import { useTell } from "./useTell";
 
 export default function You() { return useHere().view ? <Mine /> : null; }
 function Mine() {
   const { view, me, act, setLook, setLimit, open } = useMine();
   const word = useFaceWord(), router = useRouter();
   // whoever is here next starts at the front
-  const bye = (everywhere?: boolean) => void act({ do: "sign out", everywhere }).then(() => router.replace("/app"));
+  const bye = async (everywhere?: boolean) => { await pushOff(); await act({ do: "sign out", everywhere }); router.replace("/app"); };
   const [look, show] = useState(me.look), [name, setName] = useState(me.name), [why, setWhy] = useState<string | null>(null);
-  const [limit, setShown] = useState<number | null>(null), [busy, setBusy] = useState(false), [adding, setAdding] = useState(false), [off, setOff] = useState<string | null>(null);
+  const [limit, setShown] = useState<number | null>(null), [busy, setBusy] = useState(false), [adding, setAdding] = useState(false), [off, setOff] = useState<string | null>(null), [sureOut, setSureOut] = useState(false);
   // tried on here first, and kept once they settle on it
   const t = useRef(0), latest = useRef<Look | null>(null), keep = useRef(setLook);
   keep.current = setLook;
@@ -56,17 +59,28 @@ function Mine() {
           )}
         </Part>
         <Part title="When I'm paid, I get"><Either label="What you get" all={COINS} value={me.coin} onPick={(coin) => void act({ do: "coin", coin })} /></Part>
+        <Tell />
         {there && (
           <Part title={`${SITE_NAME} in your chats`} words="Pay from a chat. It's the same money.">
             <button type="button" onClick={() => open("chat")} className="btn" data-size="s" data-kind="soft"><AppMark app={there.app} size={24} />{view.linked ? "Linked" : `Link ${there.app === "imessage" ? "iMessage" : "Telegram"}`}</button>
           </Part>
         )}
         <div className="flex flex-wrap gap-x-7 border-t border-ink/10 pt-5">
-          <button type="button" onClick={() => bye()} className="quiet">Sign out</button>
-          <button type="button" onClick={() => bye(true)} className="quiet">Sign out everywhere</button>
+          <button type="button" onClick={() => void bye()} className="quiet">Sign out</button>
+          <button type="button" data-sure={sureOut} onBlur={() => setSureOut(false)} onClick={() => (sureOut ? void bye(true) : setSureOut(true))} className="quiet text-left">{sureOut ? "Sure? It also stops your links and what repeats" : "Sign out everywhere"}</button>
         </div>
       </div>
     </main>
+  );
+}
+/** Notifications, and a place on the home screen, which an iPhone wants first. */
+function Tell() {
+  const { telling, busy, turn } = useTell();
+  if (!telling || telling === "cannot") return null;
+  return (
+    <Part title="Tell me when money comes" words={telling === "home" ? `Put ${SITE_NAME} on your home screen first. Tap Share, then Add to Home Screen, and open it from there.` : telling === "never" ? "Notifications are off for this site. Turn them on in your browser's settings." : "And when a friend asks, or a payment on repeat goes."}>
+      {(telling === "on" || telling === "off") && <div className="max-w-[420px]"><Switch on={telling === "on"} disabled={busy} onTurn={(on) => void turn(on)} label={telling === "on" ? "On, for this device" : "Off"} /></div>}
+    </Part>
   );
 }
 const Part = ({ title, words, children }: { title: string; words?: string; children: ReactNode }) => (

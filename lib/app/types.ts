@@ -10,7 +10,7 @@ export type Asked = { id: string; person: string; name: string; look: Look; cent
 /** They ask somebody. Nobody in it: it is a link, and `paid` is how many paid it. */
 export type Asking = { id: string; person?: string; name?: string; look?: Look; cents: Cents; note?: string; at: number; until: number; paid: number };
 /** What a link for being paid says. `person`: they know each other. No amount: it is just the way to them. */
-export type AskLink = { id: string; from: string; look: Look; cents?: Cents; note?: string; person?: string; mine?: true; spent?: undefined } | { spent: true };
+export type AskLink = { id: string; from: string; look: Look; cents?: Cents; note?: string; person?: string; mine?: true; /** they paid it */ paid?: true; spent?: undefined } | { spent: true };
 export type Repeat = { id: string; person: string; name: string; look: Look; cents: Cents; note?: string; every: Every; next: number; why?: string };
 /** What a payment was for, in their own voice. Only they can see or hear it. */
 export type Said = { words: string; tag: Tag; seconds: number; wave: number[]; voice?: true };

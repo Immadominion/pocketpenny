@@ -7,11 +7,11 @@ import { eur } from "@/lib/money";
 import { Amount, useCount } from "./Money";
 import { useHere } from "./Provider";
 import { Tip } from "./Tip";
-import { ArrowDownIcon, PlusIcon } from "./icons";
+import { ArrowDownIcon, HandCoinsIcon, PlusIcon, QrIcon } from "./icons";
 
 /** What you have, up in the sky. When there is more of it, it falls out of there. */
 export function HomeSky() {
-  const { view, open, lit, light, act } = useHere();
+  const { view, open, askNext, lit, light, act } = useHere();
   const cents = view?.balance ?? 0, shown = useCount(cents), euros = view?.me.euros ?? 0;
   const [rain, setRain] = useState(0), [busy, setBusy] = useState(false), had = useRef<number | null>(null);
   useEffect(() => {
@@ -27,19 +27,26 @@ export function HomeSky() {
   // practice money comes once, and takes a moment the first time
   const coming = !REAL && !!view?.me.practised && !cents && !view.lines.some((l) => l.kind === "money"), free = !REAL && !cents && !view?.me.practised;
   const add = async () => { if (!free) return open("add"); setBusy(true); await act({ do: "practice money" }); setBusy(false); };
+  // everything there is to do with it. Before there is any, there is only one thing to do
+  const plain = !!view?.me.name && !coming && !busy && !free && lit !== "money";
+  const acts = [
+    ["Add money", PlusIcon, () => open("add"), true], ["Ask", HandCoinsIcon, () => askNext({}), false], ["Your link", QrIcon, () => open("link"), false],
+    ...(cents > 0 || euros > 0 ? [["Take out", ArrowDownIcon, () => open("out"), false] as const] : []),
+  ] as const;
   return (
     <div className="relative flex flex-1 flex-col items-center px-5 pt-[clamp(8px,4.5vh,52px)] text-center">
       {rain > 0 && <span key={rain} aria-hidden className="pointer-events-none absolute inset-0">{Array.from({ length: 12 }, (_, i) => <img key={i} src="/things/coin.webp" alt="" className="drop" style={{ left: `${8 + ((i * 37) % 84)}%`, "--d": `${(i % 6) * 0.09}s`, "--t": `${0.8 + (i % 4) * 0.14}s`, "--r": `${(i % 2 ? 1 : -1) * (180 + i * 40)}deg` } as CSSProperties} />)}</span>}
       <p className="min-h-[27px] text-[18px] font-bold">{view?.me.name ? `${helloAt(new Date().getHours())}, ${view.me.name}` : ""}</p>
       <h1 className="mt-1"><span className="sr-only">You have </span><Amount cents={shown} always className="text-[clamp(76px,11.5vw,148px)]" /></h1>
       <p className="mt-1 min-h-[24px] text-[16px] font-medium opacity-80">{[euros > 0 && `and ${eur(euros)}`, !REAL && "practice money"].filter(Boolean).join(", ")}</p>
-      <div className="mt-4 flex gap-2.5">
+      {plain ? <div className="acts">
+        {acts.map(([label, Icon, go, main]) => <button key={label} type="button" onClick={go} className="act"><span className="btn" data-kind={main ? undefined : "soft"}><Icon className="h-6 w-6" /></span>{label}</button>)}
+      </div> : <div className="mt-4 flex gap-2.5">
         <span className={lit === "money" ? "lit" : ""}>
           <button type="button" disabled={!view || busy || coming} onClick={add} className="btn">{coming || busy ? <><span className="typing" aria-hidden><i /><i /><i /></span>$20 on its way</> : free ? "Take $20 to try" : <><PlusIcon />Add money</>}</button>
           {lit === "money" && !coming && !busy && ["below", "right"].map((side) => <Tip key={side} side={side as "below"} onSkip={() => light(null)} className={side === "below" ? "md:!hidden" : "!hidden w-[290px] !top-[-14px] text-left md:!flex"} more={REAL ? "A few dollars is plenty to start." : "It isn't real, so nothing can go wrong."}>{REAL ? "Put some money in" : "Have some practice money"}</Tip>)}
         </span>
-        {(cents > 0 || euros > 0) && lit !== "money" && <button type="button" onClick={() => open("out")} className="btn" data-kind="soft"><ArrowDownIcon />Take out</button>}
-      </div>
+      </div>}
     </div>
   );
 }
