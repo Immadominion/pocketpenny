@@ -261,15 +261,45 @@ try {
   await ben.until((x) => !x.moving && x.me.euros === has - 500, "his money going out");
   check((await outside.has("EURC")) === 5, "€5 are in Ben's own wallet");
 
+  // somebody has Ada's mail, and nothing else of hers
+  const thief = new Phone("Thief");
+  await thief.login(ada.address);
+  await thief.must({ do: "lost" });
+  const flood = await Promise.all(Array.from({ length: 60 }, () => thief.ask({ do: "lost" })));
+  check(flood.filter((x) => x.status === 429).length >= 40, "whoever only has her login cannot keep us busy");
+  const { news } = await (await fetch(`${HERE}/api/push?news`, { headers: { cookie: [...thief.cookies].map((c) => c.join("=")).join("; "), "x-pennywise": "news" } })).json();
+  check(Array.isArray(news), "they may ask for the news");
+  check((await ada.ask({ do: "not lost" })).status === 200 && !ada.view.me.lost, "Ada stops it all the same");
+  await pause(500);
+
   await ada.text("send ben 3");
   ada.text("yes").catch(() => {});
   await pause(700);
   await stop();
   log = "";
+  // three days later, had she not
+  const { DatabaseSync } = await import("node:sqlite"), db = new DatabaseSync(join(home, "pennywise.db"));
+  for (const { id, value } of db.prepare("SELECT id, value FROM kept WHERE kind = 'account'").all()) {
+    const kept = JSON.parse(value);
+    if (kept.me.name === "Ada") db.prepare("UPDATE kept SET value = ? WHERE kind = 'account' AND id = ?").run(JSON.stringify({ ...kept, me: { ...kept.me, lost: { until: 1 } } }), id);
+  }
+  db.close();
   // open to anybody, and to a username in an app. The keys are made up, so nobody could sign in there
   await start({ X_CLIENT_ID: "made up", X_CLIENT_SECRET: "made up" });
   await ada.until((x) => !x.moving && x.balance === 1_900, "the payment the stop cut in two", 120);
   check(true, "the plug was pulled in the middle of a payment, and it went out once");
+
+  check((await thief.ask({ do: "text", text: "how much do i have" })).status === 200, "with her key lost for three days, a login is enough for a yes");
+  const more3 = [{ do: "pay", to: { person: thief.view.me.people[0].id }, cents: 5, every: "month" }, { do: "take off", app: "email", name: ada.address }, { do: "sign out", everywhere: true }, { do: "limit", cents: 5_000 }, { do: "take out", cents: 1, coin: "USD", to: "G" },
+    { do: "posts", on: true }, { do: "posts up to", cents: 5_000 }, { do: "round up", on: true }, { do: "coin", coin: "EUR" }, { do: "prove", app: "email", name: thief.address }, { do: "code", code: "000000" }, { do: "link" }, { do: "unlink" }, { do: "take on" }, { do: "open" }, { do: "add key", ...thief.passkey }, { do: "invite", name: "Me" }];
+  const kept = await Promise.all(more3.map((b) => thief.ask(b)));
+  check(kept.every((x) => x.status === 428), "and for nothing else", kept.map((x, i) => `${more3[i].do} ${x.status}`).join(", "));
+  const bell = await fetch(`${HERE}/api/push`, { method: "POST", headers: { cookie: [...thief.cookies].map((c) => c.join("=")).join("; "), origin: HERE, "content-type": "application/json" }, body: JSON.stringify({ do: "on", endpoint: "https://fcm.googleapis.com/x" }) });
+  check(bell.status === 403, "nor to take her place where the news goes", bell.status);
+  await ada.must({ do: "pay", to: { person: ada.view.me.people.find((p) => p.name === "Ben").id }, cents: 5, every: "month" });
+  const typed = await thief.ask({ do: "text", text: "yes" }), pressed = await thief.ask({ do: "yes", id: ada.view.waiting.id });
+  check(typed.status === 428 && pressed.status === 428, "nor to say yes to one that would repeat", `${typed.status} ${pressed.status}`);
+  await ada.must({ do: "no", id: ada.view.waiting.id });
 
   await ada.must({ do: "sign out" });
   check(!!(await ada.ask()).guest, "signed out");
@@ -277,6 +307,9 @@ try {
   check((await eve.ask({ do: "sign in", credentialId: ada.passkey.credentialId, answer: eve.signs(q) })).status !== 200, "nobody signs in as Ada without her passkey");
   await ada.must({ do: "sign in", credentialId: ada.passkey.credentialId, answer: ada.signs(q) });
   check(ada.view.balance === 1_900, "Ada does");
+  check(!ada.view.me.lost && (await thief.ask({ do: "text", text: "hello" })).status === 428, "and with her key shown again, a login is only for looking");
+  await ada.must({ do: "sign out", everywhere: true });
+  check(!!(await thief.ask()).guest && (await ada.ask()).me?.name === "Ada", "she throws everybody else out, and stays");
 
   // until then somebody new is told that we are just waking up
   await open();

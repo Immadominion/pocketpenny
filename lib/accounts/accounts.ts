@@ -201,7 +201,7 @@ const WHY: Record<Why, string> = {
 };
 const KIND = "account";
 /** Something to tell somebody who is not looking. `to` is the page it is about. */
-export type News = { title: string; body?: string; to?: string };
+export type News = { title: string; body?: string; to?: string; /** nothing that comes after may push it out */ stays?: true };
 /** What a sound is filed under. */
 export const VOICE = "voice";
 export const voiceOf = (s: { id: string }, line: number) => `${s.id} ${line}`;

@@ -4,7 +4,7 @@ import { test, type TestContext } from "node:test";
 import type { FaceAnswer } from "../pay/send.ts";
 import { handlesOf, type Member, type Proved } from "./accounts.ts";
 import { LOST_DAYS } from "./members.ts";
-import { comes, done, HERE, last, phone, pretend, refused, rich, tick, yes, type P } from "./pretend.ts";
+import { comes, done, HERE, last, phone, pretend, refused, rich, says, tick, two, yes, type P } from "./pretend.ts";
 import { SHOWN_FOR } from "./usernames.ts";
 
 const LEO: Proved = { app: "x", name: "leo_test", uid: "900" }, DAY = 86_400_000;
@@ -56,7 +56,7 @@ test("the same login opens the same account on another device, for looking only 
   p.m.byKey(word);
   assert.deepEqual([p.m.unlocked(s, word), p.m.unlocked(s, word, DAY)], [true, false]);
   p.m.signOut(s, word, true);
-  assert.deepEqual([p.m.byKey(word), p.m.byKey(first), logins(s)], [undefined, undefined, ["x leo_test"]]);
+  assert.deepEqual([p.m.byKey(word), p.m.byKey(first), logins(s)], [s, undefined, ["x leo_test"]], "this one stays, so somebody is left to hear what the others try");
 });
 
 test("it goes by who the app says they are, never by the username", () => {
@@ -74,10 +74,12 @@ test("an address opens an account by itself, unless Google says it is another pe
   const p = open(), mail = (uid?: string): Proved => ({ app: "email", name: "leo@example.com", ...(uid ? { uid } : {}) });
   const s = comes(p, "Leo", { ticket: p.m.names.ticket(mail()) });
   assert.equal(p.m.names.logIn(mail("g1")), s, "a code first, then Google");
-  assert.equal(p.m.names.logIn(mail()), s, "and a code again");
+  assert.throws(() => p.m.names.logIn(mail()), refused(/Google for that address/), "at work the next person gets that address, and their code");
   assert.equal(p.m.names.logIn(mail("g2")), undefined);
   assert.equal(p.m.names.logIn({ app: "email", name: "leo.new@example.com", uid: "g1" }), s, "Google calls them the same, with another address");
   assert.equal(p.m.names.logIn(mail()), undefined, "the old one is not theirs anymore");
+  const gmail = (uid?: string): Proved => ({ app: "email", name: "ada@gmail.com", ...(uid ? { uid } : {}) }), ada = comes(p, "Ada", { ticket: p.m.names.ticket(gmail("g7")) });
+  assert.equal(p.m.names.logIn(gmail()), ada, "that one never goes to anybody else");
 });
 
 test("one login opens one account, and connecting more gives more ways in", () => {
@@ -161,16 +163,16 @@ test("every key is lost: after three days a login is enough for what a yes can d
   p.m.lose(s);
   assert.deepEqual([told, p.m.view(s).me.lost], [["Did you lose your key?"], Date.now() + LOST_DAYS * DAY]);
   assert.match(last(s), /In 3 days a login is enough to send up to \$50 a day\. If that wasn't you, stop it\./);
-  assert.equal(p.m.unlocked(s, word), false);
+  assert.equal(p.m.mayPay(s, word), false);
   later(t, LOST_DAYS * DAY - 1);
-  assert.equal(p.m.unlocked(s, word), false);
+  assert.equal(p.m.mayPay(s, word), false);
   later(t, 1);
-  assert.equal(p.m.unlocked(s, word), true);
-  assert.equal(p.m.unlocked(s, "made up"), false);
-  assert.equal(p.m.unlocked(s, word, 10 * 60_000), false, "it still lets nothing new in");
+  assert.equal(p.m.mayPay(s, word), true);
+  assert.equal(p.m.mayPay(s, "made up"), false);
+  assert.equal(p.m.unlocked(s, word), false, "a yes and nothing more: it is not the key");
   // the key turns up, so nothing goes without it again
   assert.ok(unlocks(p, s, p.m.letIn(s), mine) === undefined);
-  assert.deepEqual([p.m.unlocked(s, word), p.m.view(s).me.lost], [false, undefined]);
+  assert.deepEqual([p.m.mayPay(s, word), p.m.view(s).me.lost], [false, undefined]);
 });
 
 test("whoever still has a key stops it, by using it or by saying so", async () => {
@@ -187,4 +189,55 @@ test("whoever still has a key stops it, by using it or by saying so", async () =
   const zoe = comes(p, "Zoe");
   p.accounts.limit(zoe, 0);
   assert.throws(() => p.m.lose(zoe), refused(/limit is \$0/), "where a yes can send nothing, a login never can");
+});
+
+test("using a key says that it isn't lost, whatever it was used for", async () => {
+  const p = open(), mine = phone("leo's own"), more = phone("another"), s = leo(p, mine), word = p.m.letIn(s, mine.credentialId);
+  await tick();
+  s.me.lost = { until: 1 };
+  assert.equal(p.m.mayPay(s, elsewhere(p, LEO)!.word), true);
+  await p.m.setLimit(s, 2_000);
+  await p.m.setLimit(s, 2_000, by(mine));
+  assert.equal(s.me.lost, undefined);
+  s.me.lost = { until: 1 };
+  await p.m.addKey(s, more.credentialId, more.publicKey);
+  assert.ok(s.me.lost, "asking is not showing");
+  await p.m.addKey(s, more.credentialId, more.publicKey, by(mine));
+  assert.equal(s.me.lost, undefined);
+  s.me.lost = { until: 1 };
+  p.m.signOut(s, word, true);
+  assert.equal(s.me.lost, undefined);
+});
+
+test("a payment that a key approved says so too, and one on a yes does not", async () => {
+  const p = pretend(), { ada } = await two(p);
+  ada.me.lost = { until: 1 };
+  await says(p, ada, "send benji 5");
+  yes(p, ada);
+  await done(p, ada);
+  assert.ok(ada.me.lost);
+  await says(p, ada, "send benji 60");
+  const { id } = p.accounts.view(ada).waiting!;
+  await p.accounts.faceAsk(ada, id);
+  p.accounts.faceSend(ada, id, [by(phone("ada's"))]);
+  await done(p, ada);
+  assert.equal(ada.me.lost, undefined);
+});
+
+test("a login alone cannot keep the others from hearing it, or from stopping it", () => {
+  const p = open(), mine = phone("leo's own"), s = leo(p, mine), home = p.m.letIn(s, mine.credentialId), { word } = elsewhere(p, LEO)!, now = Date.now();
+  // each browser has its own place in the news
+  assert.ok(p.m.heard(s, home) > 0);
+  p.m.heard(s, word, now + 50);
+  assert.ok(p.m.heard(s, home) <= now, "the others still have to hear it");
+  assert.equal(p.m.heard(s, word), now + 50);
+  assert.equal(p.m.heard(s, "made up"), 0);
+  // and a little to ask for a minute, on top of which the key still works in the next browser
+  assert.deepEqual([...Array(16)].map(() => p.m.looks(s.id)).lastIndexOf(false), 14);
+  for (let i = 0; i < 12; i++) assert.throws(() => p.m.unlock(s, word, mine.credentialId, HERE, by(mine)));
+  assert.throws(() => unlocks(p, s, word, mine), "too many in this one");
+  const third = p.m.letIn(s);
+  for (let i = 0; i < 40; i++) try { p.accounts.hear(s); } catch {}
+  unlocks(p, s, third, mine);
+  assert.equal(p.m.unlocked(s, third), true);
 });

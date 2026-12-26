@@ -106,6 +106,8 @@ export async function POST(req: NextRequest) {
 /** What a login is enough for. Nothing here leaves, and nothing new gets in. */
 const JUST_LOOKING = new Set(["come in", "sign in", "question", "unlock", "lost", "not lost", "sign out", "add", "my link", "meet", "no", "saw why", "saw posts"]);
 /** What lets something else in: another login, another chat. For those the passkey was shown this short a time ago. A code in the mail takes a moment longer. */
+/** What a yes is for. With every key lost and the days over, a login is enough for these. Nothing that goes on by itself is one, or that shuts somebody out. */
+const A_YES = new Set(["text", "yes", "pay", "say", "jar", "call back", "stop repeating", "ask", "ask off", "accept", "call", "practice money"]);
 const NOW = 10 * 60_000, LETS_IN: Record<string, number> = { prove: NOW, link: NOW, "take on": NOW, "penny on": NOW, code: LATELY };
 
 /** What somebody may ask before we know who they are. */
@@ -174,8 +176,13 @@ const centsOf = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 &&
 async function inside(req: NextRequest, s: Member, body: Body) {
   const a = accounts(), m = members(), id = str(body.id, 60), key = heldBy(req)!, what = str(body.do, 40) ?? "";
   // signing out everywhere also stops who hears it when something is wrong, so a login alone cannot
-  if ((!JUST_LOOKING.has(what) || body.everywhere === true) && !m.unlocked(s, key, Object.hasOwn(LETS_IN, what) ? LETS_IN[what] : undefined))
+  // words cannot make a payment repeat, but one that does may be waiting for its yes
+  const goesOn = !!body.every || !!s.account.draft?.legs.some((l) => l.every);
+  const may = body.everywhere !== true && (JUST_LOOKING.has(what) || (A_YES.has(what) && !goesOn && m.mayPay(s, key)));
+  if (!may && !m.unlocked(s, key, Object.hasOwn(LETS_IN, what) ? LETS_IN[what] : undefined))
     return NextResponse.json({ error: "key", question: m.ask(), keys: m.keysOf(s).map((k) => k.credentialId) }, { status: 428, headers: HEADERS });
+  // but never what stops somebody
+  if (what !== "unlock" && what !== "not lost" && !m.mayPay(s, key) && m.looks(s.id)) return no(429, "busy");
   redeemed(req, s);
   const done = (extra?: object) => answer(req, s, extra);
   switch (what) {
@@ -196,7 +203,7 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       return done(await m.addKey(s, credentialId, publicKey, body.answer ? signed(body.answer) : undefined, m.keyIn(s, key)));
     }
     case "lost": m.lose(s); return done();
-    case "not lost": a.hear(s); m.found(s); return done();
+    case "not lost": m.found(s); return done();
 
     // ---------- paying ----------
     case "text": {
@@ -312,7 +319,8 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     case "unlink": a.unlink(s); return done();
     case "sign out": {
       m.signOut(s, key, body.everywhere === true);
-      if (body.everywhere === true) push().dropAll(s.id);
+      // this browser stays, and so does what it hears: whoever they are throwing out may try to come back
+      if (body.everywhere === true) { push().dropAll(s.id, str(body.endpoint, 1_000)); return done(); }
       const res = answer(req, undefined);
       hold(req, res, "", null);
       return res;

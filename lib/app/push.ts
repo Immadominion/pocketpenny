@@ -10,6 +10,8 @@ export function needsHomeScreen(): boolean {
 }
 
 const current = async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+/** Where this browser hears us, if it does. */
+export const pushHere = async () => (canPush() ? (await current().catch(() => null))?.endpoint : undefined);
 const tell = (what: "on" | "off", endpoint: string) =>
   fetch("/api/push", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do: what, endpoint }) });
 

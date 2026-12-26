@@ -80,7 +80,7 @@ until Joel opens it (`PENNYWISE_OPEN=yes`).
 - They see it at the top of Home under "Waiting on you", with Pay and Not now. If their chat is linked, it is said there too.
 - **Only somebody who has said who you are to them can be asked.** Otherwise anybody could call themselves Maya and ask.
 - **Anyone with a link:** the same amount for whoever opens it, for two weeks. It counts who paid. Take it back any time.
-- **Your link** has no amount and does not run out. It changes when you log out everywhere.
+- **Your link** has no amount and does not run out. It changes when you log out everywhere else.
 - Somebody new who opens one makes a card, puts money in, and the box opens by itself with it filled in.
 - "ask maya 12 for lunch" in the box does the same.
 

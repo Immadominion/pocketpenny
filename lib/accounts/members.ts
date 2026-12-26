@@ -78,7 +78,8 @@ export { isNo } from "./no.ts";
 
 type Invite = { by: string; name: string; until: number };
 /** `key`: when their passkey was last shown in this browser, and `by` which one. Without it nothing leaves from here. */
-type Door = { chat: string; at: number; key?: number; by?: string };
+/** `heard`: up to when it was told the news. */
+type Door = { chat: string; at: number; key?: number; by?: string; heard?: number };
 const INVITE = "invite", KEY = "key";
 const DAY = 86_400_000;
 export const INVITE_DAYS = 7;
@@ -110,7 +111,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   for (const s of accounts.all()) s.account = { ...s.account, ...rules.account };
   const members = accounts.all, names = createUsernames(accounts, keep, house.nameless, rules.apps);
   const asks = createAsks(accounts, keep), repeats = createRepeats(accounts, keep);
-  accounts.whenLanded((s, p) => { asks.landed(s, p); repeats.begin(s, p); });
+  accounts.whenLanded((s, p) => { asks.landed(s, p); repeats.begin(s, p); if (p.face) found(s); });
   const named = (what: string, code: string) => house.nameless(`${what} ${code}`);
   /** The very first person has nobody to invite them. This gets one person in, while there is nobody.
       It is made anew with every file, so one from an old log opens nothing if ours is ever lost. */
@@ -143,21 +144,29 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   /** A new word for this browser's cookie. Only what stands for it is written down. `by` is the passkey they showed, if they did. */
   function letIn(s: Member, by?: string): string {
     const word = randomBytes(32).toString("base64url"), at = Date.now();
-    keep.put(KEY, named(KEY, word), { chat: s.id, at, ...(by ? { key: at, by } : {}) } satisfies Door);
+    keep.put(KEY, named(KEY, word), { chat: s.id, at, heard: at, ...(by ? { key: at, by } : {}) } satisfies Door);
     return word;
   }
   const doorOf = (s: Member, word?: string) => { const d = word ? keep.get<Door>(KEY, named(KEY, word)) : undefined; return d?.chat === s.id ? d : undefined; };
-  /** Whether more than looking may happen in this browser. `lately`: only when a passkey was shown there this short a time ago. */
-  function unlocked(s: Member, word?: string, lately?: number): boolean {
-    const shown = doorOf(s, word)?.key, now = Date.now();
-    if (lately != null) return shown != null && now - shown <= lately;
-    return shown != null || (!!s.me.lost && s.me.lost.until <= now && !!doorOf(s, word));
+  /** Up to when this browser was told the news, or that it was just now. */
+  function heard(s: Member, word?: string, at?: number): number {
+    const door = doorOf(s, word);
+    if (door && at) keep.put(KEY, named(KEY, word!), { ...door, heard: at } satisfies Door);
+    return at ?? door?.heard ?? 0;
   }
+  /** Whether their passkey was shown in this browser. `lately`: this short a time ago. */
+  function unlocked(s: Member, word?: string, lately = Infinity): boolean {
+    const shown = doorOf(s, word)?.key;
+    return shown != null && Date.now() - shown <= lately;
+  }
+  /** Whether a yes counts here. It does where the key was shown, and with every key lost and the days over, a login is enough for it. For nothing else, ever. */
+  const mayPay = (s: Member, word?: string) => unlocked(s, word) || (!!s.me.lost && s.me.lost.until <= Date.now() && !!doorOf(s, word));
   /** The passkey that was shown in this browser. The next thing to approve is for that one. */
   const keyIn = (s: Member, word?: string): Passkey => { const by = doorOf(s, word)?.by; return keysOf(s).find((k) => k.credentialId === by) ?? s.passkey; };
   /** They showed it, so from here on money can go from this browser. */
   function unlock(s: Member, word: string, credentialId: string, origin: string, answer: FaceAnswer) {
-    accounts.hear(s);
+    // counted for this browser alone, or one that has only a login could keep the others from doing it
+    if (tries(named(KEY, word))) throw new Busy();
     const key = keysOf(s).find((k) => k.credentialId === credentialId), door = doorOf(s, word);
     if (!key) throw new No("That key is for another account.");
     if (!door || !proven(key.publicKey, origin, answer)) throw new Busy();
@@ -172,13 +181,15 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     if (now - door.at > DAY) keep.put(KEY, id, { ...door, at: now });
     return accounts.find(door.chat);
   }
-  /** This browser. Or everything somebody could have got hold of in it: every browser, every linked chat, codes for new ones, invitations, links, payments that go by themselves, and posts that pay. */
+  /** This browser. Or everything somebody could have got hold of: every other browser, every linked chat, codes for new ones, invitations, links, payments that go by themselves, and posts that pay. */
   function signOut(s: Member, word: string, everywhere: boolean) {
     if (!everywhere) return keep.drop(KEY, named(KEY, word));
-    for (const [id, door] of keep.all<Door>(KEY)) if (door.chat === s.id) keep.drop(KEY, id);
+    for (const [id, door] of keep.all<Door>(KEY)) if (door.chat === s.id && id !== named(KEY, word)) keep.drop(KEY, id);
     for (const [id] of invitesOf(s)) keep.drop(INVITE, id);
     repeats.stopAll(s);
     asks.dropLinks(s);
+    // it takes their key, and whoever said that it is lost may be who this is about
+    found(s);
     // whoever sat here could have signed in to an X of their own, so each has to be shown again before it can pay
     delete s.me.posts;
     delete s.me.newPosts;
@@ -379,6 +390,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
       accounts.limit(s, done ? cents : await house.limitOf(account));
     } finally { s.limiting = false; }
     if (s.account.dailyLimit !== cents) throw new No("That didn't go through. Your limit stays as it was.");
+    found(s);
   }
   const adding = new Map<string, { publicKey: string; change: Change }>();
   /** One more passkey, for a device that the others are not on. One of theirs approves it, on the network. Asked first, it says what that one has to sign. */
@@ -407,11 +419,14 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     // without an answer it may still have gone through, so the network says whether it is there
     const rule = await house.ruleOn(account, publicKey, Math.max(1, ...keysOf(s).map((k) => k.rule ?? 0)));
     if (rule == null) throw new No("That didn't go through. Try once more.");
+    found(s);
     s.me.keys = [...(s.me.keys ?? []), { credentialId, publicKey, rule, at: Date.now() }];
     accounts.say(s, "There's one more key to your account now.");
     accounts.news(s, { title: "One more key to your account", to: "/app/you" });
   }
 
+  /** A browser with only a login may do a little a minute, and leaves the rest of what we take from one account to the others. */
+  const looks = often(15, 60_000), tries = often(10, 60_000);
   const cries = often(3, DAY);
   /** Every passkey is gone. Whoever logged in says so, and everybody who can still get in hears it. */
   function lose(s: Member) {
@@ -421,7 +436,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     if (cries(s.id)) throw new Busy();
     s.me.lost = { until: Date.now() + LOST_DAYS * DAY };
     accounts.say(s, `You said your key is lost. In ${LOST_DAYS} days a login is enough to send up to ${usd(s.account.dailyLimit)} a day. If that wasn't you, stop it.`);
-    accounts.news(s, { title: "Did you lose your key?", body: "If not, open Pocketpenny and stop it.", to: "/app" });
+    accounts.news(s, { title: "Did you lose your key?", body: "If not, open Pocketpenny and stop it.", to: "/app", stays: true });
   }
   /** One was shown, or somebody who can still get in says that it was not them. */
   function found(s: Member) {
@@ -639,7 +654,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   });
 
   return {
-    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, unlocked, unlock, keysOf, keyIn, addKey, lose, found, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
+    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, heard, unlocked, mayPay, unlock, looks, keysOf, keyIn, addKey, lose, found, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
     pay, meetAsker, jar, callBack, posts, postsMost, sawWhy, sawPosts, practice, add, out, look, fetch, rounds, view, names, asks, repeats,
   };
 }

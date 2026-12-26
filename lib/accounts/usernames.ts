@@ -29,8 +29,9 @@ type Sure = Handle & { uid?: string };
 const loginsOf = (s: Member): Login[] => s.me.logins ?? [];
 /** An app has to say who somebody is for good, or it cannot let them in. An address stands for itself. */
 const opens = (p: Proved) => !!p.uid || p.app === "email";
-/** Google knows its own accounts by more than the address, which a company can give to the next person. */
-const sameLogin = (l: Login, p: Proved) => l.app === p.app && (l.uid && p.uid ? l.uid === p.uid : p.app === "email" && l.name === p.name);
+/** Google knows its own accounts by more than the address, which a company can give to the next person. So a code in the mail
+    does not open what was made with Google, except at gmail.com, where nobody ever gets an address somebody else had. */
+const sameLogin = (l: Login, p: Proved) => l.app === p.app && (l.uid && p.uid ? l.uid === p.uid : p.app === "email" && l.name === p.name && (!l.uid || l.name.endsWith("@gmail.com")));
 export const loginFrom = ({ app, name, uid }: Proved): Login => ({ app, name, ...(uid ? { uid } : {}), at: Date.now() });
 const STILL_NEWS = 86_400_000;
 /** Where the app cannot be asked again, a username counts for this long after it was shown. Then it takes showing it once more. */
@@ -137,7 +138,10 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
   /** Whose account this opens, for somebody who just signed in over there in this browser. What they are called there now is kept along with it. */
   function logIn(p: Proved): Member | undefined {
     const s = opens(p) ? loginOf(p) : undefined;
-    if (!s) return;
+    if (!s) {
+      if (p.app === "email" && !p.uid && members().some((x) => loginsOf(x).some((l) => l.app === "email" && l.name === p.name))) throw new No("Log in with Google for that address.");
+      return;
+    }
     s.me.logins = loginsOf(s).map((l) => (sameLogin(l, p) ? { ...loginFrom(p), ...(p.uid ?? l.uid ? { uid: p.uid ?? l.uid } : {}) } : l));
     take(s, p);
     accounts.touch(s);

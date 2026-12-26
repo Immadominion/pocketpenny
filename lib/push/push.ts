@@ -60,8 +60,10 @@ export function createPush(keep: Keep, vapid: Pick<Vapid, "headerFor">, go: type
       const url = clean(endpoint);
       if (url && keep.get<Sub>(KIND, idOf(url))?.chat === chat) keep.drop(KIND, idOf(url));
     },
-    dropAll(chat: string): void {
-      for (const [id] of of(chat)) keep.drop(KIND, id);
+    /** All but the one they are holding. */
+    dropAll(chat: string, but?: string): void {
+      const url = clean(but), mine = url && idOf(url);
+      for (const [id] of of(chat)) if (id !== mine) keep.drop(KIND, id);
     },
     has: (chat: string): boolean => of(chat).length > 0,
     /** Never throws. Several at once are one: a browser only needs waking once to hear it all. */

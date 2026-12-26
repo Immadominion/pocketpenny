@@ -239,16 +239,20 @@ Until now it could send, receive and keep. A bank app does more, so we went thro
 
 **What a login may do.** Look, be paid, and say that a key was lost. The list is in `app/api/account/route.ts`, and everything that is not on it asks for the key. So something new is shut until somebody opens it.
 
-**A login goes by the number the other app has for a person**, never by the username. Usernames change hands. An email address stands for itself, unless Google says it is another person's now.
+**A login goes by the number the other app has for a person**, never by the username. Usernames change hands. An email address stands for itself, unless the account was made with Google. Then a code in the mail does not open it, because a company gives an old address to the next person. Gmail never does, so there both work.
 
 **One login opens one account**, and the last one cannot be taken off.
 
 **A link is not a login.** Our Telegram bot hands out a button that anybody can forward. It shows a username and nothing more.
 
-**What lets something else in takes the key again:** another login, a chat, a key, Penny's own X. Signing out everywhere takes it too. Otherwise somebody with a stolen login could silence the owner's other devices first and then say that the key was lost.
+**What lets something else in takes the key again:** another login, a chat, a key, Penny's own X. Logging out everywhere else takes it too, and leaves the browser it was done in, with its notifications: whoever is thrown out still has the login, and somebody has to hear it if they come back. Otherwise somebody with a stolen login could silence the owner's other devices first and then say that the key was lost.
 
 **A second key is a rule of its own on the account**, with all the rights of the first. An old key signs it in, and which rule it is gets written down, because an approval has to name its rule. If our file is lost, only the first key finds the account by itself.
 
-**Every key lost.** Our server's key can already move up to the daily limit on a yes. So after 3 days without anybody stopping it, a login counts as a yes. Nothing was added on the network for this, and nobody can go past the limit, us included. The price: a stolen login, plus an owner who misses the warnings for 3 days, is worth up to the limit a day. With the limit at $0 there is no such way, for them or for the owner.
+**Every key lost.** Our server's key can already move up to the daily limit on a yes. So after 3 days without anybody stopping it, a login counts as a yes, and as nothing else: the list is in `app/api/account/route.ts` too. It cannot make a payment repeat, take off a login, turn on posts, or turn off who hears it. Nothing was added on the network for this, and nobody can go past the limit, us included. The price: a stolen login, plus an owner who misses the warnings for 3 days, is worth up to the limit a day. With the limit at $0 there is no such way, for them or for the owner.
+
+**The warning has to arrive, and stopping it has to work.** Each browser hears all the news for itself, so a stolen login cannot collect it before the owner's phone does. A browser with only a login may ask for little a minute, and showing the key or stopping the three days never waits for that. Any use of a key ends the three days: a payment, a new limit, a new key, signing out everywhere.
+
+**The one way a login pays by itself is a post on X.** Joel wants that on from the start, at $20 a day at most. So whoever gets into somebody's X can post as them, up to that. Their own page turns it off or lowers it, and both ask for the key.
 
 **Looked at and left out:** a key of ours that could bring in a new passkey. It would get everybody's money back, and it would mean that whoever breaks into our server has everybody's money.

@@ -24,14 +24,14 @@ test("one account that cannot be opened does not keep the rest from starting", a
   await tick();
 });
 
-test("signing out everywhere ends other browsers, linked chats and codes that are out", async () => {
-  const p = pretend(), { ada } = await two(p), [here, there] = [p.m.letIn(ada), p.m.letIn(ada)];
+test("signing out everywhere else ends other browsers, linked chats and codes that are out", async () => {
+  const p = pretend(), { ada } = await two(p), [here, there, far] = [p.m.letIn(ada), p.m.letIn(ada), p.m.letIn(ada)];
   assert.ok(p.accounts.link(p.accounts.linkCode(ada).code, 7, "somebody's Telegram"));
   const { code } = p.accounts.linkCode(ada);
   p.m.signOut(ada, here, false);
   assert.deepEqual([p.m.byKey(here), p.m.byKey(there), p.accounts.linkedTo(7)], [undefined, ada, ada], "only this one");
   p.m.signOut(ada, there, true);
-  assert.deepEqual([p.m.byKey(there), p.accounts.linkedTo(7), p.accounts.link(code, 8, "again")], [undefined, undefined, null]);
+  assert.deepEqual([p.m.byKey(there), p.m.byKey(far), p.accounts.linkedTo(7), p.accounts.link(code, 8, "again")], [ada, undefined, undefined, null]);
 });
 
 test("two names that look the same are one name", () => {
@@ -71,7 +71,7 @@ test("nothing in the file lets anybody in: not a cookie, not an invitation", asy
   const other = p.m.letIn(ada);
   p.m.signOut(ada, word, false);
   assert.deepEqual([p.m.byKey(word), p.m.byKey(other)], [undefined, ada]);
-  p.m.signOut(ada, other, true);
+  p.m.signOut(ada, p.m.letIn(ada), true);
   assert.equal(p.m.byKey(other), undefined);
 });
 

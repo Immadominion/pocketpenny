@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { pushOff } from "@/lib/app/push";
+import { pushHere, pushOff } from "@/lib/app/push";
 import { EUROS } from "@/lib/mode";
 import type { Look } from "@/lib/looks";
 import { SITE_NAME } from "@/lib/site";
@@ -22,9 +22,10 @@ function Mine() {
   const { view, me, act, setLook, setLimit } = useMine();
   const word = useFaceWord(), router = useRouter();
   // whoever is here next starts at the front
-  const bye = async (everywhere?: boolean) => { if (everywhere && !(await act({ do: "open" }))) return; await pushOff(); await act({ do: "sign out", everywhere }); router.replace("/app"); };
+  const bye = async () => { await pushOff(); await act({ do: "sign out" }); router.replace("/app"); };
   const [look, show] = useState(me.look), [name, setName] = useState(me.name), [why, setWhy] = useState<string | null>(null);
-  const [limit, setShown] = useState<number | null>(null), [busy, setBusy] = useState(false), [sureOut, setSureOut] = useState(false);
+  const [limit, setShown] = useState<number | null>(null), [busy, setBusy] = useState(false), [others, setOthers] = useState<"in" | "sure" | "out">("in");
+  const byeOthers = async () => { if (others !== "sure") return setOthers("sure"); setOthers((await act({ do: "sign out", everywhere: true, endpoint: await pushHere() })) ? "out" : "in"); };
   // tried on here first, and kept once they settle on it
   const t = useRef(0), latest = useRef<Look | null>(null), keep = useRef(setLook);
   keep.current = setLook;
@@ -55,7 +56,7 @@ function Mine() {
         <Tell />
         <div className="flex flex-wrap gap-x-7 border-t border-ink/10 pt-5">
           <button type="button" onClick={() => void bye()} className="quiet">Log out</button>
-          <button type="button" data-sure={sureOut} onBlur={() => setSureOut(false)} onClick={() => (sureOut ? void bye(true) : setSureOut(true))} className="quiet text-left">{sureOut ? "Sure? It also stops your links and what repeats" : "Log out everywhere"}</button>
+          <button type="button" data-sure={others === "sure"} disabled={others === "out"} onBlur={() => setOthers((o) => (o === "sure" ? "in" : o))} onClick={() => void byeOthers()} className="quiet text-left">{others === "sure" ? "Sure? It also stops your links and what repeats" : others === "out" ? "Only this device now" : "Log out everywhere else"}</button>
         </div>
       </div>
     </main>

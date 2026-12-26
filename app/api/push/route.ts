@@ -18,11 +18,13 @@ export function GET(req: NextRequest) {
   const asked = req.nextUrl.searchParams;
   if (asked.has("key")) return yes({ key: vapid().publicKey });
   if (!asked.has("news")) return no(404, "nothing here");
-  // asking empties it. Another site's page cannot send this header without asking first, and we never say yes.
+  // each browser is told once. Another site's page cannot send this header without asking first, and we never say yes.
   if (req.headers.get("x-pennywise") !== "news") return no(403, "not from here");
-  const s = members().byKey(heldBy(req));
+  const m = members(), word = heldBy(req), s = m.byKey(word);
   if (!s) return no(410, "gone");
-  return yes({ news: news().take(s.id) });
+  const items = news().since(s.id, m.heard(s, word));
+  if (items.length) m.heard(s, word, items.at(-1)!.at);
+  return yes({ news: items });
 }
 
 export async function POST(req: NextRequest) {

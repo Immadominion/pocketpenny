@@ -109,6 +109,8 @@ test("a browser belongs to whoever turned it on last, and only they can turn it 
   assert.equal(w.push.has("leo"), false);
   w.push.add("leo", { endpoint: at(1) });
   w.push.add("leo", { endpoint: at(2) });
+  w.push.dropAll("leo", at(2));
+  assert.equal(w.push.has("leo"), true, "the one in their hand goes on");
   w.push.dropAll("leo");
   assert.equal(w.push.has("leo"), false);
 });
@@ -124,16 +126,25 @@ test("knocks close together are one, later ones are not", async () => {
   assert.equal(w.calls.length, 2);
 });
 
-test("news is told once, oldest first, the last five of it", (t) => {
+test("everybody who asks hears the last five of it, oldest first, from where they left off", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-25T12:00:00Z") });
   const news = createNews(inMemory());
   for (let n = 1; n <= 7; n++) news.tell("maya", { title: `n${n}` });
   news.tell("leo", { title: "his", body: "words", to: "/app/history#line=3" });
-  const taken = news.take("maya");
+  const taken = news.since("maya", 0);
   assert.deepEqual(taken.map((i) => i.title), ["n3", "n4", "n5", "n6", "n7"]);
   assert.equal(new Set(taken.map((i) => i.at)).size, 5);
-  assert.deepEqual(news.take("maya"), []);
-  assert.deepEqual(news.take("leo").map((i) => [i.title, i.body, i.to]), [["his", "words", "/app/history#line=3"]]);
+  assert.deepEqual(news.since("maya", 0), taken, "one who asks takes nothing from the next");
+  assert.deepEqual(news.since("maya", taken[3].at).map((i) => i.title), ["n7"]);
+  assert.deepEqual(news.since("maya", taken[4].at), []);
+  assert.deepEqual(news.since("leo", 0).map((i) => [i.title, i.body, i.to]), [["his", "words", "/app/history#line=3"]]);
+});
+
+test("what matters is not pushed out by five payments of a cent", () => {
+  const news = createNews(inMemory());
+  news.tell("maya", { title: "lost", stays: true });
+  for (let n = 1; n <= 9; n++) news.tell("maya", { title: `n${n}` });
+  assert.deepEqual(news.since("maya", 0).map((i) => i.title), ["lost", "n6", "n7", "n8", "n9"]);
 });
 
 test("news older than a day is not told", (t) => {
@@ -143,12 +154,12 @@ test("news older than a day is not told", (t) => {
   t.mock.timers.setTime(1_000_000 + 86_400_000 - 5);
   news.tell("maya", { title: "new" });
   t.mock.timers.setTime(1_000_000 + 86_400_000);
-  assert.deepEqual(news.take("maya").map((i) => i.title), ["new"]);
+  assert.deepEqual(news.since("maya", 0).map((i) => i.title), ["new"]);
 });
 
 test("news only ever leads to our own pages", () => {
   const news = createNews(inMemory());
-  const to = (where?: string) => { news.tell("maya", { title: "x", to: where }); return news.take("maya")[0].to; };
+  const to = (where?: string) => { news.tell("maya", { title: "x", to: where }); return news.since("maya", 0).at(-1)!.to; };
   for (const good of ["/", "/app", "/app/you", "/claim#from=ab_c-d"]) assert.equal(to(good), good);
   for (const bad of [undefined, "", "//evil.com", "/\\evil.com", "https://evil.com", "javascript:alert(1)", "/app?x=1", "/..", "app", "/app\n"]) assert.equal(to(bad), "/app", String(bad));
 });
