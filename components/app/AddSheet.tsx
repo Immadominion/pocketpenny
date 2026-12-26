@@ -80,7 +80,7 @@ export function AddSheet() {
           <Words>{REAL ? <>USDC or XLM, on Stellar only. From any other network it&apos;s lost, so try a dollar first.</> : <>This is practice, so never send money of your own here. Free test dollars are at faucet.circle.com: pick USDC and Stellar Testnet.</>}</Words>
           <div className="mt-5 grid gap-4 rounded-[26px] bg-mist p-4 sm:grid-cols-[148px_1fr] sm:items-center">
             <span className="mx-auto grid h-[148px] w-[148px] place-items-center overflow-hidden rounded-[18px] bg-white">{at ? <Qr text={at} look={me.look} className="enter h-full w-full" /> : <span className="typing text-ink/40"><i /><i /><i /></span>}</span>
-            <p className="min-h-[88px] select-all text-center font-mono text-[14px] font-medium leading-relaxed [word-break:break-all] sm:text-left">{at}</p>
+            <p className="min-h-[46px] select-all text-center font-mono text-[14px] font-medium leading-relaxed [word-break:break-all] sm:text-left">{at}</p>
           </div>
           {why ? <Why>{why}</Why> : <p className="py-3.5 text-[15px] font-medium leading-snug text-ink/60">It shows up here in about a minute.</p>}
           <div className="flex gap-2.5">

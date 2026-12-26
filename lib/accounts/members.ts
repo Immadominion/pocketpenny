@@ -59,7 +59,7 @@ export type House = {
   /** what that comes to in dollars right now */
   worth(own: number): Promise<Cents>;
   /** Swaps it for dollars at the same address. Undefined when they would get less than they saw. */
-  swapAt(o: { salt: string }, seen: Cents): Promise<Cents | undefined>;
+  swapAt(o: { salt: string }, much: number, seen: Cents): Promise<Cents | undefined>;
   mayGo(account: string, to: string, coin?: "EUR"): Promise<"yes" | "not yet" | "never" | "memo">;
   /** the daily limit as the network has it, and another one for their passkey to approve */
   limitOf(account: string): Promise<Cents>;
@@ -697,7 +697,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     swapping.add(s.id);
     try {
       // the page may ask for more than we last told it, never for less: whoever only has a login could name any price
-      const got = await house.swapAt(s.wallet, Math.max(seen, told.cents)).catch((e) => { console.warn(`pocketpenny: swapping: ${(e as Error).message}`); throw new No("It didn't swap. Your XLM is still there, so try again."); });
+      const got = await house.swapAt(s.wallet, told.own, Math.max(seen, told.cents)).catch((e) => { console.warn(`pocketpenny: swapping: ${(e as Error).message}`); throw new No("It didn't swap. Your XLM is still there, so try again."); });
       if (got == null) {
         const l = lying.get(s.id)!;
         lying.set(s.id, { ...l, cents: await house.worth(l.own), at: Date.now() });

@@ -323,7 +323,7 @@ try {
   check(last5.left === 0 && over.left === 0 && ada.view.me.pin === "off" && /PIN is off/.test(ada.last), "after five it is off, and Ada hears it. Now not even the right one works", ada.last);
 
   check((await thief.ask({ do: "text", text: "how much do i have" })).status === 200, "with her key lost for three days, a login is enough for a yes");
-  const more3 = [{ do: "pay", to: { person: thief.view.me.people[0].id }, cents: 5, every: "month" }, { do: "take off", app: "email", name: ada.address }, { do: "sign out", everywhere: true }, { do: "limit", cents: 5_000 }, { do: "take out", cents: 1, coin: "USD", to: "G" },
+  const more3 = [{ do: "pay", to: { person: thief.view.me.people[0].id }, cents: 5, every: "month" }, { do: "take off", app: "email", name: ada.address }, { do: "swap", cents: 1 }, { do: "sign out", everywhere: true }, { do: "limit", cents: 5_000 }, { do: "take out", cents: 1, coin: "USD", to: "G" },
     { do: "posts", on: true }, { do: "posts up to", cents: 5_000 }, { do: "round up", on: true }, { do: "coin", coin: "EUR" }, { do: "prove", app: "email", name: thief.address }, { do: "code", code: "000000" }, { do: "link" }, { do: "unlink" }, { do: "take on" }, { do: "open" }, { do: "new pin", pin: "902745" }, { do: "add key", ...thief.passkey }, { do: "invite", name: "Me" }];
   const kept = await Promise.all(more3.map((b) => thief.ask(b)));
   check(kept.every((x) => x.status === 428), "and for nothing else", kept.map((x, i) => `${more3[i].do} ${x.status}`).join(", "));

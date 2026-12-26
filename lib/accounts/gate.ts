@@ -7,9 +7,9 @@ import { LATELY } from "./browser.ts";
 import type { Members } from "./members.ts";
 
 /** What a login is enough for. Nothing here leaves, and nothing new gets in. */
-const JUST_LOOKING = new Set(["come in", "sign in", "question", "unlock", "lost", "not lost", "sign out", "pin", "add", "swap", "want", "my link", "meet", "no", "saw why", "saw posts"]);
+const JUST_LOOKING = new Set(["come in", "sign in", "question", "unlock", "lost", "not lost", "sign out", "pin", "add", "want", "my link", "meet", "no", "saw why", "saw posts"]);
 /** What a yes is for. The PIN is enough for these, and nothing else is on it: nothing that goes on by itself, and nothing that shuts somebody out. */
-const A_YES = new Set(["text", "yes", "pay", "say", "jar", "call back", "stop repeating", "ask", "ask off", "accept", "call", "practice money"]);
+const A_YES = new Set(["text", "yes", "pay", "say", "jar", "call back", "stop repeating", "ask", "ask off", "accept", "call", "practice money", "swap"]);
 /** What lets something else in: another login, another chat, a new PIN. For those the key was shown this short a time ago. A code in the mail takes a moment longer. */
 const NOW = 10 * 60_000, LETS_IN: Record<string, number> = { prove: NOW, link: NOW, "take on": NOW, "penny on": NOW, "new pin": NOW, code: LATELY };
 

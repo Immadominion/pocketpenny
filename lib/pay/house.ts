@@ -302,11 +302,12 @@ export function carryIn({ account, salt }: Wallet): Promise<Carried> {
 export const worth = async (own: number): Promise<Cents> => toCents((await dollarsFor(BigInt(own))).dollars);
 /** How far the price may slip between what they saw and what they get, in hundredths of a percent. */
 const SLIPS = 100n;
-/** Swaps all of the network's own coin at a door for dollars, which land at the same door. It gets them what they saw, and what the market
-    says right now, less one percent at the most, or nothing happens. Undefined: the price is not what they saw anymore. */
-export async function swapAt({ salt }: { salt: string }, seen: Cents): Promise<Cents | undefined> {
-  const door = doorOf(salt), at = door.publicKey(), { own } = await lyingAt(at), nearly = (u: bigint) => (u * (10_000n - SLIPS)) / 10_000n;
-  if (!own) return undefined;
+/** Swaps the network's own coin at a door for dollars, which land at the same door: as much of it as they saw, and what came in since waits.
+    It gets them the dollars they saw, and what the market says right now, less one percent at the most, or nothing happens.
+    Undefined: it is not what they saw anymore. */
+export async function swapAt({ salt }: { salt: string }, much: number, seen: Cents): Promise<Cents | undefined> {
+  const door = doorOf(salt), at = door.publicKey(), own = BigInt(much), nearly = (u: bigint) => (u * (10_000n - SLIPS)) / 10_000n;
+  if (!own || (await lyingAt(at)).own < own) return undefined;
   const { dollars, path } = await dollarsFor(own);
   if (!dollars || dollars < nearly(units(seen))) return undefined;
   await withChannel((channel) => housekeep(channel, [

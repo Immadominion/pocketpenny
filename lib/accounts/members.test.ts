@@ -302,7 +302,7 @@ test("XLM at somebody's door waits for them to swap it, and they hear of it once
   const p = pretend({ house: {
     carryIn: async () => { const cents = dollars; dollars = 0; return { cents, own }; },
     worth: async (n) => Math.floor((n / 10_000_000) * price),
-    swapAt: async (_, seen) => { const get = Math.floor((own / 10_000_000) * price); if (get < seen * 0.99) return undefined; own = 0; dollars = get; return get; },
+    swapAt: async (_, much, seen) => { const get = Math.floor((much / 10_000_000) * price); if (own < much || get < seen * 0.99) return undefined; own -= much; dollars = get; return get; },
   } }), { ada } = await two(p), heard: { title: string; letter?: true; to?: string }[] = [];
   p.accounts.whenNews((s, n) => { if (s === ada) heard.push(n); });
   await p.m.add(ada);
@@ -323,7 +323,12 @@ test("XLM at somebody's door waits for them to swap it, and they hear of it once
   price *= 2;
   await assert.rejects(p.m.swap(ada, 200), (e: Error) => /price just moved/.test(e.message));
   assert.equal(p.m.view(ada).swap?.cents, 180);
+  // what comes in at the last moment was not in what they saw
+  own += 50_000_000;
   await p.m.swap(ada, 180);
+  assert.equal(own, 50_000_000);
+  own = 0;
+  await round();
   assert.equal(p.m.view(ada).swap, undefined);
   await assert.rejects(p.m.swap(ada, 180), (e: Error) => /nothing left/.test(e.message));
   await round();

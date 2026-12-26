@@ -59,7 +59,7 @@ test("a payment takes a login and the PIN from the last ten minutes, on every de
 test("the PIN is for what a yes does, and for nothing else", async () => {
   const p = open(), { s, ben, away } = await ada(p), fresh = p.m.letIn(s);
   await p.m.tryPin(s, away, PIN);
-  const everyday = ["pay", "say", "jar", "call back", "stop repeating", "ask", "ask off", "accept", "call", "practice money", "yes"].map((what) => ({ do: what })), typed = { do: "text", text: "send ben 5" };
+  const everyday = ["pay", "say", "jar", "call back", "stop repeating", "ask", "ask off", "accept", "call", "practice money", "swap", "yes"].map((what) => ({ do: what })), typed = { do: "text", text: "send ben 5" };
   for (const b of [...everyday, typed]) assert.deepEqual([takes(p, s, away, b), takes(p, s, fresh, b)], [undefined, "type"], b.do);
   for (const what of ["face ask", "face send", "limit", "take out", "add key", "open", "prove", "code", "link", "unlink", "take on", "take off", "posts", "posts up to", "round up", "coin", "invite", "remove", "name", "look", "penny on", "penny off", "new pin", "something new", ""])
     assert.equal(takes(p, s, away, { do: what }), "key", what);

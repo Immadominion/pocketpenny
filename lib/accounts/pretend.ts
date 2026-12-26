@@ -56,7 +56,7 @@ export function pretend({ keep = inMemory(), net = {}, money: more = {}, house: 
     // another passkey, which only this one lets in. The numbers go up from there
     keyFor: async (a, more, passkey) => ({ challenge: `key ${more}`, set: async (x) => { if (x.signature !== passkey) return false; (rules[a] ??= []).push(more); return true; } }),
     ruleOn: async (a, more) => { const n = (rules[a] ?? []).indexOf(more); return n < 0 ? undefined : n + 2; },
-    carryIn: async () => ({ cents: 0, own: 0 }), worth: async (own) => Math.floor(own / 1_000_000), swapAt: async (_, seen) => seen, mayGo: async (_a, to) => (to === "GEXCHANGE" ? "memo" : to.startsWith("G") ? "yes" : "never"), nameless: (w) => b64(sha(w)), pepper: (w) => sha(`pepper ${w}`), ...over,
+    carryIn: async () => ({ cents: 0, own: 0 }), worth: async (own) => Math.floor(own / 1_000_000), swapAt: async (_, _much, seen) => seen, mayGo: async (_a, to) => (to === "GEXCHANGE" ? "memo" : to.startsWith("G") ? "yes" : "never"), nameless: (w) => b64(sha(w)), pepper: (w) => sha(`pepper ${w}`), ...over,
   }, keep, { most, open, apps: () => apps ?? [], account: { most: 20_000 } });
   return { accounts, m, orders, net, held, limits, rules, keep, move };
 }
