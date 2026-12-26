@@ -89,6 +89,7 @@ The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. No
 - Paying starts from dollars. Euros can be kept or taken out, not sent on.
 - For the seconds it takes to carry money in, it is at an address whose key our server has.
 - There is no way back into an account without its passkey, and its usernames cannot be moved to a new one.
+- The privacy page and the terms were written from what the code does. **No lawyer has read them.** Getting a copy of your data, or having it deleted, is done by hand.
 - The public euro price it checks against is paid for until 27 January 2027. If nobody renews it, euros stop and dollars go on.
 
 ## What can go wrong with usernames

@@ -1455,3 +1455,80 @@ html.lenis body {
     display: none;
   }
 }
+
+/* ---------- a page that is only words ---------- */
+.paper {
+  background: var(--cream);
+  color: var(--ink);
+  padding: 0 clamp(20px, 3.4vw, 52px) 14svh;
+}
+.paper-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 0;
+}
+.paper-top,
+.paper-list {
+  max-width: 1060px;
+  margin: 0 auto;
+}
+.paper-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 7svh 0 5svh;
+}
+.paper-top .big {
+  font-size: clamp(60px, 11vw, 148px);
+}
+.paper-top p {
+  margin-top: 22px;
+  font-size: clamp(19px, 1.8vw, 24px);
+  font-weight: 700;
+}
+.paper-who {
+  flex: none;
+  width: clamp(84px, 13vw, 168px) !important;
+}
+.paper-list section {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 10px 40px;
+  padding: 34px 0;
+  border-top: 4px solid var(--ink);
+}
+.paper-list h2 {
+  font-family: "Rubik", "Satoshi", sans-serif;
+  font-weight: 900;
+  font-size: 25px;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.paper-list section p {
+  max-width: 60ch;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.paper-list section p + p {
+  margin-top: 12px;
+}
+.paper-list section p a {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.paper-changed {
+  padding-top: 26px;
+  border-top: 4px solid var(--ink);
+  font-weight: 700;
+}
+@media (max-width: 767px) {
+  .paper-list section {
+    grid-template-columns: 1fr;
+    padding: 26px 0;
+  }
+}
