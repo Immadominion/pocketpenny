@@ -22,6 +22,8 @@ export type From = { from: string; look: Look; by?: Handle; cents: Cents; note?:
 const MOST_HANDLES = 20;
 /** Long enough for reading a payment back and saying yes. */
 const STILL = 60_000;
+type Sure = Handle & { uid?: string };
+const STILL_NEWS = 86_400_000;
 /** Where the app cannot be asked again, a username counts for this long after it was shown. Then it takes showing it once more. */
 export const SHOWN_FOR = 30 * 86_400_000;
 
@@ -40,6 +42,9 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     // whoever showed it last has it: an old ticket takes it from nobody
     return was?.uid && p.uid && was.uid !== p.uid && (was.at ?? 0) <= (p.at ?? Date.now()) ? undefined : them;
   }
+  /** Whoever showed us that this account in an app is theirs, by what the app calls it for good. Whoever showed it last, if it was more than one. */
+  const byUid = (app: AppId, uid: string): Member | undefined =>
+    members().flatMap((s) => handlesOf(s).filter((h) => h.app === app && h.uid === uid).map((h) => ({ s, at: h.at ?? 0 }))).sort((a, b) => b.at - a.at)[0]?.s;
   function forget(s: Member, h: Handle) {
     s.me.handles = handlesOf(s).filter((x) => !sameHandle(x, h));
     accounts.touch(s);
@@ -53,11 +58,13 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     const s = members().find((x) => handlesOf(x).some((h) => h.app === app && h.uid === uid));
     if (!s) return;
     said.set(`${app} ${uid}`, { name: now?.name ?? null, at: Date.now() });
-    if (now && on(s, now)) return;
+    const same = now && on(s, now);
+    // the app itself just said that they still have it, which is as good as showing it again
+    if (same) { if (Date.now() - (same.at ?? 0) > STILL_NEWS) { same.at = Date.now(); accounts.touch(s); } return; }
     const free = now && !has(now);
     s.me.handles = handlesOf(s).flatMap((h) => (h.app === app && h.uid === uid ? (free ? [{ ...now, uid, at: Date.now() }] : []) : [h]));
     accounts.touch(s);
-    if (free) collect(s, [now]);
+    if (free) collect(s, [{ ...now, uid }]);
   }
 
   /** Who here has this username now. The app is asked, where it can be, and what it says counts. */
@@ -96,7 +103,12 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     if (asks.has(p.app)) void pickUp(s); else collect(s, [p]);
   }
   /** They do not want to be paid by this one anymore. Whoever shows that it is theirs can have it. */
-  function leave(s: Member, h: Handle) { if (on(s, h)) forget(s, h); }
+  function leave(s: Member, h: Handle) {
+    const was = on(s, h);
+    if (!was) return;
+    if (was.uid && s.me.posts === was.uid) delete s.me.posts;
+    forget(s, h);
+  }
   /** Whose username a link says this is, when that is news. Links get passed on, so whoever is signed in is asked first. */
   const offered = (s: Member, word?: string): Handle | undefined => { const p = proofs.look(word); return p && !on(s, p) ? bare(p) : undefined; };
   /** A ticket, in a browser that is signed in. It counts once, whatever comes of it. */
@@ -112,11 +124,13 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
   // ---------- money that waits for one ----------
 
   function* aside(): Generator<[Member, Held]> { for (const s of members()) for (const h of s.account.held) yield [s, h]; }
-  const waitsFor = (h: Handle) => [...aside()].filter(([, x]) => !x.claimed && x.until > Date.now() && sameHandle(x.to, h));
+  /** The same username, and the same account behind it where we know both. */
+  const isFor = (x: Held, h: Sure) => sameHandle(x.to, h) && (!x.uid || !h.uid || x.uid === h.uid);
+  const waitsFor = (h: Sure) => [...aside()].filter(([, x]) => !x.claimed && x.until > Date.now() && isFor(x, h));
   /** Theirs now: what waits for these usernames, which we just made sure of, and whatever they claimed before and did not get. */
-  function collect(s: Member, sure: Handle[]) {
+  function collect(s: Member, sure: Sure[]) {
     for (const [by, h] of [...aside()]) {
-      if (h.claimed ? h.claimed.chat !== s.id : !sure.some((x) => sameHandle(x, h.to))) continue;
+      if (h.claimed ? h.claimed.chat !== s.id : !sure.some((x) => isFor(h, x))) continue;
       // they sent it to themselves
       if (by === s) accounts.giveBack(s, h.id);
       else accounts.handOver(by, h.id, s);
@@ -124,7 +138,7 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
   }
   /** The same, for somebody who has been here a while. */
   async function pickUp(s: Member) {
-    const sure: Handle[] = [];
+    const sure: Sure[] = [];
     for (const h of handlesOf(s)) if (waitsFor(h).length && (await whose(h).catch(() => undefined)) === s) sure.push(h);
     collect(s, sure);
   }
@@ -137,7 +151,7 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     const mine = appOf(h.to.app)!.asks === "username" ? handlesOf(by).find((x) => x.app === h.to.app) : undefined;
     return { from: by.me.name, look: lookFor(by.me), ...(mine ? { by: bare(mine) } : {}), cents: h.cents, ...(h.note ? { note: h.note } : {}) };
   };
-  const waiting = (h: Handle) => waitsFor(h).map(([by, x]) => fromWhom(by, x));
+  const waiting = (h: Sure) => waitsFor(h).map(([by, x]) => fromWhom(by, x));
   /** What a link leads to. It says who sent how much, and opens nothing. Links get passed on, so
       somebody's address is only whole for whoever showed that it is theirs. */
   function claim(code: string | undefined, sure: Handle[]): (From & { to: Handle; state: "waiting" | "gone" }) | undefined {
@@ -148,7 +162,7 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
   }
 
   return {
-    apps, whose, hasStill, nowCalled, take, leave, redeem, offered, pickUp, collect, waiting, claim,
+    apps, whose, byUid, hasStill, nowCalled, take, leave, redeem, offered, pickUp, collect, waiting, claim,
     /** The newest link to something that waits for this username. */
     codeFor: (h: Handle) => waitsFor(h).at(-1)?.[1].code,
     ticket: proofs.make, look: proofs.look, drop: proofs.drop,

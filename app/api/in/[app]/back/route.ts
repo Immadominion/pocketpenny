@@ -4,9 +4,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { heldBy, hold, tooMany } from "@/lib/accounts/browser";
 import { members } from "@/lib/accounts/live";
-import { finish, keysOf } from "@/lib/apps/signin";
+import { finish, keysOf, signedIn } from "@/lib/apps/signin";
 import type { AppId } from "@/lib/handles";
 import { APP_URL, SITE_URL } from "@/lib/site";
+import { connectPenny } from "@/lib/x/live";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,8 +18,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ app:
   if (!keys) return go(on);
   if (tooMany(req)) return new NextResponse("busy", { status: 429 });
   const q = req.nextUrl.searchParams;
-  const proved = await finish(app as AppId, SITE_URL, keys, { code: q.get("code"), state: q.get("state") }, left)
-    .catch((e) => { console.warn(`pennywise: signing in with ${(e as Error).message}`); return null; });
+  const back = { code: q.get("code"), state: q.get("state") }, failed = (e: unknown) => { console.warn(`pennywise: signing in with ${(e as Error).message}`); return null; };
+  if (app === "x" && left?.endsWith(".penny")) {
+    const said = s?.me.first ? await signedIn("x", SITE_URL, keys, back, left).catch(failed) : null, no = said ? connectPenny(said) : "penny";
+    const res = go(`${APP_URL}/you${no ? `#not=${no}` : "#penny"}`);
+    hold(req, res, "back", null);
+    return res;
+  }
+  const proved = await finish(app as AppId, SITE_URL, keys, back, left).catch(failed);
   // the page says that it did not work out. Nothing about them is in there
   const res = go(proved ? on : `${on}#not=${app}`);
   hold(req, res, "back", null);

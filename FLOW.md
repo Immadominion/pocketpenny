@@ -54,7 +54,9 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
 
 You, then "Connect your accounts": a row for every app that is on, with Connect, or the username and Take off. The ones that are not on yet are
 shown grey under them. Money sent to a username that is connected comes straight in. Under it, "Pay from your chats" links Telegram or
-iMessage, so you can text a payment. Home has a row that leads here until the first one is connected.
+iMessage, so you can text a payment. X is there too, once Penny has an account on it: a switch, off at first, and an example of a post
+that pays. When a post paid nobody, Home says why, until "Got it". Whoever opened Pennywise also sees "Penny's own X", and connects her
+account there. Home has a row that leads here until the first one is connected.
 
 ## Getting in without money waiting
 

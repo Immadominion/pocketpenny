@@ -172,16 +172,18 @@ export function forSomebody(account: Account, { to, code, cents, note }: { to: H
   return { account: { ...cleared, draft, seq }, say: [ask(draft, account)] };
 }
 
-/** On a yes. Nothing moves: it only stops being theirs to spend. */
+/** Nothing moves: it only stops being theirs to spend. Whatever is waiting in the chat goes on waiting. `why` is for the owner's eyes only. */
+export function holdFor(account: Account, { id, to, uid, code, cents, note }: Pick<Held, "id" | "to" | "uid" | "code" | "cents" | "note">, now = Date.now()): { account: Account; held: Held } | { why: string } {
+  const why = cannotWait(account, { person: { id: `to ${to.app} ${to.name}`, name: inWords(to), currency: "USD" }, cents, note, to, code }, now);
+  if (why) return { why };
+  const held: Held = { id, to, ...(uid ? { uid } : {}), cents, note, at: now, until: now + WEEK, code };
+  return { held, account: { ...account, held: [...account.held, held], balance: account.balance - cents, sentToday: account.sentToday + cents } };
+}
+/** On a yes. */
 function setAside(account: Account, draft: Draft, now: number): Outcome {
-  const [leg] = draft.legs, cleared = { ...account, draft: null, open: null }, why = cannotWait(cleared, leg, now);
-  if (why) return say(cleared, why);
-  const { to, code, cents, note } = leg, held: Held = { id: asideId(draft.id), to: to!, cents, note, at: now, until: now + WEEK, code: code! };
-  return {
-    account: { ...cleared, held: [...account.held, held], balance: account.balance - cents, sentToday: account.sentToday + cents },
-    say: [`${usd(cents)} is set aside for ${leg.person.name}. You can call it back until they claim it.`],
-    held,
-  };
+  const [{ to, code, cents, note, person }] = draft.legs, cleared = { ...account, draft: null, open: null };
+  const o = holdFor(cleared, { id: asideId(draft.id), to: to!, code: code!, cents, note }, now);
+  return "why" in o ? say(cleared, o.why) : { ...o, say: [`${usd(cents)} is set aside for ${person.name}. You can call it back until they claim it.`] };
 }
 
 /** Somebody claimed it, so now it is a payment like any other. Its name comes from the one it was set aside under, and from which try this is:

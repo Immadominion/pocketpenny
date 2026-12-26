@@ -69,6 +69,9 @@ async function ask(body?: Body, watch = false): Promise<Answer | Stranger> {
 const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 const has = (view: View, t: Text) => view.lines.some((l) => l.kind === "text" && l.key === t.key);
 
+/** Why Penny's own account on X was not connected. Only whoever runs this sees these. */
+const NOT: Record<string, string> = { penny: "X didn't let Penny in. Try once more.", person: "That's a person's account. Sign in on X as Penny first." };
+
 /** Long enough to see that it is thinking, short enough not to wait for it. */
 const TYPING = 320;
 
@@ -104,7 +107,7 @@ export function usePennywise() {
       const next = await ask(undefined, watching);
       if (!busy.current) show(next);
       if (not.current === undefined) { not.current = behind("not"); if (not.current) window.history.replaceState(null, "", window.location.pathname); }
-      setProblem(not.current ? `${appOf(not.current)?.label ?? "It"} didn't tell us who you are. Try once more.` : null);
+      setProblem(not.current ? NOT[not.current] ?? `${appOf(not.current)?.label ?? "It"} didn't tell us who you are. Try once more.` : null);
       not.current = null;
     } catch (e) { setProblem("No connection."); }
   }, [show, watching]);

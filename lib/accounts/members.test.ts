@@ -397,10 +397,10 @@ test("money from a group carries the name they picked for the sender", async () 
   const p = pretend(), { ada, ben } = await two(p), cy = join(p, p.m.invite(ada, "Cyril").code, "Cyril");
   await tick();
   const person = { id: "m x", name: "x", currency: "USD" as const };
-  p.accounts.give(ada, ben, { id: "g1", from: "Somebody", cents: 500, person });
-  p.accounts.give(ada, cy, { id: "g2", from: "Somebody", cents: 500, person });
+  p.accounts.give(ada, ben, { id: "g1", from: "Somebody from a group", cents: 500, person });
+  p.accounts.give(ada, cy, { id: "g2", from: "Somebody from a group", cents: 500, person });
   cy.account = { ...cy.account, balance: 1_000 };
-  p.accounts.give(cy, ben, { id: "g3", from: "Ada", cents: 100, person });
+  p.accounts.give(cy, ben, { id: "g3", from: "Ada from a group", cents: 100, person });
   await done(p, ada, ben, cy);
   assert.deepEqual(ben.lines.flatMap((l) => (l.kind === "money" ? [l.name] : [])), ["Ada", "Ada from a group"]);
 });

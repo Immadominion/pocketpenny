@@ -429,7 +429,7 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
     if (!mine || mine.id !== o.account || !theirs || theirs === mine) return leave(not);
     const { id, cents, note, to } = o, { username } = people.get(o.by) ?? {};
     // a @username cannot be made to read like something we would say. A first name can
-    const why = accounts.give(mine, theirs, { id, cents: cents!, note, from: username ? `@${username}` : "Someone", person: { id: `tg${to!.id}`, name: to!.name, currency: "USD" } });
+    const why = accounts.give(mine, theirs, { id, cents: cents!, note, from: `${username ? `@${username}` : "Someone"} from a group`, person: { id: `tg${to!.id}`, name: to!.name, currency: "USD" } });
     if (why) { await leave(not); return stopped(g, o, mine, why); }
     o.step = "going";
     save(g);

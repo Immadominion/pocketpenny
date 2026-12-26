@@ -37,7 +37,7 @@ export function Connect() {
   const chats = ([["telegram", view.telegram], ["imessage", view.imessage]] as const).flatMap(([app, to]) => (to ? [app] : []));
   const not = APPS.filter((a) => !on.includes(a) && !chats.some((c) => c === a.id));
   // the page is drawn after it has loaded, so the browser has nothing to go to yet
-  useEffect(() => { if (window.location.hash === "#connect") document.getElementById("connect")?.scrollIntoView(); }, []);
+  useEffect(() => { const at = window.location.hash.slice(1); if (at === "connect" || at === "penny") document.getElementById(at)?.scrollIntoView(); }, []);
   return (
     <>
       <Part id="connect" title="Connect your accounts" words="Money sent to any of these comes to you.">
@@ -62,17 +62,69 @@ export function Connect() {
           </div>
         )}
       </Part>
-      {chats.length > 0 && (
+      {(chats.length > 0 || view.x) && (
         <Part title="Pay from your chats" words="Text Penny who, and how much. It's the same money.">
           <ul className="max-w-[460px]">
             {chats.map((app) => {
               const here = view.linkedIn === app, { label } = appOf(app)!;
               return <li key={app}><App app={app} title={label} words={!here ? undefined : app === "telegram" ? `${view.linked}'s chat` : "Your number"}><Press label={`${here ? "Unlink" : "Link"} ${label}`} onClick={() => open(app)}>{here ? "Linked" : "Link"}</Press></App></li>;
             })}
+            {view.x && <li><Posts penny={view.x} onConnect={() => setAt("x")} /></li>}
           </ul>
         </Part>
       )}
+      {view.penny && <Penny {...view.penny} />}
     </>
+  );
+}
+
+/** A post that pays. Theirs has to be connected first, because it only counts from there. */
+function Posts({ penny, onConnect }: { penny: string; onConnect(): void }) {
+  const { me, act } = useMine(), mine = me.handles.some((h) => h.app === "x"), on = me.posts;
+  const write = `https://x.com/intent/post?${new URLSearchParams({ text: `@${penny} send $5 to @` })}`;
+  return (
+    <>
+      <App app="x" title="X" words={on ? "Up to $20 a day" : "Pay with a post"}>
+        {mine ? <button type="button" role="switch" aria-checked={on} aria-label="Pay with a post on X" onClick={() => void act({ do: "posts", on: !on })} className="grid h-11 shrink-0 place-items-center"><span className="switch" data-on={on}><i /></span></button>
+          : <Press label="Connect X" onClick={onConnect}>Connect</Press>}
+      </App>
+      {on && (
+        <div className="post enter">
+          <p><b>@{penny}</b> send $5 to <b>@theirname</b> for lunch</p>
+          <a href={write} target="_blank" rel="noreferrer" className="btn" data-size="s">Write one</a>
+          <small>The post is your yes, so it goes right away. Everyone can see it.</small>
+        </div>
+      )}
+    </>
+  );
+}
+/** Penny answers a post where everybody can read it, so why it paid nobody is only said here. */
+export function Unpaid({ why }: { why: string }) {
+  const { act } = useMine();
+  return (
+    <section aria-label="Your post on X" className="enter flex items-center gap-3.5 px-3">
+      <AppMark app="x" size={48} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[18px] font-bold leading-snug tracking-[-0.01em]">Your post paid nobody</span>
+        <span className="block text-pretty text-[16px] leading-snug text-ink/60">{why}</span>
+      </span>
+      <Press label="Got it" onClick={() => void act({ do: "saw why" })}>Got it</Press>
+    </section>
+  );
+}
+/** Her own account on X. Only whoever opened Pennywise sees this. */
+function Penny({ name, lost }: { name?: string; lost?: true }) {
+  const { act } = useMine(), [sure, setSure] = useState(false);
+  const go = () => window.location.assign("/api/in/x?penny");
+  return (
+    <Part id="penny" title="Penny's own X" words="Only you see this. Sign in on X as Penny first, not as yourself.">
+      <div className="max-w-[460px]">
+        <App app="x" title={name ? `@${name}` : "Not connected"} words={lost ? "X wants you to connect it again" : name ? "Posts to it can pay" : undefined}>
+          {name && !lost ? <button type="button" data-sure={sure} onBlur={() => setSure(false)} onClick={() => { if (!sure) return setSure(true); setSure(false); void act({ do: "penny off" }); }} className="quiet shrink-0">{sure ? "Sure?" : "Take off"}</button>
+            : <Press label="Connect Penny's X" onClick={go}>Connect</Press>}
+        </App>
+      </div>
+    </Part>
   );
 }
 

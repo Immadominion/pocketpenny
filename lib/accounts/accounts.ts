@@ -7,7 +7,7 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import {
-  change, fillIn, forSomebody, handleButton, handleOther, handleText, letGo, newAccount, readBack, receive, sendApart, settle, settled, takeBack, today, tooMuch,
+  change, fillIn, forSomebody, handleButton, holdFor, handleOther, handleText, letGo, newAccount, readBack, receive, sendApart, settle, settled, takeBack, today, tooMuch,
   putBy, type Account, type Every, type Held, type Leg, type Outcome, type Sent,
 } from "../brain/brain.ts";
 import { fitting } from "../brain/names.ts";
@@ -57,8 +57,8 @@ export type MoneyLine = Extract<Line, { kind: "money" }>;
 /** `voice`: we have the sound too. */
 export type Said = { words: string; tag: Tag; seconds: number; wave: number[]; voice?: true };
 
-/** "group": it was asked for in a group, so the group hears how it ends. */
-export type Via = "telegram" | "imessage" | "group";
+/** "group": it was asked for in a group, so the group hears how it ends. "x": in a post, and it is answered there. */
+export type Via = "telegram" | "imessage" | "group" | "x";
 export type View = {
   balance: Cents;
   dailyLimit: Cents;
@@ -120,6 +120,10 @@ export type Me = {
   /** how many people they brought in, and how many of those by a link that asks for money */
   brought?: number;
   byLink?: number;
+  /** They can pay with a post on X. This is what X calls the account of theirs that may, and no other. */
+  posts?: string;
+  /** Why their last post paid nobody. Only they are told, here, until they have seen it. */
+  unpaid?: { why: string; at: number };
 };
 
 /** An account as it is written down. */
@@ -481,8 +485,8 @@ export function createAccounts(money: Money, keep: Keep) {
       else if (!failed.length || failed.length < done.length) say(s, settled(done), via);
       else say(s, `${WHY[job.why ?? "refused"]} Your ${much(failed)} never left.`, via);
     }
-    // a group asks for a new yes in the group
-    if (failed.length && !quiet && via !== "group") await offerAgain(s, failed, via);
+    // a group asks for a new yes in the group, and a post is only ever about the one payment
+    if (failed.length && !quiet && via !== "group" && via !== "x") await offerAgain(s, failed, via);
   }
 
   /** What did not go is read back once more, at today's rate, unless they have moved on. */
@@ -503,18 +507,28 @@ export function createAccounts(money: Money, keep: Keep) {
   /** Why this much cannot go from here on a yes. Only its owner may read that. */
   const cannotSend = (s: Member, cents: Cents) => tooMuch(today(s.account), cents);
 
-  /** A payment its owner approved in a group. The same id again changes nothing.
+  /** A payment its owner approved where others can see it: in a group, or with a post. The same id again changes nothing.
       Whatever stops it comes back in words that only its owner may read. */
-  function give(s: Member, to: Member, { id, from, ...leg }: Omit<Leg, "eurCents"> & { id: string; from: string }): string | undefined {
+  function give(s: Member, to: Member, { id, from, via = "group", ...leg }: Omit<Leg, "eurCents"> & { id: string; /** who they hear it is from, if they have no name for them */ from: string; via?: Via }): string | undefined {
     if (s.account.sent.some((x) => x.id === id)) return;
     hear(s);
     // they hear the name they picked, never one the sender could pick to look like somebody else
     const known = to.me.friends.find((f) => f.chat === s.id)?.name;
-    const o = sendApart(s.account, leg, id, { chat: to.id, from: known ?? `${from} from a group` });
+    const o = sendApart(s.account, leg, id, { chat: to.id, from: known ?? from });
     if ("why" in o) return o.why;
     s.account = o.account;
     walletOf(to).catch(() => {});
-    release(s, [o.pay], "group");
+    release(s, [o.pay], via);
+  }
+  /** The same, to somebody who is not here yet. It waits for them like any other. */
+  function giveLater(s: Member, { id, to, uid, cents, note, via }: Pick<Held, "id" | "to" | "uid" | "cents" | "note"> & { via: Via }): string | undefined {
+    if (s.account.held.some((h) => h.id === id) || s.account.sent.some((x) => x.held?.id === id)) return;
+    if (s.limiting) throw new Busy();
+    hear(s);
+    const o = holdFor(s.account, { id, to, uid, cents, note, code: randomBytes(16).toString("base64url") });
+    if ("why" in o) return o.why;
+    s.account = o.account;
+    putAside(s, o.held, via);
   }
 
   /** No receipt on their side: it would lead to the sender's account, and to what is in it. */
@@ -706,7 +720,7 @@ export function createAccounts(money: Money, keep: Keep) {
   }
 
   return {
-    find, all: () => [...all.values()], enroll, peopleOf, walletOf, save, touch, add, say, reply, hear, text, other, button, pay, cannotSend, give, befriend, handOver, giveBack, sweep, told, sendAgain, jar, roundUp, news, faceAsk, faceSend, limit,
+    find, all: () => [...all.values()], enroll, peopleOf, walletOf, save, touch, add, say, reply, hear, text, other, button, pay, cannotSend, give, giveLater, befriend, handOver, giveBack, sweep, told, sendAgain, jar, roundUp, news, faceAsk, faceSend, limit,
     moving, view, linkCode, codeFor, link, unlink, cutOff, linkedTo,
     /** Gets today's rate ready before anyone asks. */
     warmUp: () => void money.market(),

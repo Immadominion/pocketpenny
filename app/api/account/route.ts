@@ -17,6 +17,7 @@ import type { FaceAnswer } from "@/lib/pay/send";
 import { push } from "@/lib/push/live";
 import { SITE_URL } from "@/lib/site";
 import { telegramName } from "@/lib/telegram/live";
+import { disconnectPenny, pennyOnX, xName } from "@/lib/x/live";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,7 +53,7 @@ function answer(req: NextRequest, s: Member | undefined, extra: object = {}, { k
   if (s) {
     const from = code ? m.from(code) : undefined, invitation = code ? { invitation: from ? { from: from.from } : { spent: true } } : {};
     const offered = m.names.offered(s, linkTicket(req));
-    body = { ...m.view(s, claim, ask), telegram, imessage: imessageNumber(), email, ...(offered ? { offered } : {}), ...invitation, ...extra };
+    body = { ...m.view(s, claim, ask), telegram, imessage: imessageNumber(), x: xName(), ...(s.me.first ? { penny: pennyOnX() } : {}), email, ...(offered ? { offered } : {}), ...invitation, ...extra };
   } else body = { guest: { ...m.guest({ code, ticket, claim, ask }), telegram, email }, ...extra } satisfies Guest;
   const res = NextResponse.json(body, { headers: HEADERS });
   if (s && key) hold(req, res, "", key);
@@ -231,6 +232,10 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       m.jar(s, body.cents as number);
       return done();
     case "round up": a.roundUp(s, body.on === true); return done();
+    case "posts": m.posts(s, body.on === true); return done();
+    case "saw why": m.sawWhy(s); return done();
+    // only whoever opened Pennywise gave Penny her account on X
+    case "penny off": if (s.me.first) { a.hear(s); disconnectPenny(); } return done();
 
     case "practice money": m.practice(s); return done();
     // what a payment was for. The sound comes on its own, at /api/voice

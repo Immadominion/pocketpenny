@@ -136,6 +136,21 @@ Two things it cannot tell apart or avoid: a forwarded iMessage looks typed, and 
 
 **Neither has carried a payment in the real app yet.** Both were tested against stand-ins, with the server killed in the middle.
 
+**A post on X** is the order and the yes in one, and everybody can read it. That makes it the riskiest way to pay, so it has the least room:
+
+- **Off until somebody turns it on**, and then only for the one X account they had connected. We go by the number X gives an account, not its name, because names change hands. Taking the account off turns it off.
+- **$20 a day at most**, inside the daily limit.
+- **All of it has to be understood.** It has to begin with our name and a word like "send", then one person and one amount with a dollar sign or a unit. "send 5", two people, "$5k", a question, "tomorrow", a second sentence: nothing is sent, and it asks again. What it was for is a few plain words: a number, a comma, or a word like "cancel", "if" or "next" in there, and nothing is sent. In a reply, X puts names in front that nobody typed, so only what they typed counts.
+- **Once per post, edits included.** A payment is named after the first version of a post. An edit can put a wrong order right, but never pay again. Only the newest version counts. If X does not say whether a post was edited, it pays nobody.
+- **To one account, not one name.** X tells us which account a name stands for, so money that waits goes to that one, even if somebody else gets the name.
+- **Signing out everywhere turns it off.**
+- **Older than 15 minutes is too old.** After we were away, it asks them to post it again.
+- **One short answer under the post**, without a link, a balance or a reason. Why it did not go is on their own Home page. "stop" ends the answers for good, until "start".
+
+We ask X every 20 seconds what is new. X charges for what it hands over and nothing for "nothing new", so a quiet day is free. It stops at 300 posts and 150 answers a day, about $4, or up to $10 if X also charges for the names that come with a post. Its price list does not say. X could push posts to us instead, but that needs another kind of access and an address X can reach.
+
+Penny speaks from an account of her own, not from the one the app was made in. X gives a pass for it that is good for two hours and another to renew it, which works once. The new one is written down, sealed, before the old one is let go. **None of this has met the real X yet.**
+
 ## 10. One file, one server
 
 Accounts, chats, codes and payments on their way are in one SQLite file, `pennywise.db`, using what Node already has. The secret sits beside it, or in `PENNYWISE_SEED`. Both files are readable only by the server's own user.

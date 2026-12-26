@@ -65,11 +65,11 @@ export function keysOf(app: string, env: Record<string, string | undefined> = pr
 /** The one address an app sends people back to. It has to be written down at the app exactly like this. */
 export const backAt = (site: string, app: string) => `${site.replace(/\/$/, "")}/api/in/${app}/back`;
 
-/** Where to send them, and what their browser holds on to until they are back. */
-export function begin(app: AppId, site: string, keys: Keys): { url: string; hold: string } {
+/** Where to send them, and what their browser holds on to until they are back. `scope` is for the one time that we ask for more than who they are. */
+export function begin(app: AppId, site: string, keys: Keys, scope = DOORS[app]!.scope): { url: string; hold: string } {
   const d = DOORS[app]!, state = randomBytes(24).toString("base64url"), word = randomBytes(32).toString("base64url"), url = new URL(d.at);
   const ask: Record<string, string> = {
-    response_type: "code", client_id: keys.id, redirect_uri: backAt(site, app), state, ...(d.scope ? { scope: d.scope } : {}), ...d.more,
+    response_type: "code", client_id: keys.id, redirect_uri: backAt(site, app), state, ...(scope ? { scope } : {}), ...d.more,
     ...(d.pkce ? { code_challenge: createHash("sha256").update(word).digest("base64url"), code_challenge_method: "S256" } : {}),
   };
   for (const [k, v] of Object.entries(ask)) url.searchParams.set(k, v);
@@ -78,8 +78,17 @@ export function begin(app: AppId, site: string, keys: Keys): { url: string; hold
 
 const same = (a: string, b: string) => { const [x, y] = [a, b].map((s) => createHash("sha256").update(s).digest()); return timingSafeEqual(x, y); };
 
+type Back = { code?: string | null; state?: string | null };
 /** They are back. Only in the browser that left, and only once. Null when that is not so, or when the app would not say who they are. */
-export async function finish(app: AppId, site: string, keys: Keys, back: { code?: string | null; state?: string | null }, hold: string | undefined, go: typeof fetch = fetch): Promise<Proved | null> {
+export async function finish(app: AppId, site: string, keys: Keys, back: Back, hold: string | undefined, go: typeof fetch = fetch): Promise<Proved | null> {
+  const said = await signedIn(app, site, keys, back, hold, go), { name, uid } = (said && DOORS[app]!.read(said.who, keys)) ?? {};
+  const handle = typeof name === "string" ? handleOf(app, name) : null;
+  // only a name that is theirs letter by letter, not one we had to tidy into something else
+  if (!handle || handle.name !== (name as string).toLowerCase()) return null;
+  return { ...handle, ...(typeof uid === "string" || typeof uid === "number" ? { uid: `${uid}` } : {}) };
+}
+/** All the app gave for the code, and in `who` what it says about them. It holds a key, so nobody keeps it but Penny, whose own account it is. */
+export async function signedIn(app: AppId, site: string, keys: Keys, back: Back, hold: string | undefined, go: typeof fetch = fetch): Promise<(Json & { who: Json }) | null> {
   const d = DOORS[app]!, [left, state, word] = hold?.split(".") ?? [];
   if (!back.code || !back.state || !state || !word || left !== app || !same(back.state, state)) return null;
   const about = { Accept: "application/json", "User-Agent": "Pennywise" };
@@ -93,15 +102,12 @@ export async function finish(app: AppId, site: string, keys: Keys, back: { code?
     grant_type: "authorization_code", code: back.code, redirect_uri: backAt(site, app), ...(d.pkce ? { code_verifier: word } : {}),
     ...(d.basic ? {} : { client_id: keys.id, client_secret: keys.secret }),
   });
-  const { access_token: key } = await json("sign-in", d.token, {
+  const given = await json("sign-in", d.token, {
     method: "POST", body: form.toString(),
     headers: { ...about, "Content-Type": "application/x-www-form-urlencoded", ...(d.basic ? { Authorization: `Basic ${Buffer.from(`${enc(keys.id)}:${enc(keys.secret)}`).toString("base64")}` } : {}) },
   });
+  const key = given.access_token;
   if (typeof key !== "string" || !key) return null;
-  const { name, uid } = d.read(await json("who", d.who, { headers: { ...about, Authorization: `${d.bearer ?? "Bearer"} ${key}` } }), keys) ?? {};
-  const handle = typeof name === "string" ? handleOf(app, name) : null;
-  // only a name that is theirs letter by letter, not one we had to tidy into something else
-  if (!handle || handle.name !== (name as string).toLowerCase()) return null;
-  return { ...handle, ...(typeof uid === "string" || typeof uid === "number" ? { uid: `${uid}` } : {}) };
+  return { ...given, who: await json("who", d.who, { headers: { ...about, Authorization: `${d.bearer ?? "Bearer"} ${key}` } }) };
 }
 const enc = encodeURIComponent;

@@ -26,6 +26,8 @@ export type Leg = {
 export type Held = {
   id: string;
   to: Handle;
+  /** what the app calls that account for good, when it told us. Then a name that changes hands takes nothing along */
+  uid?: string;
   cents: Cents;
   note?: string;
   at: number;
