@@ -36,7 +36,7 @@ const sides = (n: number, big: number, sharp: number, turn = 0) => (a: number) =
 const lobes = (n: number, big: number, deep: number) => (a: number) => big * (1 + deep * Math.cos(n * (a + Math.PI / 2)));
 
 export const SHAPES: Record<Metal, string> = {
-  // Pennywise: a round coin that is also something you say
+  // Pocketpenny: a round coin that is also something you say
   copper: "M43.9 155.5A84 84 0 1 1 91.3 198.9C78 211 58 217 41 215C32 214 31 207 36 201C45 190 48 174 43.9 155.5Z",
   gold: around(lobes(12, 83, 0.035), 96),
   rose: around(lobes(5, 82, 0.1), 60),

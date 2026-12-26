@@ -1,4 +1,4 @@
-# Pennywise
+# Pocketpenny
 
 If you know their @, you can pay them.
 
@@ -20,7 +20,7 @@ npm start
 
 That is practice: real accounts and real transactions, on Stellar's test network, where money is free. No keys and no settings are needed. The first start takes about a minute, because it puts up the desk that sells practice euros.
 
-Open http://localhost:5210 in Chrome or Safari, on a computer or phone that has Touch ID, Face ID or a passkey. Press Open Pennywise, make a card, and take the practice money it offers.
+Open http://localhost:5210 in Chrome or Safari, on a computer or phone that has Touch ID, Face ID or a passkey. Press Open Pocketpenny, make a card, and take the practice money it offers.
 
 Then send some to an email address, and open the link it gives you in another browser. On your own machine the six-number code for an email is printed in the terminal, so there is nothing to set up. Signing in with X, Discord, Google and the others is on once each has its two keys. `.env.example` says where they come from.
 
@@ -116,7 +116,7 @@ npm run check -- https://your-address
 - **The people in the photos do not exist.** They, the pigeon, the hand and the keys are AI-generated, then cut out by us. The skies in the app are AI-generated too.
 - The coins with arms and legs, everything they wear and the blue line are drawn in code, here.
 - The small 3D things on labels are from Microsoft's [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), MIT.
-- The app marks are from [Simple Icons](https://simpleicons.org), CC0. The marks belong to their owners, and only show where a username is from. None of those companies has anything to do with Pennywise.
+- The app marks are from [Simple Icons](https://simpleicons.org), CC0. The marks belong to their owners, and only show where a username is from. None of those companies has anything to do with Pocketpenny.
 - Satoshi by Indian Type Foundry, under the [ITF Free Font License](https://www.fontshare.com/licenses/itf-ffl). Its files are not in this repository: `npm run fonts` gets them from Fontshare.
 - Rubik and JetBrains Mono, under the SIL Open Font License. Icons from Phosphor, MIT. The wheel glides with [Lenis](https://github.com/darkroomengineering/lenis), MIT. The squares that a camera reads are worked out by [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT.
 - Those licences, and OpenZeppelin's, are in `licenses/`.

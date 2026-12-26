@@ -13,7 +13,7 @@ import { GOOD_FOR } from "./group.ts";
 type Button = { text: string; url?: string; callback_data?: string };
 type Said = { id: number; chat: number; text: string; buttons: Button[]; hint?: string; reply?: number; entities?: Entity[]; from: Who; m?: Message };
 
-const BOT: Who = { id: 99, is_bot: true, first_name: "Pennywise", username: "pretend_pennywise" };
+const BOT: Who = { id: 99, is_bot: true, first_name: "Pocketpenny", username: "pretend_pennywise" };
 const joel: Who = { id: 1, is_bot: false, first_name: "Joel", username: "joel" };
 const ada: Who = { id: 2, is_bot: false, first_name: "Ada", last_name: "Obi", username: "ada_o" };
 const ben: Who = { id: 3, is_bot: false, first_name: "Ben", last_name: "Hill" };
@@ -228,8 +228,8 @@ test("somebody without an account: nothing is sent, and once they have one it is
   await t.open(joel);
   const hi = await t.say(ada, "hi all");
   await t.say(joel, "/pay@pretend_pennywise 10", hi);
-  assert.equal(t.last().text, "Ada (@ada_o) isn't on Pennywise yet, so nothing was sent.");
-  assert.deepEqual(t.last().buttons, [{ text: "Open Pennywise", url: LINK }]);
+  assert.equal(t.last().text, "Ada (@ada_o) isn't on Pocketpenny yet, so nothing was sent.");
+  assert.deepEqual(t.last().buttons, [{ text: "Open Pocketpenny", url: LINK }]);
   await t.say(joel, "yes", t.last());
   assert.deepEqual([t.w.paid, t.balance(joel)], [[], 10_000], "a yes to that is a yes to nothing");
   await t.open(ada);
@@ -245,17 +245,17 @@ test("somebody without an account: nothing is sent, and once they have one it is
 test("the same by a @username nobody met, for the sender too, and only ever for that person", async () => {
   const t = telegram();
   await t.say(joel, "/pay@pretend_pennywise @ada_o 10 for lunch");
-  assert.equal(t.last().text, "You're not on Pennywise yet, so nothing was sent.");
+  assert.equal(t.last().text, "You're not on Pocketpenny yet, so nothing was sent.");
   await t.open(joel);
-  assert.equal(t.last().text, "@ada_o isn't on Pennywise yet, so nothing was sent.");
+  assert.equal(t.last().text, "@ada_o isn't on Pocketpenny yet, so nothing was sent.");
   await t.open(kim);
-  assert.equal(t.from(GROUP).length, 2, "somebody else opening Pennywise is not Ada");
+  assert.equal(t.from(GROUP).length, 2, "somebody else opening Pocketpenny is not Ada");
   await t.open(ada);
   assert.equal(t.last().text, "Ada is here now. $10 to Ada (@ada_o) for lunch. Send it?");
   assert.deepEqual(t.w.paid, []);
 });
 
-test("opening Pennywise from outside the group gets nobody paid", async () => {
+test("opening Pocketpenny from outside the group gets nobody paid", async () => {
   const t = telegram();
   await t.open(joel);
   await t.say(joel, "/pay@pretend_pennywise @ada_0 10");
@@ -311,12 +311,12 @@ test("somebody takes the name of a friend: a name alone stops working, and the r
   assert.equal(t.w.paid.length, 1);
 });
 
-test("a @username that changed hands is not the person Pennywise met", async () => {
+test("a @username that changed hands is not the person Pocketpenny met", async () => {
   const t = telegram();
   await t.open(joel, ada);
   t.w.members.get(2)!.user = { ...ada, username: "ada_new" };
   await t.say(joel, "/pay@pretend_pennywise @ada_o 10");
-  assert.equal(t.last().text, "@ada_o isn't on Pennywise yet, so nothing was sent.");
+  assert.equal(t.last().text, "@ada_o isn't on Pocketpenny yet, so nothing was sent.");
   await t.say(joel, "/pay@pretend_pennywise @ada_new 10");
   assert.equal(t.last().text, "$10 to Ada (@ada_new). Send it?");
 });
@@ -341,7 +341,7 @@ test("nothing about anybody's money is said in the group", async () => {
   for (const ask of ["how much do i have", "what's my limit", "who did i pay", "who paid me"]) {
     await t.say(joel, `/pay@pretend_pennywise ${ask}`);
     assert.equal(t.last().text, "Answered in our chat.");
-    assert.deepEqual(t.last().buttons, [{ text: "Open Pennywise", url: "https://t.me/pretend_pennywise" }]);
+    assert.deepEqual(t.last().buttons, [{ text: "Open Pocketpenny", url: "https://t.me/pretend_pennywise" }]);
   }
   assert.deepEqual(t.from(joel.id).slice(-4).map((m) => m.text), ["You have $100.", "$50 more today on just a yes. Above that, Face ID.", "You haven't paid anyone yet.", "Nobody has paid you here yet."]);
   await t.say(joel, "/pay@pretend_pennywise @ada_o 60");
@@ -464,7 +464,7 @@ test("added to a group: one line, whatever else is sent along, and silence when 
   await t.say(joel, "/start@pretend_pennywise hi");
   void member("member", "administrator");
   await t.bot.quiet();
-  assert.deepEqual(t.group(), ["Hi, I'm Pennywise. Reply to someone with /pay 10 and they have $10."]);
+  assert.deepEqual(t.group(), ["Hi, I'm Pocketpenny. Reply to someone with /pay 10 and they have $10."]);
   await t.open(joel, ada);
   await t.say(joel, "/pay@pretend_pennywise @ada_o 10");
   const asked = t.last();
@@ -657,7 +657,7 @@ test("a friend from the app is not mistaken for somebody in the group", async ()
 });
 
 test("whoever is paid by a stranger reads who by @username, never a name that reads like news", async () => {
-  const t = telegram(), eve: Who = { id: 9, is_bot: false, first_name: "Pennywise gave you 500 dollars" };
+  const t = telegram(), eve: Who = { id: 9, is_bot: false, first_name: "Pocketpenny gave you 500 dollars" };
   t.w.members.set(9, { user: eve, status: "member" });
   await t.open(eve, ada);
   await t.say(eve, "/pay@pretend_pennywise @ada_o 1");
@@ -761,7 +761,7 @@ test("one person inviting everybody does not stop the others", async (tc) => {
   assert.equal(t.last().text, "$10 to Ada (@ada_o). Send it?");
 });
 
-test("a second Ada makes a name alone a question, even before she is on Pennywise, or since a rename nobody told us of", async () => {
+test("a second Ada makes a name alone a question, even before she is on Pocketpenny, or since a rename nobody told us of", async () => {
   const t = telegram(), other: Who = { id: 8, is_bot: false, first_name: "Ada", last_name: "Eze", username: "ada_e" };
   t.w.members.set(8, { user: other, status: "member" });
   await t.open(joel, ada, ben);
@@ -769,7 +769,7 @@ test("a second Ada makes a name alone a question, even before she is on Pennywis
   await t.say(joel, "/pay@pretend_pennywise ada 1");
   assert.equal(t.last().text, "$1 to Ada (@ada_o). Send it?");
   await t.say(joel, "/pay@pretend_pennywise 1", await t.say(other, "hi"));
-  assert.equal(t.last().text, "Ada (@ada_e) isn't on Pennywise yet, so nothing was sent.");
+  assert.equal(t.last().text, "Ada (@ada_e) isn't on Pocketpenny yet, so nothing was sent.");
   await t.say(joel, "/pay@pretend_pennywise ada 1");
   assert.match(t.last().text, /^Which Ada\?/);
   const u = telegram();
@@ -780,23 +780,23 @@ test("a second Ada makes a name alone a question, even before she is on Pennywis
   assert.match(u.last().text, /^Which Ada\?/);
 });
 
-test("somebody on Pennywise under an older @username is found once they write to her", async () => {
+test("somebody on Pocketpenny under an older @username is found once they write to her", async () => {
   const t = telegram(), now = { ...ada, username: "obi_x" };
   await t.open(joel, ada);
   t.w.members.get(2)!.user = now;
   await t.say(joel, "/pay@pretend_pennywise @obi_x 10");
-  assert.equal(t.last().text, "@obi_x isn't on Pennywise yet, so nothing was sent.");
+  assert.equal(t.last().text, "@obi_x isn't on Pocketpenny yet, so nothing was sent.");
   await t.open(now);
   assert.equal(t.last().text, "Ada is here now. $10 to Ada (@obi_x). Send it?");
 });
 
-test("a @username that has passed to somebody else is not the person Pennywise met under it", async () => {
+test("a @username that has passed to somebody else is not the person Pocketpenny met under it", async () => {
   const t = telegram(), tobi: Who = { id: 5, is_bot: false, first_name: "Tobi", username: "fastcar" };
   t.w.members.set(5, { user: tobi, status: "member" });
   await t.open(joel, tobi);
   t.w.members.get(5)!.user = { ...tobi, username: "slowcar" };
   await t.say(joel, "/pay@pretend_pennywise @fastcar 10");
-  assert.equal(t.last().text, "@fastcar isn't on Pennywise yet, so nothing was sent.");
+  assert.equal(t.last().text, "@fastcar isn't on Pocketpenny yet, so nothing was sent.");
   assert.equal(t.yeses(), 0);
 });
 

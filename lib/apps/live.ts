@@ -8,7 +8,7 @@ import { DOORS, keysOf } from "./signin.ts";
 const store = globalThis as typeof globalThis & { __mail?: Mail };
 /** On your own machine, with practice money, there is no mail to set up: whoever runs it reads the code here. */
 const AT_HOME = !REAL && ["localhost", "127.0.0.1"].includes(new URL(SITE_URL).hostname);
-const printed = async (_: string, code: string) => console.log(`pennywise: no mail is set up, so here is the code: ${code}`);
+const printed = async (_: string, code: string) => console.log(`pocketpenny: no mail is set up, so here is the code: ${code}`);
 /** Codes by mail, once there is something to send them with. */
 export function mail(): Mail | undefined {
   const key = process.env.RESEND_API_KEY?.trim(), from = process.env.MAIL_FROM?.trim();

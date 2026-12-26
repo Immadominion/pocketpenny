@@ -16,7 +16,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ app:
   // a page somewhere else has no reason to send anybody off from here
   if (!keys || req.headers.get("sec-fetch-site") === "cross-site") return new NextResponse("gone", { status: 404, headers });
   if (tooMany(req)) return new NextResponse("busy", { status: 429, headers });
-  // Penny's own account there. Only whoever opened Pennywise can give her one
+  // Penny's own account there. Only whoever opened Pocketpenny can give her one
   const penny = app === "x" && req.nextUrl.searchParams.has("penny");
   if (penny && !members().byKey(heldBy(req))?.me.first) return new NextResponse("gone", { status: 404, headers });
   const { url, hold: left } = begin(app as AppId, SITE_URL, keys, penny ? PENNY_ASKS : undefined), res = NextResponse.redirect(url, { status: 303, headers });

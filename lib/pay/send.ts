@@ -57,7 +57,7 @@ function whyNot(e: unknown, o: Order): Why {
   const said = (...codes: number[]) => turns(o) && codes.some((c) => e.codes.includes(c));
   if (said(REASON.belowMinimum)) return "rate moved";
   if (said(REASON.outOfEuros, REASON.noPrice, REASON.stalePrice, REASON.belowPublicPrice)) return "no euros";
-  console.warn(`pennywise: refused before sending: ${e.message} ${e.codes}`);
+  console.warn(`pocketpenny: refused before sending: ${e.message} ${e.codes}`);
   return "refused";
 }
 

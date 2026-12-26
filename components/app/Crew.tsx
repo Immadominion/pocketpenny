@@ -6,7 +6,7 @@ import type { Friend } from "@/lib/app/types";
 import { PlusIcon } from "./icons";
 
 const MOST = 6;
-/** Everybody you know, standing on the box. Pick one and the box is about them. Pennywise stands there too: flip it. */
+/** Everybody you know, standing on the box. Pick one and the box is about them. Pocketpenny stands there too: flip it. */
 export function Crew({ people, picked, onPick, onNew }: { people: Friend[]; picked?: string; onPick(p: Friend): void; onNew(): void }) {
   const row = useRef<HTMLDivElement>(null);
   const [wink, setWink] = useState(-1), [flip, setFlip] = useState(false), [side, setSide] = useState<string | null>(null);

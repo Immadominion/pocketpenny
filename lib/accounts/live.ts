@@ -15,7 +15,7 @@ import { createVoices, type Voices } from "./voice.ts";
 const store = globalThis as typeof globalThis & { __accounts?: Accounts; __members?: Members; __voices?: Voices };
 export const accounts = () => (store.__accounts ??= createAccounts({ sendOnYes, begun, carryOn, challengeFor, passkeyFrom, openFor, market: marketNow }, keep()));
 
-/** How many people there may be while Pennywise is new. */
+/** How many people there may be while Pocketpenny is new. */
 const MOST = Number(process.env.PENNYWISE_MOST_PEOPLE) || 25;
 /** Whether anybody may come in. For practice, yes, unless this says "no". With real money it takes an invitation, or money that waits for them, until this says "yes". */
 export const OPEN = REAL ? process.env.PENNYWISE_OPEN?.trim() === "yes" : process.env.PENNYWISE_OPEN?.trim() !== "no";
@@ -35,15 +35,15 @@ export const voices = () => (store.__voices ??= createVoices(keep(), { seal: sea
 
 /** Opens up. Whoever runs this reads here how to get in first. */
 export function start() {
-  if (REAL && !SITE_URL.startsWith("https://")) console.warn("pennywise: NEXT_PUBLIC_SITE_URL has to be this site's https address, or nobody can make a passkey.");
+  if (REAL && !SITE_URL.startsWith("https://")) console.warn("pocketpenny: NEXT_PUBLIC_SITE_URL has to be this site's https address, or nobody can make a passkey.");
   const m = members(), was = keep().get<{ at: string }>("mode", "contracts")?.at;
   if (was && was !== builtOn() && accounts().all().length)
-    throw new Error(`people's accounts were opened with other contracts than this Pennywise has, so nobody could pay. lib/pay/network.${REAL ? "main" : "practice"}.json changed. Put back what was there before.`);
+    throw new Error(`people's accounts were opened with other contracts than this Pocketpenny has, so nobody could pay. lib/pay/network.${REAL ? "main" : "practice"}.json changed. Put back what was there before.`);
   keep().put("mode", "contracts", { at: builtOn() });
   // for whoever asked to be told. What it says stays here until their own browser comes for it
   accounts().whenNews((s, n) => { if (push().has(s.id)) { news().tell(s.id, n); void push().knock(s.id); } });
   void openHouse().then(() => {
     m.rounds();
-    if (!accounts().all().length) console.log(`pennywise: the first account is opened at ${SITE_URL}${APP_URL}#from=${m.first()}`);
+    if (!accounts().all().length) console.log(`pocketpenny: the first account is opened at ${SITE_URL}${APP_URL}#from=${m.first()}`);
   });
 }

@@ -59,12 +59,12 @@ export async function payOnce(id: string, book: Book, network: Network, steps: S
     const signed = await steps.approve();
     if ("why" in signed) return { status: "failed", why: signed.why };
     // on disk first. If that fails, nobody has seen the approval and nobody will.
-    try { book.put(id, known = { signed }); } catch (e) { console.error("pennywise: could not write a payment down:", e); return { status: "failed", why: "no line" }; }
+    try { book.put(id, known = { signed }); } catch (e) { console.error("pocketpenny: could not write a payment down:", e); return { status: "failed", why: "no line" }; }
   }
   const { signed, sealed: before } = known;
   const pending = { until: signed.until, before: { payment: id, account: signed.account, dollars: BigInt(signed.dollars), ...(signed.coin ? { coin: signed.coin } : {}) } };
   const finish = (end: Result): Result => {
-    try { book.put(id, { end, at: Date.now() }); } catch (e) { console.error("pennywise: could not write an ending down:", e); }
+    try { book.put(id, { end, at: Date.now() }); } catch (e) { console.error("pocketpenny: could not write an ending down:", e); }
     return end;
   };
 

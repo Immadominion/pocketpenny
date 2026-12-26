@@ -76,7 +76,7 @@ test("it is on once they show us an X, only from that one, and off stays off", a
   await sees(w, posted(ADA, "@heypocketpenny send $5 to @leo_test"));
   assert.match(w.said[0].text, /is off/);
   await sees(w, posted(BO, "@heypocketpenny send $5 to @leo_test"), posted(BO, "@heypocketpenny send $6 to @leo_test"));
-  assert.match(w.said[1].text, /need a Pennywise/);
+  assert.match(w.said[1].text, /need a Pocketpenny/);
   assert.equal(w.said.length, 2, "a stranger hears it once a day");
   // off is off, whichever they show us after that
   w.p.m.names.leave(a, { app: "x", name: "ada_test" });
@@ -154,7 +154,7 @@ test("twenty dollars a day, and why it did not go is only for them", async () =>
   await sees(w, posted(ADA, "@heypocketpenny send $15 to @leo_test"), posted(ADA, "@heypocketpenny send $6 to @bo_test"), posted(ADA, "@heypocketpenny send $5 to @bo_test"));
   assert.deepEqual([a.account.held.map((h) => h.cents), byPosts(a)], [[1_500, 500], 2_000]);
   assert.ok(a.lines.some((l) => l.kind === "text" && l.text === "Your post on X paid nobody. Your posts can send $20 a day, and you have $5 of that left. You can change that on your page."));
-  assert.equal(w.said[1].text, "That one didn't go. Your Pennywise says why.");
+  assert.equal(w.said[1].text, "That one didn't go. Your Pocketpenny says why.");
   assert.equal(w.p.m.view(a).me.unpaid, undefined, "the one after it went, so that is over");
   await sees(w, posted(ADA, "@heypocketpenny send a penny to @leo_test"));
   assert.match(last(a), /gone for today/);

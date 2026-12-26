@@ -11,5 +11,5 @@ export function Coin({ look, size, wink, className = "", style }: { look: Pick<L
     </span>
   );
 }
-/** Pennywise itself. */
+/** Pocketpenny itself. */
 export const PENNYWISE = { face: "smile", metal: "copper" } as const;

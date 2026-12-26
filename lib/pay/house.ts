@@ -100,7 +100,7 @@ const DAY = 86_400_000;
 /** The market refuses to trade without a fresh public price, and that price is paid for until a day somebody has to keep an eye on. */
 async function mindThePrice() {
   const days = Math.floor(((await priceEnds()) - Date.now()) / DAY);
-  if (days < 21) console.warn(`pennywise: the public euro price is paid for until ${days < 0 ? "a day that has passed" : `${days} days from now`}. Without it nobody can be paid in euros. Dollars go on.`);
+  if (days < 21) console.warn(`pocketpenny: the public euro price is paid for until ${days < 0 ? "a day that has passed" : `${days} days from now`}. Without it nobody can be paid in euros. Dollars go on.`);
 }
 
 /** The network only keeps code and contracts that somebody pays for, however much they are used. One that falls asleep
@@ -120,17 +120,17 @@ async function stayAwake() {
     if (days < DAYS_AHEAD) try {
       await atBank(() => keepAwake(bank, what, DAYS_AHEAD + A_MONTH, MOST_FOR_A_MONTH));
       days = await daysAwake(what);
-    } catch (e) { console.warn(`pennywise: paying for another month: ${(e as Error).message}`); }
+    } catch (e) { console.warn(`pocketpenny: paying for another month: ${(e as Error).message}`); }
     least = Math.min(least, days);
   }
-  if (least < DAYS_AHEAD) console.warn(`pennywise: in ${least} days nobody can pay anymore, because the contracts it takes fall asleep. Send XLM to ${house.address}. It is tried again every day.`);
+  if (least < DAYS_AHEAD) console.warn(`pocketpenny: in ${least} days nobody can pay anymore, because the contracts it takes fall asleep. Send XLM to ${house.address}. It is tried again every day.`);
 }
 
 /** Keeps the accounts that send payments from running dry. */
 async function tend() {
   const [has, ...sending] = await Promise.all([bank, ...channels].map((k) => spendable(k.publicKey())));
   house = { ...house, has: coins(has) };
-  if (!roomInTheHouse()) console.warn(`pennywise: ${house.has} XLM left in the house, at ${house.address}. Nobody new can come in until there is more.`);
+  if (!roomInTheHouse()) console.warn(`pocketpenny: ${house.has} XLM left in the house, at ${house.address}. Nobody new can come in until there is more.`);
   const dry = channels.filter((_, i) => sending[i] < NEARLY_OUT);
   if (dry.length && has > BigInt(dry.length) * FOR_A_CHANNEL * COIN)
     await atBank(() => housekeep(bank, dry.map((k) => Operation.payment({ destination: k.publicKey(), asset: Asset.native(), amount: `${FOR_A_CHANNEL}` }))));
@@ -143,19 +143,19 @@ export function openHouse(): Promise<void> {
     let said = "";
     for (;;) {
       try { if (await setUp()) break; }
-      catch (e) { console.warn(`pennywise: opening the house: ${(e as Error).message}`); }
-      const now = house.step === "waiting" ? `pennywise: closed until ${house.needs} more XLM come to ${house.address}` : "";
+      catch (e) { console.warn(`pocketpenny: opening the house: ${(e as Error).message}`); }
+      const now = house.step === "waiting" ? `pocketpenny: closed until ${house.needs} more XLM come to ${house.address}` : "";
       if (now && now !== said) console.log(said = now);
       await pause(20_000);
     }
-    console.log(`pennywise: open, with ${house.has} XLM in the house`);
+    console.log(`pocketpenny: open, with ${house.has} XLM in the house`);
     const mind = () => {
-      if (EUROS) void mindThePrice().catch((e) => console.warn(`pennywise: asking how long the price goes on: ${(e as Error).message}`));
-      void stayAwake().catch((e) => console.warn(`pennywise: asking how long the contracts stay awake: ${(e as Error).message}`));
+      if (EUROS) void mindThePrice().catch((e) => console.warn(`pocketpenny: asking how long the price goes on: ${(e as Error).message}`));
+      void stayAwake().catch((e) => console.warn(`pocketpenny: asking how long the contracts stay awake: ${(e as Error).message}`));
     };
     mind();
     setInterval(mind, DAY).unref();
-    setInterval(() => void tend().catch((e) => console.warn(`pennywise: looking after the house: ${(e as Error).message}`)), 10 * 60_000).unref();
+    setInterval(() => void tend().catch((e) => console.warn(`pocketpenny: looking after the house: ${(e as Error).message}`)), 10 * 60_000).unref();
   })());
 }
 
@@ -200,7 +200,7 @@ async function letUsHelp(account: string, begin: string): Promise<boolean> {
   } catch (e) {
     // a server that has not heard of the new account yet says no as well
     if (e instanceof Refused) no++;
-    console.warn(`pennywise: setting a first limit: ${(e as Error).message}`);
+    console.warn(`pocketpenny: setting a first limit: ${(e as Error).message}`);
   }
 }
 

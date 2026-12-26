@@ -39,10 +39,10 @@ export function createPush(keep: Keep, vapid: Pick<Vapid, "headerFor">, go: type
       });
       await res.body?.cancel();
       if (res.status === 404 || res.status === 410) keep.drop(KIND, id);
-      else if (!res.ok) console.warn(`pennywise: a knock at ${host} got ${res.status}`);
+      else if (!res.ok) console.warn(`pocketpenny: a knock at ${host} got ${res.status}`);
     } catch (e) {
       // only the kind of failure: its words can have the whole address in them
-      console.warn(`pennywise: a knock at ${host} failed: ${e instanceof Error ? e.name : "unknown"}`);
+      console.warn(`pocketpenny: a knock at ${host} failed: ${e instanceof Error ? e.name : "unknown"}`);
     }
   }
 
@@ -73,7 +73,7 @@ export function createPush(keep: Keep, vapid: Pick<Vapid, "headerFor">, go: type
             soon.delete(chat);
             await Promise.all(of(chat).map(([id, s]) => one(id, s.endpoint)));
           })
-          .catch((e) => console.warn(`pennywise: knocking failed: ${e instanceof Error ? e.name : "unknown"}`));
+          .catch((e) => console.warn(`pocketpenny: knocking failed: ${e instanceof Error ? e.name : "unknown"}`));
         soon.set(chat, going);
       }
       return going;

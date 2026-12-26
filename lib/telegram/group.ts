@@ -1,4 +1,4 @@
-/* Pennywise in a group. Everybody pays from the account their own private chat is
+/* Pocketpenny in a group. Everybody pays from the account their own private chat is
    linked to, and gets paid into theirs.
 
    What it keeps to here:
@@ -70,7 +70,7 @@ const INVITES = 3;
 const AWAY = "I was away for a bit. Say that again?";
 const SLOW = "Slow down a little. Try me again in a minute.";
 const OLD = "That one's old, so I left it.";
-const HELLO = "Hi, I'm Pennywise. Reply to someone with /pay 10 and they have $10.";
+const HELLO = "Hi, I'm Pocketpenny. Reply to someone with /pay 10 and they have $10.";
 /** Stand in for the people Telegram marked, while the words around them are read. */
 const NAMES = ["quillova", "brimzeth", "dorvanik"];
 const ABOUT_THEM = ["balance", "limit", "history", "received"];
@@ -125,8 +125,8 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
     g.queued++;
     g.work = g.work.then(job).then(() => {}, async (e) => {
       if (isBusy(e)) return once(g, SLOW);
-      console.error("pennywise in a group:", e instanceof Error ? e.message : "failed");
-    }).then(() => { save(g); wind(g); }).catch((e) => console.error("pennywise in a group:", e instanceof Error ? e.message : "failed"))
+      console.error("pocketpenny in a group:", e instanceof Error ? e.message : "failed");
+    }).then(() => { save(g); wind(g); }).catch((e) => console.error("pocketpenny in a group:", e instanceof Error ? e.message : "failed"))
       .finally(() => { g.queued--; });
     return g.work;
   }
@@ -164,7 +164,7 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
     g.hello = Date.now();
     await say(g, HELLO);
   }
-  const openChat = (start = true) => [[{ text: "Open Pennywise", url: `https://t.me/${me()}${start ? "?start=group" : ""}` }]];
+  const openChat = (start = true) => [[{ text: "Open Pocketpenny", url: `https://t.me/${me()}${start ? "?start=group" : ""}` }]];
 
   /** Changes what our message about a payment says. False when it cannot be changed anymore. */
   async function change(g: Group, o: Order, text: string): Promise<boolean> {
@@ -370,7 +370,7 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
     const over = (text: string) => say(g, text, { reply: o.reply, thread: o.thread }).then(() => {});
 
     const mine = account(o.by);
-    if (!mine) return put("opening", "You're not on Pennywise yet, so nothing was sent.", { buttons: openChat() });
+    if (!mine) return put("opening", "You're not on Pocketpenny yet, so nothing was sent.", { buttons: openChat() });
     const whoIsIt = (name: string) => put("asking", `${lead}Which ${name}? Type @ and pick them, or reply to them with /pay ${o.cents ? usd(o.cents).slice(1) : 10}.`, { hint: "@name" });
     if (which) return whoIsIt(which);
     if (!o.to) return o.cents ? put("asking", `${lead}Who gets the ${usd(o.cents)}?`, { hint: "@name" }) : put("asking", `${lead}Who, and how much?`, { hint: "@name 10 for lunch" });
@@ -391,7 +391,7 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
       else if (seen) o.to = person(seen.user, by);
     }
     const to = o.to, theirs = to.id == null ? undefined : account(to.id);
-    if (!theirs) return put("opening", `${label(to)} isn't on Pennywise yet, so nothing was sent.`, { buttons: openChat() });
+    if (!theirs) return put("opening", `${label(to)} isn't on Pocketpenny yet, so nothing was sent.`, { buttons: openChat() });
     if (theirs === mine) return over("That's you.");
     if (!o.cents) return put("asking", `${lead}How much for ${to.name}?`, { hint: "10 for lunch" });
 
@@ -455,7 +455,7 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
       const lost = !(e instanceof TelegramSaid) || e.code === 0 || e.code === 429 || e.code >= 500;
       if (end && lost) setTimeout(() => void queue(g, () => follow(g, o)), 20_000).unref();
       if (lost || !end) throw e;
-      console.error("pennywise in a group:", (e as Error).message);
+      console.error("pocketpenny in a group:", (e as Error).message);
     }
     if (end) drop(g, o);
   }

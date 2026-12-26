@@ -1,9 +1,9 @@
-# Pennywise: how it looks
+# Pocketpenny: how it looks
 
 One page. If a screen disagrees with this, the screen is wrong. What each screen does is in `FLOW.md`.
 
 ## One world
-- **Everybody is a coin with arms and legs.** Orange is Pennywise. Every colour has its own outline, its own eyes and its own way of being: yellow is keen, pink bats her eyes, violet has one eye, green has three, silver has a moustache. They look at the pointer, blink, and never just float.
+- **Everybody is a coin with arms and legs.** Orange is Pocketpenny. Every colour has its own outline, its own eyes and its own way of being: yellow is keen, pink bats her eyes, violet has one eye, green has three, silver has a moustache. They look at the pointer, blink, and never just float.
 - **One blue line.** It is the @ on the first screen, the road in the four steps, the voice when somebody talks, the string a card hangs from, and the limit. At the end it is yellow, and you write on it.
 - **On the front page every room is one flat colour**, edge to edge, with black ink around everything drawn and real light on everything photographed. A photo and a coin always do something to each other.
 - **In the app everybody lives under a sky.** Hills, sea, desert, snow, rain, a beach, a lake at night. Its sky is the hour it is where you are.
@@ -60,7 +60,7 @@ Fewest words, the way you would say it to a friend. No "secure" or "seamless", n
 The list is at the end of `FLOW.md`. Each one is quiet, costs nothing to miss, and never gets in the way of paying.
 
 ## Never
-A drawn phone around the app. Made-up people inside the app. A photo of a made-up person as somebody who uses Pennywise, with a name or a quote as proof. A picture of a feature that is not there. Badges and follower counts on a card.
+A drawn phone around the app. Made-up people inside the app. A photo of a made-up person as somebody who uses Pocketpenny, with a name or a quote as proof. A picture of a feature that is not there. Badges and follower counts on a card.
 
 ## Where the pictures are from
 The people, the pigeon, the hand and the keys are AI-generated photos, cut out by us. Nobody in them exists. The skies are AI-generated. The coins, what they wear and the line are drawn in code (`components/cast`). The small 3D things are Microsoft's Fluent Emoji (MIT). The app marks are Simple Icons (CC0).

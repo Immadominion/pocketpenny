@@ -45,10 +45,10 @@ export default function Hero() {
       <header className="site-nav">
         <a href="#" className="flex h-11 items-center gap-2.5" aria-label={SITE_NAME}>
           <svg aria-hidden viewBox="30 30 180 192" className="h-10 w-10 overflow-visible"><Head look={{ face: "smile", metal: "copper" }} /></svg>
-          <span className="font-display text-[25px] font-black tracking-[-0.045em]">{SITE_NAME}</span>
+          <span className="font-display text-[25px] font-black tracking-[-0.045em] max-[350px]:text-[20px]">{SITE_NAME}</span>
         </a>
-        <nav className="ml-[4vw] mr-auto hidden items-center gap-8 text-[17px] font-bold md:flex">{LINKS.map(([l, href]) => <a key={l} href={href} className="site-link">{l}</a>)}</nav>
-        <a href={APP_URL} className="fat" data-small>Open<span className="hidden sm:inline">&nbsp;{SITE_NAME}</span></a>
+        <nav className="ml-[4vw] mr-auto hidden items-center gap-8 whitespace-nowrap text-[17px] font-bold md:flex">{LINKS.map(([l, href]) => <a key={l} href={href} className="site-link">{l}</a>)}</nav>
+        <a href={APP_URL} className="fat" data-small>Open<span className="hidden sm:inline md:hidden lg:inline">&nbsp;{SITE_NAME}</span></a>
       </header>
 
       <div className="hero-at" data-slow="0.28">

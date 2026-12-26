@@ -18,7 +18,7 @@ export function startIMessage() {
   if (store.__imessage) return;
   const [key, secret, given, door] = NAMES.map((name) => process.env[name]?.trim());
   if (!key && !secret && !given && !door) return;
-  const off = (why: string) => console.error(`pennywise on imessage: ${why}, so Pennywise is not on iMessage.`);
+  const off = (why: string) => console.error(`pocketpenny on imessage: ${why}, so Pocketpenny is not on iMessage.`);
   if (!key || !secret || !given || !door) return off(`${NAMES.filter((name) => !process.env[name]?.trim()).join(" and ")} missing`);
   const number = sender(given);
   if (!number?.startsWith("+")) return off("SENDBLUE_NUMBER is not a number that starts with + and the country");
@@ -29,11 +29,11 @@ export function startIMessage() {
     ours: number, open: OPEN, ...(online ? { site: SITE_URL, app: SITE_URL + APP_URL } : {}),
   });
   store.__imessage = { number, secret: door, bot };
-  console.log("pennywise on imessage: ready for texts");
+  console.log("pocketpenny on imessage: ready for texts");
   accounts().warmUp();
   // for a quarter of an hour, if Sendblue is away too
   const catchUp = (n = 0): Promise<void> => bot.catchUp().catch((e) => {
-    console.error("pennywise on imessage:", e instanceof SendblueSaid ? e.message : "failed");
+    console.error("pocketpenny on imessage:", e instanceof SendblueSaid ? e.message : "failed");
     if (n < 15) setTimeout(() => void catchUp(n + 1), 60_000).unref();
   });
   void catchUp();
@@ -44,5 +44,5 @@ export function text(address: string, header: string | null, read: () => Promise
   const on = store.__imessage;
   if (!on || !opens(on.secret, address, header)) return false;
   // `receive` has it on disk when it returns, and only then does Sendblue hear that we have it
-  return read().then((body) => { void on.bot.receive(body).catch(() => console.error("pennywise on imessage: failed")); return true; });
+  return read().then((body) => { void on.bot.receive(body).catch(() => console.error("pocketpenny on imessage: failed")); return true; });
 }

@@ -1,7 +1,7 @@
 /* Real people: how they get in, who they know, and how their money comes in and out.
 
    - Somebody comes in with an invitation from a friend, or because they showed that
-     a username is theirs that money is waiting for. Where Pennywise is open, anybody can.
+     a username is theirs that money is waiting for. Where Pocketpenny is open, anybody can.
      They make a passkey there and then. It is the only owner of their account. We never have it.
    - They pay people they know here, and anyone whose username they know. Two people
      know each other once one took the other's invitation, or once one has paid the other.
@@ -31,7 +31,7 @@ import { bare, createUsernames, type From } from "./usernames.ts";
 
 /** What the door needs from the money side. Tests pass a pretend one. */
 export type House = {
-  /** whether Pennywise has started, and one more account can be opened */
+  /** whether Pocketpenny has started, and one more account can be opened */
   room(): boolean;
   /** there is no room only because the server has just started */
   soon?(): boolean;
@@ -72,7 +72,7 @@ type Door = { chat: string; at: number };
 const INVITE = "invite", KEY = "key";
 const DAY = 86_400_000;
 export const INVITE_DAYS = 7;
-/** a browser nobody opened Pennywise in for this long has to show the passkey again */
+/** a browser nobody opened Pocketpenny in for this long has to show the passkey again */
 export const KEY_DAYS = 180;
 const OPEN_INVITES = 10;
 /** Every account costs us something and takes a place, so one person can only bring in so many. */
@@ -197,7 +197,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     if (!isKey(w.publicKey)) throw new No("I can't use that passkey. Try another phone.");
     const invited = invitation(w.code, true), handle = names.look(w.ticket), asked = asks.look(w.ask), byLink = !invited && !rules.open && asked && mayBringByLink(asked.by) ? asked.by : undefined;
     if (!invited && !byLink && !rules.open && !(handle && names.waiting(handle).length)) throw new No(w.code ? NO_INVITE : handle ? "Nothing is waiting for you. Ask a friend for an invitation." : "You need an invitation from a friend first.");
-    if (!room()) throw new No(!house.room() && house.soon?.() ? "I'm just waking up. Try again in a few seconds." : "Pennywise is full for now.");
+    if (!room()) throw new No(!house.room() && house.soon?.() ? "I'm just waking up. Try again in a few seconds." : "Pocketpenny is full for now.");
     // a ticket says who somebody is, and never lets them into an account that is there
     if (handle && names.hasStill(handle)) throw new No(`${inWords(handle)} has an account already. Open that one.`);
     const name = checkName(w.name);
@@ -208,7 +208,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
       name, coin: w.coin ?? "USD", salt: house.saltFor(w.credentialId), friends: [], ...(first ? { first: true as const } : {}),
       ...(w.look ? { look: tidyLook(w.look, lookFor({ name } as Me)) } : {}),
     }, { credentialId: w.credentialId, publicKey: w.publicKey }, rules.account, signed);
-    accounts.say(s, `Hi ${name}. I'm Pennywise.${first ? " Add a friend and some money, and you can pay them here." : invited || handle ? "" : " Add some money, and you can pay anyone whose username you know."}`);
+    accounts.say(s, `Hi ${name}. I'm Pocketpenny.${first ? " Add a friend and some money, and you can pay them here." : invited || handle ? "" : " Add some money, and you can pay anyone whose username you know."}`);
     if (first) keep.drop("mode", "first");
     if (invited?.by) {
       invited.by.me.brought = (invited.by.me.brought ?? 0) + 1;
@@ -330,7 +330,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     s.limiting = true;
     try {
       try { done = await asked.change.set(answer); }
-      catch (e) { console.warn(`pennywise: changing a limit: ${(e as Error).message}`); }
+      catch (e) { console.warn(`pocketpenny: changing a limit: ${(e as Error).message}`); }
       if (done === false) throw new Busy();
       // without an answer it may still have gone through, so the network says how it is
       accounts.limit(s, done ? cents : await house.limitOf(account));
@@ -440,7 +440,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     s.me.practised = now;
     accounts.touch(s);
     void accounts.walletOf(s).then((w) => give(w.account, PRACTICE)).catch((e) => {
-      console.warn(`pennywise: practice money: ${(e as Error).message}`);
+      console.warn(`pocketpenny: practice money: ${(e as Error).message}`);
       delete s.me.practised;
       accounts.say(s, "The practice money didn't come. Try again in a minute.");
     });
@@ -527,7 +527,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
         if (!seen.has(s.id)) return;
         await new Promise((r) => setTimeout(r, 4_000));
         await look(s, 0);
-      })().catch((e) => console.warn(`pennywise: looking for money: ${(e as Error).message}`));
+      })().catch((e) => console.warn(`pocketpenny: looking for money: ${(e as Error).message}`));
     }, every);
     t.unref();
     return () => clearInterval(t);

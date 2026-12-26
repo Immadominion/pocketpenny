@@ -13,7 +13,7 @@ export const telegramName = () => store.__telegram?.name;
 export function startTelegram() {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   if (!token || store.__telegram) return;
-  if (!/^\d+:[\w-]{30,}$/.test(token)) return console.error("pennywise on telegram: TELEGRAM_BOT_TOKEN is not a bot token, so Pennywise is not on Telegram.");
+  if (!/^\d+:[\w-]{30,}$/.test(token)) return console.error("pocketpenny on telegram: TELEGRAM_BOT_TOKEN is not a bot token, so Pocketpenny is not on Telegram.");
   store.__telegram = { started: true };
   // the number before the colon is the bot's public id
   void listen(createApi(token), createApi(token, 1), token.split(":")[0]);
@@ -24,7 +24,7 @@ async function listen(api: Api, ask: Api, id: string) {
   const NEXT = "telegram", UNREAD = `telegram ${id} unread`;
   const { names } = members();
   const bot = createBot(accounts(), api, keep(), { me: telegramName, kind: `telegram ${id} chat`, app: SITE_URL.startsWith("https://") ? SITE_URL + APP_URL : undefined, names, site: SITE_URL, open: OPEN });
-  const read = (u: Update) => bot.receive(u).catch((e) => console.error("pennywise on telegram:", e instanceof Error ? e.message : "failed"));
+  const read = (u: Update) => bot.receive(u).catch((e) => console.error("pocketpenny on telegram:", e instanceof Error ? e.message : "failed"));
   let ready = false, after = keep().get<number>(NEXT, id), trouble = 0;
 
   for (;;) {
@@ -37,10 +37,10 @@ async function listen(api: Api, ask: Api, id: string) {
         ] });
         await ask("setMyCommands", { commands: [{ command: "pay", description: "Pay someone here" }], scope: { type: "all_group_chats" } });
         // whatever it was called when it was made. Telegram only allows this now and then, so only when it differs
-        if (me.first_name !== SITE_NAME) await ask("setMyName", { name: SITE_NAME }).catch((e) => console.warn(`pennywise on telegram: it is still called ${me.first_name}: ${(e as Error).message}`));
-        if (me.can_join_groups === false) console.warn("pennywise on telegram: this bot may not join groups. @BotFather can change that with /setjoingroups.");
-        if (me.can_read_all_group_messages) console.warn("pennywise on telegram: this bot is sent everything people say in its groups. @BotFather can stop that with /setprivacy.");
-        console.log(`pennywise on telegram: https://t.me/${me.username}`);
+        if (me.first_name !== SITE_NAME) await ask("setMyName", { name: SITE_NAME }).catch((e) => console.warn(`pocketpenny on telegram: it is still called ${me.first_name}: ${(e as Error).message}`));
+        if (me.can_join_groups === false) console.warn("pocketpenny on telegram: this bot may not join groups. @BotFather can change that with /setjoingroups.");
+        if (me.can_read_all_group_messages) console.warn("pocketpenny on telegram: this bot is sent everything people say in its groups. @BotFather can stop that with /setprivacy.");
+        console.log(`pocketpenny on telegram: https://t.me/${me.username}`);
         store.__telegram!.name = me.username;
         // from here on people can show their Telegram username, and be asked for by it
         names.asks("telegram", async (uid) => (await calledNow(ask, Number(uid)))?.username);
@@ -62,8 +62,8 @@ async function listen(api: Api, ask: Api, id: string) {
       }
     } catch (e) {
       const code = e instanceof TelegramSaid ? e.code : 0;
-      if (code === 401 || code === 404) return console.error("pennywise on telegram: Telegram does not know this token, so Pennywise is not on Telegram.");
-      if (trouble++ === 0) console.error(code === 409 ? "pennywise on telegram: another server is using this token. Only one can." : `pennywise on telegram: ${e instanceof Error ? e.message : "no answer"}`);
+      if (code === 401 || code === 404) return console.error("pocketpenny on telegram: Telegram does not know this token, so Pocketpenny is not on Telegram.");
+      if (trouble++ === 0) console.error(code === 409 ? "pocketpenny on telegram: another server is using this token. Only one can." : `pocketpenny on telegram: ${e instanceof Error ? e.message : "no answer"}`);
       await pause(Math.min(2 ** trouble, 30));
     }
   }

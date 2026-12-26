@@ -140,7 +140,7 @@ export function PostNews() {
   if (!view.x || !me.newPosts) return null;
   return <News title="You can pay with a post" saw="saw posts">&ldquo;@{view.x} send $5 to @them&rdquo;. Up to {usd(me.postsUpTo)} a day. <Link href="/app/you#chats" className="font-semibold text-ink underline underline-offset-2">Change that</Link></News>;
 }
-/** Her own account on X. Only whoever opened Pennywise sees this. */
+/** Her own account on X. Only whoever opened Pocketpenny sees this. */
 function Penny({ name, lost }: { name?: string; lost?: true }) {
   const { act } = useMine(), [sure, setSure] = useState(false);
   const go = () => window.location.assign("/api/in/x?penny");

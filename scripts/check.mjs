@@ -1,4 +1,4 @@
-/* Looks at a live Pennywise from outside, the way a visitor and a chat app would:
+/* Looks at a live Pocketpenny from outside, the way a visitor and a chat app would:
      npm run check -- https://its.address
    It only reads. What it sends is a text from a made-up site, and one that pretends to come
    from iMessage. Both have to be turned away. */

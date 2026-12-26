@@ -14,7 +14,7 @@ export const centsOf = (s: string): Cents => {
 };
 /** "5 pennies", "5 cents", "5p", "50¢" and "a penny" */
 const PENNIES = /(^|[\s,])(?:(\d{1,5})\s?(?:pennies|pennys|cents?|p|c|¢)|(?:a|one|1)\s?penny)(?=$|[\s,.!?])/i;
-/** Something the box should not guess about: more than one person, a question, a yes. Pennywise answers those. */
+/** Something the box should not guess about: more than one person, a question, a yes. Pocketpenny answers those. */
 const TALK = /\b(and|each|both|everyone|split|yes|no|cancel|how|what|when|who|why|balance|help)\b|\?/i;
 const OFTEN = /\b(?:every\s+(week|month)|(week|month)ly)\b/i;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

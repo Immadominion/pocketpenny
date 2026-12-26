@@ -115,7 +115,7 @@ export type Me = {
   practised?: number;
   /** the address money can come in by, once they asked for one */
   door?: string;
-  /** the one who opened Pennywise, who may bring in as many as there is room for */
+  /** the one who opened Pocketpenny, who may bring in as many as there is room for */
   first?: true;
   /** how many people they brought in, and how many of those by a link that asks for money */
   brought?: number;
@@ -206,7 +206,7 @@ export function createAccounts(money: Money, keep: Keep) {
   const watchers: ((s: Member) => void)[] = [];
   const setAside: ((s: Member, h: Held) => void)[] = [];
   const landings: ((s: Member, p: Sent) => void)[] = [], listening: ((s: Member, n: News) => void)[] = [];
-  const tellAll = <A extends unknown[]>(all: ((...a: A) => void)[], ...a: A) => { for (const tell of all) try { tell(...a); } catch (e) { console.error("pennywise:", e); } };
+  const tellAll = <A extends unknown[]>(all: ((...a: A) => void)[], ...a: A) => { for (const tell of all) try { tell(...a); } catch (e) { console.error("pocketpenny:", e); } };
   const news = (s: Member, n: News) => tellAll(listening, s, n);
 
   // ---------- written down ----------
@@ -219,8 +219,8 @@ export function createAccounts(money: Money, keep: Keep) {
       const now = [...changed];
       changed.clear();
       for (const c of now) {
-        try { save(c); } catch (e) { console.error("pennywise: could not write an account down:", e); }
-        for (const tell of watchers) try { tell(c); } catch (e) { console.error("pennywise:", e); }
+        try { save(c); } catch (e) { console.error("pocketpenny: could not write an account down:", e); }
+        for (const tell of watchers) try { tell(c); } catch (e) { console.error("pocketpenny:", e); }
       }
     });
     changed.add(s);
@@ -419,7 +419,7 @@ export function createAccounts(money: Money, keep: Keep) {
     s.work = s.work.then(async () => {
       for (let wait = 1_000; ; wait = Math.min(wait * 2, 60_000)) {
         try { await carryAll(s, job, byFace, again); break; }
-        catch (e) { console.error("pennywise:", e); }
+        catch (e) { console.error("pocketpenny:", e); }
         await new Promise((r) => setTimeout(r, wait));
       }
       s.jobs = s.jobs.filter((j) => j !== job);
@@ -594,7 +594,7 @@ export function createAccounts(money: Money, keep: Keep) {
     if (via) h.via = via;
     add(s, { id: s.nextLine++, kind: "money", dir: "out", at: h.at, name: shown(h.to), cents: h.cents, note: h.note, status: "held", to: h.to, code: h.code });
     // by then it is on disk
-    queueMicrotask(() => { for (const tell of setAside) try { tell(s, h); } catch (e) { console.error("pennywise:", e); } });
+    queueMicrotask(() => { for (const tell of setAside) try { tell(s, h); } catch (e) { console.error("pocketpenny:", e); } });
   }
 
   /** Somebody claimed it. From here on it is a payment like any other: on disk before anything is signed, and signed once.

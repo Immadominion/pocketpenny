@@ -20,7 +20,7 @@ export async function retry<T>(what: string, seconds: number, fn: () => Promise<
     try { return await fn(); }
     catch (e) {
       if (isFinal(e) || Date.now() > giveUp) throw e;
-      console.warn(`pennywise: ${what}, try ${i}: ${(e as Error).message}`);
+      console.warn(`pocketpenny: ${what}, try ${i}: ${(e as Error).message}`);
       await pause(Math.min(1_000 * i, 5_000));
     }
   }

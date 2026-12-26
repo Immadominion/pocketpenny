@@ -14,7 +14,7 @@ export async function register() {
     }
     catch (e) {
       // without its file we could only answer with errors. Stopping lets the host try again.
-      console.error("pennywise:", e instanceof Error ? e.message : e);
+      console.error("pocketpenny:", e instanceof Error ? e.message : e);
       process.exit(1);
     }
     (await import("./lib/telegram/live")).startTelegram();

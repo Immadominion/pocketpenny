@@ -37,7 +37,7 @@ export function startX() {
   store.__x?.stop();
   const keys = keysOf("x"), penny = kept();
   if (!keys || !penny) return;
-  if (penny.lost) return console.error("pennywise on x: Penny's account has to be connected again, on the You page.");
+  if (penny.lost) return console.error("pocketpenny on x: Penny's account has to be connected again, on the You page.");
   let on = true, nap: NodeJS.Timeout | undefined, wake: (() => void) | undefined;
   store.__x = { stop() { on = false; clearTimeout(nap); wake?.(); store.__x = undefined; } };
   const wait = (ms: number) => new Promise<void>((r) => { wake = r; nap = setTimeout(r, ms); nap.unref(); });
@@ -46,7 +46,7 @@ export function startX() {
   void (async () => {
     const api = createApi({ keys, pass: () => { const p = kept(); return p && (JSON.parse(unsealed(p.box)) as Pass); }, keepPass: (p) => change({ box: sealed(JSON.stringify(p)) }) });
     const bot = createBot({ accounts: accounts(), names: members().names, api, keep: keep(), me: { id: penny.id, name: penny.name }, renamed: (name) => change({ name }), on: () => on });
-    console.log("pennywise on x: reading what people post to Penny");
+    console.log("pocketpenny on x: reading what people post to Penny");
     accounts().warmUp();
     for (let n = 1, trouble = 0; on; n++) {
       let rest = 20_000;
@@ -58,15 +58,15 @@ export function startX() {
         if (!on) return;
         if (e instanceof Lost) {
           change({ lost: true });
-          console.error("pennywise on x: X wants Penny's account connected again, on the You page. Until then nobody can pay with a post.");
+          console.error("pocketpenny on x: X wants Penny's account connected again, on the You page. Until then nobody can pay with a post.");
           return store.__x?.stop();
         }
         const said = e instanceof XSaid ? e : undefined;
-        if (trouble++ === 0) console.error(`pennywise on x: ${said?.message ?? "failed"}${said?.code === 402 ? ". Add credit at console.x.com" : ""}`);
+        if (trouble++ === 0) console.error(`pocketpenny on x: ${said?.message ?? "failed"}${said?.code === 402 ? ". Add credit at console.x.com" : ""}`);
         // out of credit, or something that will not mend by itself: no hurry
         rest = said?.until ? Math.min(Math.max(said.until - Date.now(), 5_000), 900_000) : said && said.code >= 400 && said.code < 500 && said.code !== 429 ? 600_000 : Math.min(20_000 * 2 ** trouble, 600_000);
       }
       await wait(rest);
     }
-  })().catch((e) => console.error("pennywise on x:", e instanceof Error ? e.name : "failed"));
+  })().catch((e) => console.error("pocketpenny on x:", e instanceof Error ? e.name : "failed"));
 }

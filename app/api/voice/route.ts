@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   try { voices().put(s, lineOf(req), type, sound); }
   catch (e) {
     if (isNo(e)) return no(422, e.message);
-    console.error("pennywise:", e);
+    console.error("pocketpenny:", e);
     return no(503, "failed");
   }
   return NextResponse.json({ ok: true }, { headers: HEADERS });

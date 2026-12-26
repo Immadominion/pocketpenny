@@ -68,7 +68,7 @@ export function createRepeats(accounts: Accounts, keep: Keep) {
     for (const [id, r] of [...all]) {
       if (r.next > now) continue;
       try { go(id, r, now); }
-      catch (e) { console.warn(`pennywise: a payment that repeats: ${(e as Error).message}`); }
+      catch (e) { console.warn(`pocketpenny: a payment that repeats: ${(e as Error).message}`); }
     }
   }
 

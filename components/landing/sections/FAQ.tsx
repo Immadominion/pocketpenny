@@ -8,7 +8,7 @@ import { listed } from "../marks";
 
 type Row = { q: string; a: string; act: Act; mouth: Mouth };
 const faqs = (on: string[]): Row[] => [
-  { q: "Do they need Pennywise first?", a: "No. They sign in with the username you typed, and the money is there.", act: "cheer", mouth: "grin" },
+  { q: "Do they need Pocketpenny first?", a: "No. They sign in with the username you typed, and the money is there.", act: "cheer", mouth: "grin" },
   { q: "Where is the money until then?", a: "In your own account, set aside. Call it back any time. After 7 days it comes back by itself.", act: "point", mouth: "smile" },
   { q: "What if somebody else gets the link?", a: "The link opens nothing alone. Only whoever has that username can claim it.", act: "shrug", mouth: "smirk" },
   { q: "Which apps work today?", a: `${on.length ? `${listed(on)}. The others are` : "They are"} switched on one at a time.`, act: "point", mouth: "smile" },

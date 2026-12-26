@@ -32,7 +32,7 @@ function All() {
   const save = () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([sheetOf(money)], { type: "text/csv" }));
-    a.download = "pennywise.csv";
+    a.download = "pocketpenny.csv";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1_000);
   };

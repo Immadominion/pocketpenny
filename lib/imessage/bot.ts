@@ -1,4 +1,4 @@
-/* Pennywise on iMessage. What is the same in every chat app is in lib/chat/chats.ts. This
+/* Pocketpenny on iMessage. What is the same in every chat app is in lib/chat/chats.ts. This
    part knows what a text there looks like, and what can go wrong with one.
 
    There is nothing to press in a text, so a yes is typed. It approves a payment only if
@@ -71,7 +71,7 @@ export function createBot(accounts: Accounts, api: Api, keep: Keep, { ours, app,
   const TEXT = "imessage text", OURS = "imessage sent", NUMBER = "imessage number", last = new Map<string, number>();
   // only our own words: anything else could quote a number
   const why = (e: unknown) => (e instanceof SendblueSaid ? e.message : e instanceof Error ? e.name : "failed");
-  const oops = (e: unknown) => console.error("pennywise on imessage:", why(e));
+  const oops = (e: unknown) => console.error("pocketpenny on imessage:", why(e));
 
   const way: Way<string> = {
     via: "imessage", app: "iMessage",
@@ -127,7 +127,7 @@ export function createBot(accounts: Accounts, api: Api, keep: Keep, { ours, app,
     if (!sent?.text || !sent.handle || sent.owed) return;
     const fate = await api.fate(sent.handle).catch(() => "going" as const);
     if (fate === "going" && n + 1 < waits.length) return later(chat, place, n + 1);
-    if (fate === "lost") console.error(`pennywise on imessage: a text did not arrive${sent.again ? ", twice" : ""}.`);
+    if (fate === "lost") console.error(`pocketpenny on imessage: a text did not arrive${sent.again ? ", twice" : ""}.`);
     if (fate === "lost" && !sent.again) return onceMore(chat, place, sent);
     keep.put(OURS, id, (fate === "hushed" ? { ...sent, owed: true } : { handle: sent.handle }) satisfies Ours);
   }

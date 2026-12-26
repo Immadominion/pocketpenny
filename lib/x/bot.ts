@@ -94,7 +94,7 @@ export function createBot({ accounts, names, api, keep, me, renamed, on = () => 
     work = work.then(() => api.reply(p.id, text, `pennywise-${me.id}-${p.id}`, [...new Set(without)])).catch((e) => {
       if (now() - quiet < 10 * MINUTE) return;
       quiet = now();
-      console.warn(`pennywise on x: could not answer a post: ${e instanceof XSaid ? e.message : "failed"}`);
+      console.warn(`pocketpenny on x: could not answer a post: ${e instanceof XSaid ? e.message : "failed"}`);
     });
   }
 
@@ -109,7 +109,7 @@ export function createBot({ accounts, names, api, keep, me, renamed, on = () => 
       write(first, { by: p.by.id, at: p.at, post: p.id, step: "no" });
       s.me.unpaid = { why, at: now() };
       accounts.say(s, `Your post on X paid nobody. ${why}`);
-      answer({ id: p.id, by: p.by.id, named: p.named }, "That one didn't go. Your Pennywise says why.");
+      answer({ id: p.id, by: p.by.id, named: p.named }, "That one didn't go. Your Pocketpenny says why.");
     };
     if (!handle) return nope("I can't read that username.");
     const them = await names.whose(handle);
@@ -158,15 +158,15 @@ export function createBot({ accounts, names, api, keep, me, renamed, on = () => 
 
     const s = names.byUid("x", p.by.id), age = now() - p.at;
     if (age > OVER) return no();
-    if (!s) return no(strangers(p.by.id, now()) ? undefined : "You need a Pennywise first. The link's in my bio.");
-    if (s.me.posts !== p.by.id) return no("Paying with a post is off for this X. Turn it on in your Pennywise first.");
+    if (!s) return no(strangers(p.by.id, now()) ? undefined : "You need a Pocketpenny first. The link's in my bio.");
+    if (s.me.posts !== p.by.id) return no("Paying with a post is off for this X. Turn it on in your Pocketpenny first.");
     if ("no" in r) return no({
       how: `I didn't get all of that, so I sent nothing. ${TRY}`, who: `Who gets it? ${TRY}`, amount: `How much, in dollars or pennies? ${TRY}`,
       us: "That's me. Pick somebody else.", you: "That's you. Pick somebody else.", nobody: `I can't find ${r.name} on X, so I sent nothing.`,
     }[r.no]);
     if (age > FRESH) return no("I was away. Post it again if you still want it.");
     // without knowing what a post was before, an edit would pay a second time
-    if (!p.was?.includes(p.id)) { console.error("pennywise on x: X does not say whether a post was edited, so nothing is paid."); return no("I can't tell if that was edited, so I sent nothing."); }
+    if (!p.was?.includes(p.id)) { console.error("pocketpenny on x: X does not say whether a post was edited, so nothing is paid."); return no("I can't tell if that was edited, so I sent nothing."); }
     await pay(p, first, s, r.order);
   }
 
@@ -210,7 +210,7 @@ export function createBot({ accounts, names, api, keep, me, renamed, on = () => 
         const p = postIn(raw, got.people);
         if (p) { found.set(id, p); continue; }
         met.add(id);
-        if (!odd) console.error("pennywise on x: a post came without what we need to read it. X may have changed something.");
+        if (!odd) console.error("pocketpenny on x: a post came without what we need to read it. X may have changed something.");
         odd = true;
       }
       page = got.next;
@@ -220,7 +220,7 @@ export function createBot({ accounts, names, api, keep, me, renamed, on = () => 
     for (const [id, p] of [...found].sort(([a], [b]) => (BigInt(a) < BigInt(b) ? -1 : 1))) {
       if (!on()) return;
       met.add(id);
-      await take(p).catch((e) => console.error("pennywise on x:", e instanceof Error && !(e instanceof XSaid) ? e.name : "failed"));
+      await take(p).catch((e) => console.error("pocketpenny on x:", e instanceof Error && !(e instanceof XSaid) ? e.name : "failed"));
     }
     if (seen !== last || !keep.get(K, "after")) keep.put(K, "after", { id: seen });
     if (met.size > 5_000) for (const id of [...met].slice(0, 2_500)) met.delete(id);

@@ -19,7 +19,7 @@ test("what was put is still there after the process is killed, and a second serv
     const both = run(file, `
       const { spawnSync } = await import("node:child_process");
       const second = spawnSync(process.execPath, ["--input-type=module", "-e", ${JSON.stringify(`import { onDisk } from ${JSON.stringify(import.meta.resolve("./keep.ts"))}; onDisk(${JSON.stringify(file)});`)}], { encoding: "utf8" });
-      console.log(second.status, /another Pennywise is using/.test(second.stderr));`);
+      console.log(second.status, /another Pocketpenny is using/.test(second.stderr));`);
     assert.equal(both.stdout.trim(), "1 true");
   } finally { rmSync(dir, { recursive: true }); }
 });

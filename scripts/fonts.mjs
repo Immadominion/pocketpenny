@@ -28,10 +28,10 @@ async function fetchFont([name, path, sum]) {
 await mkdir(TO, { recursive: true });
 const done = await Promise.allSettled(FONTS.map(fetchFont));
 const missing = done.filter((d) => d.status === "rejected"), came = done.filter((d) => d.value).length;
-if (came) console.log(`pennywise: ${came} fonts fetched from Fontshare`);
-for (const m of missing) console.error("pennywise:", m.reason.message);
+if (came) console.log(`pocketpenny: ${came} fonts fetched from Fontshare`);
+for (const m of missing) console.error("pocketpenny:", m.reason.message);
 if (missing.length) {
   const go = process.argv.includes("--if-you-can");
-  console.error(go ? "pennywise: going on without them. Everything works, in the system's letters." : "pennywise: the fonts are not all here, so this stops.");
+  console.error(go ? "pocketpenny: going on without them. Everything works, in the system's letters." : "pocketpenny: the fonts are not all here, so this stops.");
   if (!go) process.exit(1);
 }

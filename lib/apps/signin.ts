@@ -91,7 +91,7 @@ export async function finish(app: AppId, site: string, keys: Keys, back: Back, h
 export async function signedIn(app: AppId, site: string, keys: Keys, back: Back, hold: string | undefined, go: typeof fetch = fetch): Promise<(Json & { who: Json }) | null> {
   const d = DOORS[app]!, [left, state, word] = hold?.split(".") ?? [];
   if (!back.code || !back.state || !state || !word || left !== app || !same(back.state, state)) return null;
-  const about = { Accept: "application/json", "User-Agent": "Pennywise" };
+  const about = { Accept: "application/json", "User-Agent": "Pocketpenny" };
   const json = async (what: string, url: string, init: RequestInit): Promise<Json> => {
     // no error here says more than the number, because the rest may hold a key
     const res = await go(url, { ...init, redirect: "error", signal: AbortSignal.timeout(10_000) }).catch(() => { throw new Error(`${app} ${what}: no answer`); });

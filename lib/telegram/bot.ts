@@ -1,4 +1,4 @@
-/* Pennywise in Telegram, in a private chat. What it does in a group is in group.ts, and
+/* Pocketpenny in Telegram, in a private chat. What it does in a group is in group.ts, and
    what is the same in every chat app is in lib/chat/chats.ts. This part knows
    Telegram: its messages, its buttons, and who somebody is there.
 
@@ -137,7 +137,7 @@ export function createBot(accounts: Accounts, api: Api, keep: Keep, { app, kind 
       if (!tooOften(`${id}`) && await greet(c, null)) accounts.told(by, h.id);
     });
   }
-  if (names) accounts.whenHeld((s, h) => { if (h.to.app === "telegram") void tellThem(s, h).catch((e) => console.error("pennywise on telegram:", way.why(e))); });
+  if (names) accounts.whenHeld((s, h) => { if (h.to.app === "telegram") void tellThem(s, h).catch((e) => console.error("pocketpenny on telegram:", way.why(e))); });
 
   /** Settles once whatever they sent has been dealt with. */
   function receive(u: Update): Promise<void> {

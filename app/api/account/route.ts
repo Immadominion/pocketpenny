@@ -69,7 +69,7 @@ export function GET(req: NextRequest) {
     // a username they just showed us goes on their account
     redeemed(req, s);
     // behind the reply: what came in is told the next time the page asks
-    void members().fetch(s, req.nextUrl.searchParams.has("watch") ? 4_000 : 10_000).catch((e) => console.warn(`pennywise: looking for money: ${(e as Error).message}`));
+    void members().fetch(s, req.nextUrl.searchParams.has("watch") ? 4_000 : 10_000).catch((e) => console.warn(`pocketpenny: looking for money: ${(e as Error).message}`));
   }
   return answer(req, s);
 }
@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
     // these are for their eyes, in our words
     if (isNo(e)) return no(422, e.message);
     if (isBusy(e)) return no(429, "busy");
-    console.error("pennywise:", e);
+    console.error("pocketpenny:", e);
     return no(503, "failed");
   }
 }
@@ -239,7 +239,7 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       return done();
     case "saw why": m.sawWhy(s); return done();
     case "saw posts": m.sawPosts(s); return done();
-    // only whoever opened Pennywise gave Penny her account on X
+    // only whoever opened Pocketpenny gave Penny her account on X
     case "penny off": if (s.me.first) { a.hear(s); disconnectPenny(); } return done();
 
     case "practice money": m.practice(s); return done();

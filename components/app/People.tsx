@@ -34,7 +34,7 @@ function Everybody() {
         <img src="/things/envelope.webp" alt="" width={72} height={72} />
         <div>
           <h2 className="font-display text-[26px] font-semibold leading-tight tracking-[-0.02em]">Somebody new</h2>
-          <p className="mt-1.5 max-w-[30ch] text-[16px] leading-snug text-ink/60">Their username is enough. They don&apos;t need Pennywise yet.</p>
+          <p className="mt-1.5 max-w-[30ch] text-[16px] leading-snug text-ink/60">Their username is enough. They don&apos;t need Pocketpenny yet.</p>
         </div>
         <button type="button" onClick={() => payNext("new")} className="btn">Pay a username</button>
         <button type="button" onClick={() => open("invite")} className="quiet">Or just bring them in</button>

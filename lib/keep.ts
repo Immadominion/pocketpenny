@@ -35,7 +35,7 @@ export function onDisk(file: string): Keep {
       COMMIT;`);
   } catch (e) {
     db.close();
-    throw /locked|busy/i.test(String(e)) ? new Error(`another Pennywise is using ${file}. Only one can.`) : e;
+    throw /locked|busy/i.test(String(e)) ? new Error(`another Pocketpenny is using ${file}. Only one can.`) : e;
   }
   const get = db.prepare("SELECT value FROM kept WHERE kind = ? AND id = ?");
   const all = db.prepare("SELECT id, value FROM kept WHERE kind = ?");
@@ -63,7 +63,7 @@ export function inMemory(): Keep {
 
 function openHome(): Keep {
   if (process.env.RAILWAY_ENVIRONMENT_ID && HOME === process.cwd())
-    console.warn("pennywise: this service has no volume, so everything is forgotten on the next deploy. Add one, at any path.");
+    console.warn("pocketpenny: this service has no volume, so everything is forgotten on the next deploy. Add one, at any path.");
   const keep = onDisk(join(HOME, "pennywise.db"));
   sameMoney(keep, MODE);
   return keep;

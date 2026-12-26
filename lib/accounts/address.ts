@@ -23,6 +23,6 @@ export function whoIsAsking(headers: Headers): string | undefined {
   if (said) return nameless(household(said));
   if (!warned && process.env.NEXT_PUBLIC_SITE_URL?.startsWith("https")) {
     warned = true;
-    console.warn("pennywise: nobody says who is asking, so one person can use up everybody's tries. Set PENNYWISE_ADDRESS_HEADER to the header your host puts the visitor's address in.");
+    console.warn("pocketpenny: nobody says who is asking, so one person can use up everybody's tries. Set PENNYWISE_ADDRESS_HEADER to the header your host puts the visitor's address in.");
   }
 }

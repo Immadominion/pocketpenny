@@ -111,7 +111,7 @@ test("three mails an hour to one address, whoever asks, and ten from one asker",
   assert.equal(sent.length, 13);
 });
 test("mail that does not go out says so to them, and says no address to the log", async () => {
-  const send = byResend("a key", "Pennywise <hello@pennywise.test>", (async () => new Response("leo@example.com is wrong", { status: 422 })) as unknown as typeof fetch);
+  const send = byResend("a key", "Pocketpenny <hello@pennywise.test>", (async () => new Response("leo@example.com is wrong", { status: 422 })) as unknown as typeof fetch);
   await assert.rejects(send("leo@example.com", "123456"), (e: Error) => e.message === "status 422");
   await assert.rejects(createMail(send).ask(leo, "a"), refused(/can't send mail/));
 });

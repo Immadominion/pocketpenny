@@ -19,7 +19,7 @@ async function news() {
 // a browser wants something shown for every knock, even with nothing to say
 async function show() {
   const items = await news();
-  const said = items.length ? items : [{ title: "Pennywise", body: "Something happened in your account.", to: "/app" }];
+  const said = items.length ? items : [{ title: "Pocketpenny", body: "Something happened in your account.", to: "/app" }];
   await Promise.all(said.map((n) => self.registration.showNotification(n.title, {
     body: n.body, icon: "/icon.png", badge: "/icon.png", tag: n.at ? String(n.at) : "pennywise", data: { to: n.to },
   })));

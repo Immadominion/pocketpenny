@@ -270,7 +270,7 @@ test("asking Sendblue: no answer is not a yes, and not being allowed to ask is n
   const deaf = linked({}, { fate: async () => { throw new SendblueSaid(503, "status: 503"); } });
   await deaf.text("send dad 5");
   await deaf.text("yes");
-  assert.deepEqual([deaf.paid, deaf.last(), lines], [[], "Still waiting: $5 to Dad. Send it?", ["pennywise on imessage: status: 503"]]);
+  assert.deepEqual([deaf.paid, deaf.last(), lines], [[], "Still waiting: $5 to Dad. Send it?", ["pocketpenny on imessage: status: 503"]]);
   const plain = linked({}, { fate: async () => null, since: async () => null });
   await plain.text("send dad 5");
   await plain.text("yes");
@@ -300,7 +300,7 @@ test("a text that never arrived goes once more, and a yes is then to that one", 
   u.drop("hi");
   for (let i = 0; i < 12; i++) { for (const m of u.said) m.fate = "lost"; await soon(5); }
   assert.equal(u.said.length, 2);
-  assert.deepEqual(lines.splice(0), ["pennywise on imessage: a text did not arrive.", "pennywise on imessage: a text did not arrive.", "pennywise on imessage: a text did not arrive, twice."]);
+  assert.deepEqual(lines.splice(0), ["pocketpenny on imessage: a text did not arrive.", "pocketpenny on imessage: a text did not arrive.", "pocketpenny on imessage: a text did not arrive, twice."]);
   // not known yet at the first look
   const w = linked({}, {}, undefined, undefined, { waits: [5, 40] });
   wait(5_000);

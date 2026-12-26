@@ -22,7 +22,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ add
     return say(taken ? 200 : 404);
   } catch {
     // not even what went wrong: it could quote the text. They try again after this.
-    console.error("pennywise on imessage: could not write a text down");
+    console.error("pocketpenny on imessage: could not write a text down");
     return say(503);
   }
 }

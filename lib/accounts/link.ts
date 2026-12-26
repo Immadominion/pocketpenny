@@ -1,4 +1,4 @@
-/* One account in two places. The app shows a code, and whoever texts it to Pennywise
+/* One account in two places. The app shows a code, and whoever texts it to Pocketpenny
    from Telegram, or from iMessage, gets that chat joined to the account.
 
    A code works once, for ten minutes, and a new one replaces the old. There are
@@ -6,7 +6,7 @@
    hour, so guessing one that happens to be alive does not work.
 
    Anybody can send somebody else a link with a code in it. So a code only makes
-   Pennywise ask, and the chat moves when its owner says the account is theirs. */
+   Pocketpenny ask, and the chat moves when its owner says the account is theirs. */
 
 import { randomInt } from "node:crypto";
 import type { Keep } from "../keep.ts";

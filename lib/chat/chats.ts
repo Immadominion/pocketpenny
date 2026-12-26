@@ -1,4 +1,4 @@
-/* A private chat with Pennywise, whichever app it is in. It has no account of its
+/* A private chat with Pocketpenny, whichever app it is in. It has no account of its
    own: with a code from the app it becomes that account.
    This only carries words across: what they mean, and whether money may move, is
    decided in lib/brain like everywhere else. What differs from one chat app to the
@@ -70,7 +70,7 @@ export type Said = {
   /** typed by them, here and now: not a forward, not an edit */
   own: boolean;
   edited?: boolean;
-  /** an order to Pennywise itself, like /help */
+  /** an order to Pocketpenny itself, like /help */
   does?: "start" | "help" | "unlink";
   /** what they were answering, when the app says */
   to?: string;
@@ -128,7 +128,7 @@ const NO_CODE = "That code doesn't work. It lasts ten minutes and works once. Ge
 export function createChats<Id extends string | number, Who = unknown>(accounts: Accounts, keep: Keep, way: Way<Id>, { app, kind, open, greet }: { app?: string; kind: string; open?: boolean; greet?: (c: Chat<Id, Who>, m: Said) => Promise<boolean> }) {
   type C = Chat<Id, Who>;
   const chats = new Map<Id, C>();
-  const oops = (e: unknown) => console.error(`pennywise on ${way.via}:`, way.why(e));
+  const oops = (e: unknown) => console.error(`pocketpenny on ${way.via}:`, way.why(e));
 
   const live = (k: Kept<Id, Who>): C => ({ ...k, work: Promise.resolve(), queued: 0, recent: [], told: 0 });
   function chatOf(id: Id): C {
@@ -322,7 +322,7 @@ export function createChats<Id extends string | number, Who = unknown>(accounts:
 
     const s = await follow(c);
     if (!s && own && await greet?.(c, m)) return;
-    if (!s) return void await put(c, open ? OPEN : NOBODY, app ? { link: { text: "Open Pennywise", url: app } } : undefined);
+    if (!s) return void await put(c, open ? OPEN : NOBODY, app ? { link: { text: "Open Pocketpenny", url: app } } : undefined);
     const say = (line: string) => accounts.other(s, line, way.via);
     if (own && m.does === "unlink") {
       // what just happened is told here first, and how a payment ends has to be, too

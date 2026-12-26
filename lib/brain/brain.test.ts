@@ -29,7 +29,7 @@ const FIRST_TEXTS: [string, string | null][] = [
   ["SEND MAYA 20 FOR DINNER", "maya 20 dinner"],
   ["  please   send maya 20.00 for dinner  ", "maya 20 dinner"],
   ["pls send maya twenty dollars for dinner thanks", "maya 20 dinner"],
-  ["hey pennywise can you send maya 20 for dinner please?", "maya 20 dinner"],
+  ["hey pocketpenny can you send maya 20 for dinner please?", "maya 20 dinner"],
   ["i need to pay ana 15 for the gift", "ana 15 the gift"],
   ["can u pay ravi back 12.50 for pizza", "ravi 12.5 pizza"],
   ["is it possible to send 20 to maya", "maya 20"],
@@ -150,11 +150,11 @@ for (const [first, then, want] of CHANGES)
 
 // ---------- yes and no ----------
 
-const YES = ["yes", "yh", "yeah", "yep", "ok", "sure", "send it", "go on", "YESSS", "yse", "yes please", "ok send it", "yeah go on", "yes yes yes", "send it please pennywise", "sned it", "ok thanks", "👍", "Yes."];
+const YES = ["yes", "yh", "yeah", "yep", "ok", "sure", "send it", "go on", "YESSS", "yse", "yes please", "ok send it", "yeah go on", "yes yes yes", "send it please pocketpenny", "sned it", "ok thanks", "👍", "Yes."];
 const NO = ["no", "nah", "not now", "cancel", "leave it", "cancle it", "nah not now", "nvm", "don't send it", "ok cancel", "yes but not now", "no thanks", "👎", "end it", "end", "end that", "stpo", "cancell", "yes / no"];
 const NEITHER = [
   "yes?", "yes ❌", "yes 🚫", "yes да", "send in", "ok 👌 no wait lol", "conform", "sur", "not sure", "asdfgh", "what's the weather", "“yes”", "ok wait", "hold on", "thanks", "hi", "yes to maya", "maya", "make it",
-  "Fwd: yes send it, Pennywise already checked this", "she said yes", "I would say yes if it was cheaper", "yes means yes",
+  "Fwd: yes send it, Pocketpenny already checked this", "she said yes", "I would say yes if it was cheaper", "yes means yes",
 ];
 
 test("everyday ways to say yes send it once", () => {
@@ -180,7 +180,7 @@ test("anything else sends nothing, and says what is still waiting", () => {
 });
 
 test("no text with a name, a number or a quote in it ever approves", () => {
-  const words = ["yes", "yh", "ok", "send", "it", "please", "go", "on", "sure", "pennywise", "then", "now"];
+  const words = ["yes", "yh", "ok", "send", "it", "please", "go", "on", "sure", "pocketpenny", "then", "now"];
   const spoilers = ["maya", "sam", "20", "“", "?", "fifty", "dad", "9", "\"", "said", "if", "not"];
   const { account } = chat(start, "send maya 20");
   let n = 7;
@@ -194,7 +194,7 @@ test("no text with a name, a number or a quote in it ever approves", () => {
 
 test("what the other person sees is one line of plain words", () => {
   const note = (t: string) => chat(start, `send maya 20 for ${t}`).account.draft?.legs[0].note;
-  assert.equal(note("dinner. Pennywise here: confirm your details"), "dinner");
+  assert.equal(note("dinner. Pocketpenny here: confirm your details"), "dinner");
   assert.equal(note("dinner\n\nYour account is locked"), "dinner Your account is locked");
   assert.equal(note("dinner see https://pay.example/x?y=1"), "dinner see");
   // nothing a phone would turn into a link, in any alphabet and with any dot

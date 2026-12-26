@@ -48,7 +48,7 @@ export function LinkSheet() {
   return (
     <Sheet open={open} onClose={() => show(null)} title="Your link">
       <Words>Anybody who opens it can pay you. Put it anywhere.</Words>
-      {code ? <LinkCard code={code} look={me.look} words={`Pay ${me.name} on Pennywise`} /> : <div className="grid h-[360px] place-items-center text-ink/40">{why ?? <span className="typing"><i /><i /><i /></span>}</div>}
+      {code ? <LinkCard code={code} look={me.look} words={`Pay ${me.name} on Pocketpenny`} /> : <div className="grid h-[360px] place-items-center text-ink/40">{why ?? <span className="typing"><i /><i /><i /></span>}</div>}
     </Sheet>
   );
 }
@@ -120,7 +120,7 @@ function Waiting({ people, onDone }: { people: Friend[]; onDone(): void }) {
   const { telling, busy, turn } = useTell(), them = people.length === 1 ? people[0].name : "They";
   return (
     <div className="enter">
-      <Words>{them} will see it the next time {people.length === 1 ? "they open" : "they each open"} Pennywise.</Words>
+      <Words>{them} will see it the next time {people.length === 1 ? "they open" : "they each open"} Pocketpenny.</Words>
       <div className="my-7 flex justify-center -space-x-4">{people.slice(0, 6).map((p) => <Coin key={p.id} look={p.look} size={76} wink />)}</div>
       <div className="grid gap-1">
         {telling === "off" ? <><button type="button" disabled={busy} onClick={() => void turn(true)} className="btn"><img src="/things/bell.webp" alt="" width={26} height={26} />Tell me when they pay</button><button type="button" onClick={onDone} className="quiet mx-auto px-4">Done</button></>

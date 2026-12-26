@@ -1,6 +1,6 @@
 # Decisions
 
-Why Pennywise is built the way it is. The numbers were read back from the network on 23 and 24 December 2026, not copied from a script's output.
+Why Pocketpenny is built the way it is. The numbers were read back from the network on 23 and 24 December 2026, not copied from a script's output.
 
 ## 1. The account is a smart account, and only its owner's passkey owns it
 
@@ -154,6 +154,8 @@ Penny speaks from an account of her own, not from the one the app was made in. X
 ## 10. One file, one server
 
 Accounts, chats, codes and payments on their way are in one SQLite file, `pennywise.db`, using what Node already has. The secret sits beside it, or in `PENNYWISE_SEED`. Both files are readable only by the server's own user.
+
+**The app was called Pennywise until 26 December, and inside it still is.** Everybody's address and the number that stops a payment from going twice are made with that word, so changing it would cut people off from their money. It also names the second rule of every account on the network. The files, the cookies and the settings keep it too, so an account from yesterday still opens.
 
 - **The file stays locked** while a server runs. A second one waits ten seconds, says so, and stops.
 - **A file remembers which money it is for.** The server refuses to start on practice's file with real money, and the other way round.

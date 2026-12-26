@@ -118,7 +118,7 @@ async function start(more = {}) {
 }
 /** The plug, not a goodbye. */
 const stop = () => new Promise((r) => { server.once("exit", r); server.kill("SIGKILL"); });
-const open = async () => { for (const end = Date.now() + 170_000; !log.includes("pennywise: open, with"); await pause(300)) if (Date.now() > end) throw new Error(`not open: ${log.slice(-400)}`); };
+const open = async () => { for (const end = Date.now() + 170_000; !log.includes("pocketpenny: open, with"); await pause(300)) if (Date.now() > end) throw new Error(`not open: ${log.slice(-400)}`); };
 
 /** The ledger's word against ours, for every account. How many are wrong. */
 async function compare() {

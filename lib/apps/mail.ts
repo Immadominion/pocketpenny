@@ -25,7 +25,7 @@ export function createMail(send: (to: string, code: string) => Promise<void>) {
       try { await send(to.name, code); }
       catch (e) {
         all.delete(word);
-        console.warn(`pennywise: sending mail: ${(e as Error).message}`);
+        console.warn(`pocketpenny: sending mail: ${(e as Error).message}`);
         throw new No("I can't send mail right now. Try again in a minute.");
       }
       return word;
@@ -49,7 +49,7 @@ export type Mail = ReturnType<typeof createMail>;
 export const byResend = (key: string, from: string, go: typeof fetch = fetch) => async (to: string, code: string) => {
   const res = await go("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(10_000), redirect: "error",
-    body: JSON.stringify({ from, to: [to], subject: `${code} is your Pennywise code`, text: `${code}\n\nType it where you asked for it. It works for ten minutes.\n\nIf that wasn't you, leave it. Nothing happens without it.` }),
+    body: JSON.stringify({ from, to: [to], subject: `${code} is your Pocketpenny code`, text: `${code}\n\nType it where you asked for it. It works for ten minutes.\n\nIf that wasn't you, leave it. Nothing happens without it.` }),
   }).catch(() => { throw new Error("no answer"); });
   if (!res.ok) throw new Error(`status ${res.status}`);
 };

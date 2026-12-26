@@ -1,4 +1,4 @@
-/* What a phone needs to put Pennywise on its home screen. */
+/* What a phone needs to put Pocketpenny on its home screen. */
 
 import type { MetadataRoute } from "next";
 import { APP_URL, SITE_NAME } from "@/lib/site";

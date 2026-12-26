@@ -18,7 +18,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ app:
   if (!keys) return go(on);
   if (tooMany(req)) return new NextResponse("busy", { status: 429 });
   const q = req.nextUrl.searchParams;
-  const back = { code: q.get("code"), state: q.get("state") }, failed = (e: unknown) => { console.warn(`pennywise: signing in with ${(e as Error).message}`); return null; };
+  const back = { code: q.get("code"), state: q.get("state") }, failed = (e: unknown) => { console.warn(`pocketpenny: signing in with ${(e as Error).message}`); return null; };
   if (app === "x" && left?.endsWith(".penny")) {
     const said = s?.me.first ? await signedIn("x", SITE_URL, keys, back, left).catch(failed) : null, no = said ? connectPenny(said) : "penny";
     const res = go(`${APP_URL}/you${no ? `#not=${no}` : "#penny"}`);

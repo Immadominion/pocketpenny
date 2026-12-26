@@ -14,7 +14,7 @@ const KNOWN = new Set(
   balance left remaining account wallet limit rate euro euros dollar dollars buck bucks cent cents money cash
   ask request charge collect owe owes from last recent history payment payments today again waiting
   for to of on in at the a an my your his her their me i we you u he she they us
-  please pls plz thanks thank thx ty hi hello hey yo help then now go ahead pennywise every more less double half same
+  please pls plz thanks thank thx ty hi hello hey yo help then now go ahead pocketpenny every more less double half same
   because cos cuz coz but so if with about like maybe back some over off out another extra all
 `.split(/\s+/),
 );

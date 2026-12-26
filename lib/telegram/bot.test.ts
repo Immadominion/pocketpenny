@@ -70,7 +70,7 @@ test("a chat has no account of its own: it says where to get one, whatever is sa
   for (const words of ["/start", "hi", "send maya 20", "yes", "/unlink", "/start group"]) {
     await t.text(words);
     assert.match(t.last().text, /^I don't know you yet\. Ask a friend/, words);
-    assert.deepEqual(t.last().buttons, [{ text: "Open Pennywise", url: "https://pennywise.test/app" }]);
+    assert.deepEqual(t.last().buttons, [{ text: "Open Pocketpenny", url: "https://pennywise.test/app" }]);
   }
   assert.deepEqual([t.accounts.all().length, t.paid], [4, []]);
 });

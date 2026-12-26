@@ -146,7 +146,7 @@ test("above the limit it takes a face, and nobody is sent more than the most at 
 });
 
 test("a name that could be mistaken for a word, or for somebody else, is not taken", () => {
-  for (const name of ["Send", "Pennywise", "Yes", "Yas", "Stopp", "Same", "Sam Smith", "A", "Bob2", "Euro", "Sorry", "Dollar"]) assert.ok(nameTrouble(name), name);
+  for (const name of ["Send", "Pocketpenny", "Yes", "Yas", "Stopp", "Same", "Sam Smith", "A", "Bob2", "Euro", "Sorry", "Dollar"]) assert.ok(nameTrouble(name), name);
   // one letter away from a word of ours, or even a word that is a name as well
   for (const name of ["Sam", "Ann", "Sue", "May", "Hank", "Kay", "Everly", "Will", "Cash"]) assert.equal(nameTrouble(name), undefined, name);
   for (const name of ["Ada", "Ben", "Chidi", "José", "Zoë", "Omeziri", "D'Arcy", "Søren", "Олена"]) assert.equal(nameTrouble(name), undefined, name);
@@ -296,7 +296,7 @@ test("money left at a door over and over is not carried in every time", async (t
   assert.equal(times, 21, "the rest waits for an hour, not for a day");
 });
 
-test("one person brings in five, and the one who opened Pennywise as many as there is room for", async () => {
+test("one person brings in five, and the one who opened Pocketpenny as many as there is room for", async () => {
   const p = pretend({ most: 20 }), ada = join(p, p.m.first(), "Ada"), names = ["Ben", "Cyril", "Deborah", "Efua", "Farouk", "Gwen"];
   const [ben] = names.map((n) => join(p, p.m.invite(ada, n).code, n));
   const { code } = p.m.invite(ben, "Musa");

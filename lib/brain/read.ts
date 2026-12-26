@@ -150,7 +150,7 @@ const NO = ["no", "n", "nope", "nah", "na", "naa", "nay", "not now", "not yet", 
   "dont", "do not", "dont send", "dont send it", "dont send that", "do not send", "do not send it", "dont do it", "leave it", "leave that", "leave", "forget it", "forget that", "forget about it",
   "never mind", "nevermind", "nvm", "end", "end it", "end that", "end this", "scrap it", "scrap that", "skip it", "drop it", "changed my mind", "i changed my mind"];
 const HOLD = ["wait", "wait a sec", "wait a minute", "hold on", "hold on a sec", "hang on", "hang on a sec", "one sec", "one second", "one minute", "one moment", "give me a sec", "give me a minute"];
-const POLITE = ["please", "pls", "plz", "pennywise", "then", "thanks", "thank you", "thx", "ty", "now", "man", "mate", "actually", "but", "for now", "oh", "um", "hey"];
+const POLITE = ["please", "pls", "plz", "pocketpenny", "then", "thanks", "thank you", "thx", "ty", "now", "man", "mate", "actually", "but", "for now", "oh", "um", "hey"];
 
 const PHRASES = [["yes", YES], ["no", NO], ["hold", HOLD], ["", POLITE]] as const;
 
@@ -226,7 +226,7 @@ export function read(raw: string, people: Person[]): Reading {
     if (t.kind !== "word") return [];
     return [named[tokens.indexOf(t)] ? "NAME" : tidy(t.w)];
   });
-  const line = plain.filter((w, i) => w !== "pennywise" && !(i === 0 && /^(?:hey|hi|hello|yo|ok|so|and)$/.test(w) && plain.length > 2)).join(" ");
+  const line = plain.filter((w, i) => w !== "pocketpenny" && !(i === 0 && /^(?:hey|hi|hello|yo|ok|so|and)$/.test(w) && plain.length > 2)).join(" ");
 
   reading.later = LATER.test(words.join(" ")) || LATER_OUTSIDE_NOTE.test(line) || outside.some((t) => t.kind === "when");
   const asksPolitely = /^(?:please )?(?:can|could|will|would) (?:you|u|i|we)\b.*\b(?:send|pay|give|transfer)\b/.test(line);
@@ -388,7 +388,7 @@ export function cleanNote(s: string): string | undefined {
     .replace(/\S+/g, (word) => (couldBeLink(word) ? "" : word))
     .replace(/[\s.!?,]+$/, "")
     .replace(/[\s,]+(?:not|instead of|rather than|every|each)\s+.*$/i, "")
-    .replace(/(?:[\s,]+(?:please|pls|plz|thanks|thank you|thx|pennywise|instead|ok|okay|each|now))+$/i, "")
+    .replace(/(?:[\s,]+(?:please|pls|plz|thanks|thank you|thx|pocketpenny|instead|ok|okay|each|now))+$/i, "")
     .replace(/[\s.!?,]+$/, "")
     .trim();
   // shouting is for us, not for whoever reads the note

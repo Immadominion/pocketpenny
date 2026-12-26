@@ -391,7 +391,7 @@ export function ShareClaim({ held, small }: { held: Held; small?: boolean }) {
   const copy = () => void navigator.clipboard.writeText(words).then(() => setCopied(true), () => {});
   return (
     <div className={small ? "" : "mt-3"}>
-      {!small && <p className="mx-auto max-w-[40ch] text-balance text-[17px] leading-snug text-ink/60">{held.told ? `Pennywise told them on ${a.label}.` : paste ? `It's copied. Paste it to them on ${a.label}.` : "They don't know yet. Send them the link."}</p>}
+      {!small && <p className="mx-auto max-w-[40ch] text-balance text-[17px] leading-snug text-ink/60">{held.told ? `Pocketpenny told them on ${a.label}.` : paste ? `It's copied. Paste it to them on ${a.label}.` : "They don't know yet. Send them the link."}</p>}
       <div className={`flex flex-wrap gap-2 ${small ? "" : "mt-4 justify-center"}`}>
         {a.write && !held.told && <a href={a.write(held.to.name, words)} target="_blank" rel="noreferrer" onClick={held.to.app === "telegram" || held.to.app === "email" ? undefined : () => { copy(); setPaste(true); }} className="btn" data-size="s" data-kind={small ? "soft" : undefined}><AppMark app={held.to.app} size={22} className="-ml-1" />{small && paste ? "Now paste it" : "Tell them"}</a>}
         <button type="button" onClick={copy} className="btn" data-size="s" data-kind="soft">{copied && !paste ? <><CheckIcon className="h-4 w-4" />Copied</> : <>{small ? <LinkIcon className="h-4 w-4" /> : <CopyIcon className="h-4 w-4" />}Copy link</>}</button>

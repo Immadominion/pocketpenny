@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export function GET() {
   try { accounts(); }
   catch (e) {
-    console.error("pennywise:", e instanceof Error ? e.message : e);
+    console.error("pocketpenny:", e instanceof Error ? e.message : e);
     return NextResponse.json({ ok: false }, { status: 503 });
   }
   return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
