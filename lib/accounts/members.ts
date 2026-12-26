@@ -690,12 +690,14 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   /** They saw what they would get, and said yes. It lands at their door as dollars, and comes in from there like any other. */
   async function swap(s: Member, seen: Cents) {
     accounts.hear(s);
-    if (!s.wallet || !toSwap(s)) throw new No("There's nothing left to swap.");
+    const told = toSwap(s);
+    if (!s.wallet || !told) throw new No("There's nothing left to swap.");
     if (swapping.has(s.id)) throw new Busy();
     if (tooManySwaps(s.id)) throw new No("That's a lot of swaps. Try again in an hour.");
     swapping.add(s.id);
     try {
-      const got = await house.swapAt(s.wallet, seen).catch((e) => { console.warn(`pocketpenny: swapping: ${(e as Error).message}`); throw new No("It didn't swap. Your XLM is still there, so try again."); });
+      // the page may ask for more than we last told it, never for less: whoever only has a login could name any price
+      const got = await house.swapAt(s.wallet, Math.max(seen, told.cents)).catch((e) => { console.warn(`pocketpenny: swapping: ${(e as Error).message}`); throw new No("It didn't swap. Your XLM is still there, so try again."); });
       if (got == null) {
         const l = lying.get(s.id)!;
         lying.set(s.id, { ...l, cents: await house.worth(l.own), at: Date.now() });

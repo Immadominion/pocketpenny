@@ -317,6 +317,11 @@ test("XLM at somebody's door waits for them to swap it, and they hear of it once
   // the price fell since they looked
   price = 9;
   await assert.rejects(p.m.swap(ada, 200), (e: Error) => /price just moved/.test(e.message));
+  // the price falls behind our back, and somebody asks for next to nothing
+  price /= 2;
+  await assert.rejects(p.m.swap(ada, 1), (e: Error) => /price just moved/.test(e.message));
+  price *= 2;
+  await assert.rejects(p.m.swap(ada, 200), (e: Error) => /price just moved/.test(e.message));
   assert.equal(p.m.view(ada).swap?.cents, 180);
   await p.m.swap(ada, 180);
   assert.equal(p.m.view(ada).swap, undefined);
