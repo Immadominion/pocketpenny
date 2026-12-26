@@ -28,7 +28,7 @@ const posted = (by: Somebody, text: string, more: Record<string, unknown> = {}, 
   };
 };
 async function sees(w: World, ...posts: object[]) { w.feed.push(...posts); await w.bot.look(); await tick(); await done(w.p, ...w.p.accounts.all()); await tick(); await w.bot.said(); }
-const isOnX = (p: P, s: Member, who: Somebody) => assert.equal(p.m.names.take(s, { app: "x", name: who.name, uid: who.id }), undefined);
+const isOnX = (p: P, s: Member, who: Somebody) => assert.equal(p.m.names.take(s, { app: "x", name: who.name, uid: who.id }, true), undefined);
 /** Ada has $100 and showed us her X, so she can pay with a post. */
 async function ada(w: World, on = true) {
   const s = await rich(w.p, "Ada");
@@ -68,9 +68,9 @@ test("somebody who is not here yet has a week to come for it", async () => {
 
 test("it is on once they show us an X, only from that one, and off stays off", async () => {
   const w = world(), a = await ada(w);
-  assert.deepEqual([w.p.m.view(a).me.posts, w.p.m.view(a).me.newPosts], [true, true], "it came on by itself, so they hear that");
+  assert.deepEqual([w.p.m.view(a).me.posts, w.p.m.view(a).me.newPosts], ["ada_test", true], "it came on by itself, so they hear that");
   w.p.m.sawPosts(a);
-  assert.deepEqual([w.p.m.view(a).me.posts, w.p.m.view(a).me.newPosts], [true, undefined]);
+  assert.deepEqual([w.p.m.view(a).me.posts, w.p.m.view(a).me.newPosts], ["ada_test", undefined]);
   w.p.m.posts(a, false);
   assert.throws(() => w.p.m.posts(comes(w.p, "Cy"), true), refused(/Connect your X/));
   await sees(w, posted(ADA, "@heypocketpenny send $5 to @leo_test"));
@@ -81,15 +81,15 @@ test("it is on once they show us an X, only from that one, and off stays off", a
   // off is off, whichever they show us after that
   w.p.m.names.leave(a, { app: "x", name: "ada_test" });
   isOnX(w.p, a, ADA);
-  assert.equal(w.p.m.view(a).me.posts, false);
+  assert.equal(w.p.m.view(a).me.posts, undefined);
   w.p.m.posts(a, true);
-  assert.equal(w.p.m.view(a).me.posts, true);
+  assert.equal(w.p.m.view(a).me.posts, "ada_test");
   isOnX(w.p, a, BO);
   await sees(w, posted(BO, "@heypocketpenny send $5 to @leo_test"));
   assert.match(w.said[2].text, /off for this X/, "a second one does not pay");
   // turned on by nobody, it follows the X they have
   w.p.m.names.leave(a, { app: "x", name: "ada_test" });
-  assert.equal(w.p.m.view(a).me.posts, false);
+  assert.equal(w.p.m.view(a).me.posts, undefined);
   assert.deepEqual([w.p.orders.length, a.account.held.length, a.account.balance], [0, 0, 10_000]);
 });
 
@@ -107,6 +107,21 @@ test("an edit never pays again, but it can make an order right", async () => {
   assert.deepEqual(a.account.held.map((h) => h.cents), [500, 300]);
   await sees(w, posted(ADA, "@heypocketpenny send $2 to @bo_test", { edit_history_tweet_ids: undefined }));
   assert.equal(a.account.held.length, 2, "X does not say what it was before, so it pays nobody");
+});
+
+test("a link that puts somebody else's X on an account does not let it spend", async () => {
+  const w = world(), a = await rich(w.p, "Ada"), theirs = () => w.p.m.names.ticket({ app: "x", name: BO.name, uid: BO.id });
+  // however it got there: "that's me" by mistake, or an account opened from the link
+  w.p.m.names.redeem(a, theirs());
+  assert.deepEqual([a.me.handles?.length, a.me.posts], [1, undefined]);
+  await sees(w, posted(BO, "@heypocketpenny send $5 to @leo_test"));
+  assert.deepEqual([a.account.held.length, a.account.balance], [0, 10_000]);
+  w.p.m.names.leave(a, { app: "x", name: BO.name });
+  assert.equal(comes(w.p, "Cy", { ticket: theirs() }).me.posts, undefined);
+  // the same from their own browser, where they signed in to X themselves
+  assert.equal(comes(w.p, "Dee", { ticket: w.p.m.names.ticket({ app: "x", name: "dee_test", uid: "77" }), here: true }).me.posts, "77");
+  w.p.m.names.redeem(a, w.p.m.names.ticket({ app: "x", name: ADA.name, uid: ADA.id }), true);
+  assert.equal(a.me.posts, ADA.id);
 });
 
 test("they pick how much posts can send, and their limit for everything still counts", async () => {

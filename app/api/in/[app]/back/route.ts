@@ -31,6 +31,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ app:
   hold(req, res, "back", null);
   if (!proved) return res;
   const ticket = m.names.ticket(proved);
-  if (s) m.names.redeem(s, ticket); else hold(req, res, "in", ticket);
+  if (s) m.names.redeem(s, ticket, true); else hold(req, res, "in", ticket);
   return res;
 }

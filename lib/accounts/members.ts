@@ -193,7 +193,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
 
   /** A new account: for whoever was invited, whoever has money waiting for them, or anybody where it is open.
       They show that their passkey opens it before anybody can send money there. */
-  function comeIn(w: { code?: string; ticket?: string; ask?: string; name: string; coin?: Me["coin"]; look?: unknown; credentialId: string; publicKey: string; slip: string; origin: string; answer: FaceAnswer }): Member {
+  function comeIn(w: { code?: string; ticket?: string; /** the ticket is from this browser, not from a link */ here?: boolean; ask?: string; name: string; coin?: Me["coin"]; look?: unknown; credentialId: string; publicKey: string; slip: string; origin: string; answer: FaceAnswer }): Member {
     if (!isKey(w.publicKey)) throw new No("I can't use that passkey. Try another phone.");
     const invited = invitation(w.code, true), handle = names.look(w.ticket), asked = asks.look(w.ask), byLink = !invited && !rules.open && asked && mayBringByLink(asked.by) ? asked.by : undefined;
     if (!invited && !byLink && !rules.open && !(handle && names.waiting(handle).length)) throw new No(w.code ? NO_INVITE : handle ? "Nothing is waiting for you. Ask a friend for an invitation." : "You need an invitation from a friend first.");
@@ -221,7 +221,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     }
     // they came to pay somebody, who hears of them once they do
     if (asked) accounts.befriend(s, asked.by);
-    if (handle) { names.drop(w.ticket!); names.take(s, handle); }
+    if (handle) { names.drop(w.ticket!); names.take(s, handle, w.here); }
     return s;
   }
 
@@ -406,11 +406,13 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     accounts.hear(s);
     if (!accounts.giveBack(s, id)) throw new No("That one isn't waiting anymore.");
   }
+  /** What the X is called that may, as long as it is on their account. */
+  const postsFrom = (s: Member): { posts?: string } => { const h = s.me.posts ? handlesOf(s).find((x) => x.app === "x" && x.uid === s.me.posts) : undefined; return h ? { posts: h.name } : {}; };
   function noPosts(s: Member) { delete s.me.posts; delete s.me.newPosts; s.me.noPosts = true; }
-  /** Whether a post on X may pay from here. It is on once they show us an X (`take`), and only for that one. */
+  /** Whether a post on X may pay from here. It is on once they connect an X (`take`), and only for that one. */
   function posts(s: Member, on: boolean) {
     accounts.hear(s);
-    const mine = handlesOf(s).findLast((h) => h.app === "x" && h.uid);
+    const mine = handlesOf(s).find((h) => h.app === "x" && h.uid);
     if (on && !mine) throw new No("Connect your X first.");
     if (on) { s.me.posts = mine!.uid; delete s.me.noPosts; delete s.me.newPosts; } else noPosts(s);
     accounts.touch(s);
@@ -537,7 +539,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     jar: { cents: s.account.jar, roundUp: !!s.account.roundUp }, repeats: repeats.view(s),
     me: {
       name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), practised: !!s.me.practised,
-      posts: !!s.me.posts && handlesOf(s).some((h) => h.app === "x" && h.uid === s.me.posts), postsUpTo: postsUpTo(s), ...(s.me.posts && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
+      ...postsFrom(s), postsUpTo: postsUpTo(s), ...(s.me.posts && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
       people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...(f.given ? { given: f.given } : {}), ...foundBy(them, f.handle) }] : []; }),
     },
   });

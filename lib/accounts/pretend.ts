@@ -78,8 +78,8 @@ export async function two(p: P, coin: "USD" | "EUR" = "USD", dollars = 10_000) {
 }
 
 /** Everybody in one place, open to anybody: Ada has $100, and nobody knows anybody. */
-export const comes = (p: P, name: string, more: { ticket?: string; code?: string; look?: unknown; ph?: ReturnType<typeof phone> } = {}) => {
-  return p.m.comeIn({ name, ticket: more.ticket, code: more.code, look: more.look, ...shows(p, more.ph ?? phone(`key ${name}`)) });
+export const comes = (p: P, name: string, more: { ticket?: string; here?: boolean; code?: string; look?: unknown; ph?: ReturnType<typeof phone> } = {}) => {
+  return p.m.comeIn({ name, ticket: more.ticket, here: more.here, code: more.code, look: more.look, ...shows(p, more.ph ?? phone(`key ${name}`)) });
 };
 export async function rich(p: P, name: string, dollars = 10_000) {
   const s = comes(p, name);

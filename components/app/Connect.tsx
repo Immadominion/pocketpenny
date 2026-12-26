@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { APPS, appOf, inWords, shown, type AppId } from "@/lib/handles";
+import { APPS, appOf, inWords, shown, type AppId, type Handle } from "@/lib/handles";
 import { usd } from "@/lib/money";
 import { Slide } from "@/components/LimitDial";
 import { AppMark } from "./AppMark";
@@ -34,8 +34,10 @@ const Press = ({ onClick, children, label }: { onClick(): void; children: string
 /** Every account of theirs somewhere else: where money finds them, and where they can pay from. */
 export function Connect() {
   const { view, me, act, open } = useMine();
-  const [at, setAt] = useState<AppId | null>(null), [off, setOff] = useState<AppId | null>(null);
+  const [at, setAt] = useState<AppId | null>(null), [off, setOff] = useState<string | null>(null);
   const mine = me.handles, on = APPS.filter((a) => view.apps.includes(a.id) || mine.some((h) => h.app === a.id));
+  // somebody can have two of the same app, and has to see both to take one off
+  const rows = on.flatMap((a): { a: (typeof on)[number]; h?: Handle }[] => { const all = mine.filter((h) => h.app === a.id); return all.length ? all.map((h) => ({ a, h })) : [{ a }]; });
   const chats = ([["telegram", view.telegram], ["imessage", view.imessage]] as const).flatMap(([app, to]) => (to ? [app] : []));
   const not = APPS.filter((a) => !on.includes(a) && !chats.some((c) => c === a.id));
   // the page is drawn after it has loaded, so the browser has nothing to go to yet
@@ -44,12 +46,12 @@ export function Connect() {
     <>
       <Part id="connect" title="Connect your accounts" words="Money sent to any of these comes to you.">
         <ul className="max-w-[460px]">
-          {on.map((a) => {
-            const h = mine.find((x) => x.app === a.id), sure = off === a.id;
+          {rows.map(({ a, h }) => {
+            const key = h ? `${a.id} ${h.name}` : a.id, sure = off === key;
             return (
-              <li key={a.id}>
+              <li key={key}>
                 <App app={a.id} title={h ? shown(h) : a.label} words={h ? a.label : undefined}>
-                  {h ? <button type="button" aria-label={`${sure ? "Sure? " : ""}Take ${inWords(h)} off`} data-sure={sure} onBlur={() => setOff(null)} onClick={() => { if (!sure) return setOff(a.id); setOff(null); void act({ do: "take off", app: h.app, name: h.name }); }} className="quiet shrink-0">{sure ? "Sure?" : "Take off"}</button>
+                  {h ? <button type="button" aria-label={`${sure ? "Sure? " : ""}Take ${inWords(h)} off`} data-sure={sure} onBlur={() => setOff(null)} onClick={() => { if (!sure) return setOff(key); setOff(null); void act({ do: "take off", app: h.app, name: h.name }); }} className="quiet shrink-0">{sure ? "Sure?" : "Take off"}</button>
                     : at !== a.id && <Press label={`Connect ${a.label}`} onClick={() => setAt(a.id)}>Connect</Press>}
                 </App>
                 {!h && at === a.id && <div className="pb-5 pt-2 [&>form]:max-w-none"><Prove key={a.id} apps={[a.id]} at={a.id} onDone={() => setAt(null)} /></div>}
@@ -82,7 +84,7 @@ export function Connect() {
 
 /** A post that pays. It is on as soon as theirs is connected, and only counts from there. */
 function Posts({ penny, onConnect }: { penny: string; onConnect(): void }) {
-  const { view, me, act } = useMine(), mine = me.handles.some((h) => h.app === "x"), on = me.posts;
+  const { view, me, act } = useMine(), mine = me.handles.some((h) => h.app === "x"), on = !!me.posts;
   // how far it goes is their limit for everything, which is further down on this page
   const [to, setTo] = useState<number | null>(null), upTo = to ?? me.postsUpTo / 100, most = Math.floor(view.dailyLimit / 100);
   // one thing at a time goes to the server, so whatever they pick meanwhile goes right after it
@@ -102,7 +104,7 @@ function Posts({ penny, onConnect }: { penny: string; onConnect(): void }) {
   const write = `https://x.com/intent/post?${new URLSearchParams({ text: `@${penny} send $5 to @` })}`;
   return (
     <>
-      <App app="x" title="X" words={on ? `Up to ${usd(upTo * 100)} a day` : "Pay with a post"}>
+      <App app="x" title={me.posts ? `@${me.posts}` : "X"} words={on ? `Up to ${usd(upTo * 100)} a day` : "Pay with a post"}>
         {mine ? <button type="button" role="switch" aria-checked={on} aria-label="Pay with a post on X" onClick={() => void act({ do: "posts", on: !on })} className="grid h-11 shrink-0 place-items-center"><span className="switch" data-on={on}><i /></span></button>
           : <Press label="Connect X" onClick={onConnect}>Connect</Press>}
       </App>

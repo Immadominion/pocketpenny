@@ -114,13 +114,13 @@ async function atTheDoor(req: NextRequest, body: Body) {
     if (REAL && new URL(origin).host !== new URL(SITE_URL).host) return no(403, "not from here");
     const name = str(body.name, 40), code = str(body.from, 60), slip = str(body.slip, 200);
     if (!credentialId || !publicKey || !name || !slip) return no(400, "not understood");
-    const made = m.comeIn({ code, ticket: ticketIn(req), ask: askIn(req), name, look: body.look, coin: wants(body.coin), credentialId, publicKey, slip, origin, answer: signed(body.answer) });
+    const made = m.comeIn({ code, ticket: ticketIn(req), here: !m.names.look(linkTicket(req)), ask: askIn(req), name, look: body.look, coin: wants(body.coin), credentialId, publicKey, slip, origin, answer: signed(body.answer) });
     return answer(req, made, {}, { key: m.letIn(made) });
   }
   if (body.do === "sign in" && credentialId) {
     const back = await m.signIn(credentialId, origin, signed(body.answer));
     // they came with a username that is on this account, and maybe with money waiting for it
-    m.names.redeem(back, ticketIn(req));
+    redeemed(req, back);
     return answer(req, back, {}, { key: m.letIn(back) });
   }
   if (body.do === "prove") return prove(req, body);

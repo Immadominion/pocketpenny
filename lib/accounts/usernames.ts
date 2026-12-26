@@ -89,8 +89,9 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
 
   // ---------- showing that one is yours ----------
 
-  /** Puts a username on their account, and everything that is waiting for it. Answers with why not. */
-  function take(s: Member, p: Proved): string | undefined {
+  /** Puts a username on their account, and everything that is waiting for it. Answers with why not.
+      `here`: they signed in over there from this very browser. A link does not count as that, because somebody else can have made it to put an X of theirs on this account. */
+  function take(s: Member, p: Proved, here = false): string | undefined {
     const them = hasStill(p);
     if (them && them !== s) return `${inWords(p)} is on another account already.`;
     const rest = handlesOf(s).filter((h) => h.app !== p.app || (h.name !== p.name && (!p.uid || h.uid !== p.uid)));
@@ -98,8 +99,8 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     const before = has(p);
     if (before && before !== s) forget(before, p);
     s.me.handles = [...rest, { ...p, at: p.at ?? Date.now() }];
-    // they can pay with a post right away, from the first X they show us
-    if (p.app === "x" && p.uid && !s.me.posts && !s.me.noPosts) { s.me.posts = p.uid; s.me.newPosts = true; }
+    // they can pay with a post right away, from the first X they connect
+    if (here && p.app === "x" && p.uid && !s.me.posts && !s.me.noPosts) { s.me.posts = p.uid; s.me.newPosts = true; }
     accounts.touch(s);
     // a ticket is good for a while, and the name may be somebody else's by now. Where the app can be asked, it is, before any money goes
     if (asks.has(p.app)) void pickUp(s); else collect(s, [p]);
@@ -114,11 +115,11 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
   /** Whose username a link says this is, when that is news. Links get passed on, so whoever is signed in is asked first. */
   const offered = (s: Member, word?: string): Handle | undefined => { const p = proofs.look(word); return p && !on(s, p) ? bare(p) : undefined; };
   /** A ticket, in a browser that is signed in. It counts once, whatever comes of it. */
-  function redeem(s: Member, word?: string) {
+  function redeem(s: Member, word?: string, here = false) {
     const p = proofs.look(word);
     if (!p) return;
     proofs.drop(word!);
-    const had = !!on(s, p), no = take(s, p);
+    const had = !!on(s, p), no = take(s, p, here);
     if (no) accounts.say(s, no);
     else if (!had) accounts.say(s, `${inWords(p)} is yours here now. Anyone can pay you by it.`);
   }
