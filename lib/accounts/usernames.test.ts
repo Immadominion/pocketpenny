@@ -28,8 +28,8 @@ test("where it is not open, a username gets nobody in unless money waits for it"
   const p = open({ open: false }), maya = join(p, p.m.first(), "Maya");
   await tick();
   maya.account = { ...maya.account, balance: 10_000 };
-  assert.throws(() => comes(p, "Eve"), refused(/need an invitation/));
-  assert.throws(() => comes(p, "Eve", { ticket: "made up" }), refused(/need an invitation/));
+  assert.throws(() => comes(p, "Eve"), refused(/Ask a friend for an invitation/));
+  assert.throws(() => comes(p, "Eve", { ticket: "made up" }), refused(/Log in first/));
   assert.throws(() => comes(p, "Leo", { ticket: p.m.names.ticket(LEO) }), refused(/Nothing is waiting/));
   await p.m.pay(maya, leo, 1_000);
   assert.throws(() => comes(p, "Leo", { ticket: p.m.names.ticket(LEO) }), refused(/Nothing is waiting/), "read back is not sent");
@@ -46,12 +46,12 @@ test("a ticket is good for half an hour, until an account is made with it, and i
   t.mock.timers.enable({ apis: ["Date"], now: start });
   const p = open(), ticket = p.m.names.ticket(LEO), file = JSON.stringify(p.keep.all("ticket"));
   assert.ok(!file.includes(ticket));
-  assert.deepEqual([p.m.guest({ ticket }).proved, p.m.guest({ ticket }).proved], [leo, leo], "looking does not use it up");
-  assert.equal(p.m.guest({ ticket: p.keep.all("ticket")[0][0] }).proved, undefined, "what is in the file is no ticket");
+  assert.deepEqual([p.m.guest({ ticket }).proved, p.m.guest({ ticket }).proved], [[leo], [leo]], "looking does not use it up");
+  assert.deepEqual(p.m.guest({ ticket: p.keep.all("ticket")[0][0] }).proved, [], "what is in the file is no ticket");
   t.mock.timers.setTime(start + 30 * 60_000 + 1);
-  assert.equal(p.m.guest({ ticket }).proved, undefined);
+  assert.deepEqual(p.m.guest({ ticket }).proved, []);
   const again = p.m.names.ticket(LEO), mine = comes(p, "Leo", { ticket: again });
-  assert.deepEqual([names(p, mine), p.m.guest({ ticket: again }).proved], [["x leo_test"], undefined]);
+  assert.deepEqual([names(p, mine), p.m.guest({ ticket: again }).proved], [["x leo_test"], []]);
 });
 
 test("a ticket for somebody who is here says which passkey, and never lets anybody in", async () => {
@@ -174,16 +174,17 @@ test("a friend sees the username they paid, and never another one", async () => 
   await tick();
   await p.m.pay(maya, mail("leo@example.com"), 100);
   assert.deepEqual(p.m.view(maya).me.people[0].handle, mail("leo@example.com"));
-  p.m.names.redeem(mine, p.m.names.ticket(mail("private@example.com")));
+  assert.throws(() => p.m.names.leave(mine, mail("leo@example.com")), refused(/That's how you log in/));
+  p.m.names.redeem(mine, p.m.names.ticket(mail("private@example.com")), true);
   p.m.names.leave(mine, mail("leo@example.com"));
   assert.deepEqual([names(p, mine), p.m.view(maya).me.people[0].handle], [["email private@example.com"], undefined]);
   assert.ok(!JSON.stringify(p.m.view(maya)).includes("private"));
 });
 test("a link that says a username is theirs is asked about first", () => {
-  const p = open(), mine = comes(p, "Leo"), word = p.m.names.ticket(LEO);
+  const p = open(), mine = comes(p, "Leo"), word = p.m.names.links.make(LEO);
   assert.deepEqual([p.m.names.offered(mine, word), p.m.names.offered(mine, "made up"), p.m.names.offered(mine), names(p, mine)], [leo, undefined, undefined, []]);
-  p.m.names.redeem(mine, word);
-  assert.deepEqual([names(p, mine), p.m.names.offered(mine, p.m.names.ticket(LEO))], [["x leo_test"], undefined], "nothing to ask about one they have");
+  p.m.names.redeemLink(mine, word);
+  assert.deepEqual([names(p, mine), p.m.names.offered(mine, p.m.names.links.make(LEO))], [["x leo_test"], undefined], "nothing to ask about one they have");
 });
 
 test("an app nobody can show a username in today takes no money", async () => {

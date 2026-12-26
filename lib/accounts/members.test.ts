@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { inMemory } from "../keep.ts";
 import type { FaceAnswer, Order } from "../pay/send.ts";
 import { nameTrouble, tidyName } from "../brain/names.ts";
-import { answer, b64, done, HERE, join, last, phone, pretend, refused, says, sha, tick, two } from "./pretend.ts";
+import { answer, b64, done, HERE, join, last, login, phone, pretend, refused, says, sha, tick, two } from "./pretend.ts";
 import { createQuestions } from "./passkey.ts";
 
 test("a passkey nobody can have is turned down at the door, and leaves nothing behind", () => {
@@ -201,7 +201,7 @@ test("only the passkey of an account opens it on another phone", async () => {
   await assert.rejects(p.m.signIn("mine", HERE, mine.signs(b64(Buffer.from("a question of mine")))), "a question we never asked");
   for (const how of [{ origin: "https://evil.test" }, { host: "evil.test" }, { flags: 1 }, { flags: 4 }, { type: "webauthn.create" }])
     await assert.rejects(p.m.signIn("mine", HERE, mine.signs(p.m.ask(), how)), JSON.stringify(how));
-  await assert.rejects(p.m.signIn("never seen", HERE, thief.signs(p.m.ask())), refused(/don't know that passkey/));
+  await assert.rejects(p.m.signIn("never seen", HERE, thief.signs(p.m.ask())), refused(/don't know that key/));
   assert.throws(() => join(p, p.m.invite(ada, "Eve").code, "Eve", "USD", thief), "nobody else can claim it");
 });
 
@@ -223,7 +223,7 @@ test("we lost the list: whoever has the passkey finds their account, and nobody 
 });
 
 test("nobody has an account before their passkey has worked, so no money can go where nobody can get it", async () => {
-  const p = pretend(), mine = phone("mine"), code = p.m.first(), who = { code, name: "Ada", credentialId: "mine", publicKey: mine.publicKey, origin: HERE };
+  const p = pretend(), mine = phone("mine"), code = p.m.first(), ticket = p.m.names.ticket(login("Ada")), who = { code, ticket, name: "Ada", credentialId: "mine", publicKey: mine.publicKey, origin: HERE };
   const asked = () => p.m.begin("mine", mine.publicKey, 1_000), other = phone("mine");
   for (const signs of [other.signs, (q: string) => mine.signs(q, { flags: 1 }), () => mine.signs(b64(Buffer.from("not asked"))), () => mine.signs(p.m.ask()), () => ({ authenticatorData: "", clientDataJSON: "", signature: "" })]) {
     const { question, slip } = asked();

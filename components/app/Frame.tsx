@@ -6,7 +6,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Coin, PENNYWISE } from "@/components/coin/Coin";
 import { Sky } from "@/components/sky/Sky";
 import { SITE_NAME } from "@/lib/site";
-import { useSignIn } from "./Enter";
 import { HomeSky } from "./HomeSky";
 import { PennywiseProvider, useHere } from "./Provider";
 import { Sheets } from "./Sheets";
@@ -23,7 +22,6 @@ export function Frame({ children }: { children: ReactNode }) {
 function Inside({ children }: { children: ReactNode }) {
   const { view, guest, problem, setProblem, act } = useHere();
   const path = usePathname(), place = usePlace(view?.me.look.sky), home = path === "/app";
-  const { busy, signIn } = useSignIn();
   // what went wrong stays long enough to read, and no longer
   useEffect(() => { if (!problem || problem === "No connection.") return; const t = window.setTimeout(() => setProblem(null), 6_000); return () => clearTimeout(t); }, [problem, setProblem]);
   const me = view?.me;
@@ -40,7 +38,7 @@ function Inside({ children }: { children: ReactNode }) {
               </div>
               <Link href="/app/you" aria-label="You" aria-current={path === "/app/you" ? "page" : undefined} className="winks press flex h-11 items-center gap-2.5 rounded-full pl-2 text-[16px] font-bold"><span className="hidden sm:inline">{me.name}</span><Coin look={me.look} size={40} /></Link>
             </>
-          ) : guest && !guest.here && !guest.closed && <button type="button" disabled={busy} onClick={signIn} className="lit btn" data-size="s" data-kind="soft">{busy ? "Waiting" : "I have an account"}</button>}
+          ) : null}
         </nav>
         {home || guest ? <HomeSky /> : <Title path={path} />}
       </Sky>

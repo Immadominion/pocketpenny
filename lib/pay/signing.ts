@@ -29,7 +29,7 @@ export const call = (contract: string, fn: string, ...args: xdr.ScVal[]) =>
 // ---------- who signs ----------
 
 /** A key as the account knows it: the contract that checks it, and its public half. */
-export type Key = { verifier: string; publicKey: Uint8Array };
+export type Key = { verifier: string; publicKey: Uint8Array; /** the account's rule for it. The key an account was opened with has the first */ rule?: number };
 /** Signs 32 bytes. A passkey answers with a whole WebAuthn assertion. */
 export type Signer = Key & { sign(digest: Uint8Array): Uint8Array | Promise<Uint8Array> };
 

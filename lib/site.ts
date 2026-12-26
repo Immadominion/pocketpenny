@@ -4,7 +4,7 @@ export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:52
 export const SITE_NAME = "Pocketpenny";
 export const SITE_TITLE = "Pocketpenny. Got their @? Send them money.";
 export const SITE_DESCRIPTION =
-  "They sign in with that username, and it's theirs.";
+  "They log in with that username, and it's theirs.";
 
 /** The home screen. */
 export const APP_URL = "/app";

@@ -56,8 +56,8 @@ const TRY = "Try: send $5 to, and then their @.";
 /** X turns down the same words twice, so there are a few ways to say it. */
 const LANDED = [(n: string, m: string) => `Sent. ${n} has your ${m}.`, (n: string, m: string) => `Done. ${m} is with ${n}.`, (n: string, m: string) => `${n} has your ${m} now.`];
 const HELD = [
-  (n: string, m: string) => `${m} is waiting for ${n}. They sign in with X at the link in my bio, and it's theirs.`,
-  (n: string, m: string) => `I'm holding ${m} for ${n}. It's theirs once they sign in with X, at the link in my bio.`,
+  (n: string, m: string) => `${m} is waiting for ${n}. They log in with X at the link in my bio, and it's theirs.`,
+  (n: string, m: string) => `I'm holding ${m} for ${n}. It's theirs once they log in with X, at the link in my bio.`,
 ];
 /** Everybody reads these, so practice money is called that. */
 const much = (c: Cents) => `${usd(c)}${REAL ? "" : " of practice money"}`;

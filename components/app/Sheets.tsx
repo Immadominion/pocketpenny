@@ -11,6 +11,7 @@ import { SITE_NAME } from "@/lib/site";
 import { AppMark } from "./AppMark";
 import { AskSheet, LinkSheet } from "./AskSheet";
 import { JarSheet, RepeatsSheet } from "./JarSheet";
+import { KeySheet } from "./Key";
 import { useMine } from "./Provider";
 import { Sheet } from "./Sheet";
 
@@ -195,4 +196,4 @@ function ChatSheet() {
   );
 }
 
-export const Sheets = () => <><AddSheet /><OutSheet /><InviteSheet /><AcceptSheet /><ChatSheet /><AskSheet /><LinkSheet /><JarSheet /><RepeatsSheet /></>;
+export const Sheets = () => <><AddSheet /><OutSheet /><InviteSheet /><AcceptSheet /><ChatSheet /><AskSheet /><LinkSheet /><JarSheet /><RepeatsSheet /><KeySheet /></>;

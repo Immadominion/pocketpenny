@@ -28,13 +28,14 @@ export type Waiting = { id: string; needs: "yes" | "face"; legs: Leg[] };
 /** Money of theirs that is waiting for somebody. `code` is the end of the link for them. */
 export type Held = { id: string; to: Handle; cents: Cents; note?: string; at: number; until: number; code: string; told?: true };
 export type Friend = { id: string; name: string; look: Look; handle?: Handle; /** they gave themselves that name. Before they can be paid by it, we ask what they are called here */ given?: true };
-export type Me = { name: string; coin: "USD" | "EUR"; ready: boolean; /** they had their practice money */ practised: boolean; /** the X of theirs whose posts can pay */ posts?: string; /** the one that could */ canPost?: string; /** and up to how much a day */ postsUpTo: Cents; /** that came on by itself, and they have not seen it yet */ newPosts?: true; /** why the last one paid nobody */ unpaid?: string; euros: Cents; people: Friend[]; handles: Handle[]; look: Look };
+export type Me = { name: string; coin: "USD" | "EUR"; ready: boolean; /** they had their practice money */ practised: boolean; /** the X of theirs whose posts can pay */ posts?: string; /** the one that could */ canPost?: string; /** and up to how much a day */ postsUpTo: Cents; /** that came on by itself, and they have not seen it yet */ newPosts?: true; /** why the last one paid nobody */ unpaid?: string; euros: Cents; people: Friend[]; handles: Handle[]; look: Look;
+  /** what they log in with */ logins: Handle[]; /** the passkeys that move their money */ keys: { id: string; at: number }[]; /** They said that every one of them is gone. From then on a login is enough for what a yes can do */ lost?: number };
 export type Claim = { from: string; look: Look; by?: Handle; cents: Cents; note?: string; to: Handle; state: "waiting" | "gone" };
 /** how an address can be shown to be theirs: Google says so, or a code in the mail */
 export type MailWays = { google: boolean; code: boolean };
 export type View = {
   balance: Cents; dailyLimit: Cents; waiting: Waiting | null; lines: Line[]; moving: boolean; linked?: string; /** which chat app that is in */ linkedIn?: "telegram" | "imessage";
-  me: Me; apps: AppId[]; held: Held[]; claim?: Claim;
+  me: Me; /** their passkey was shown in this browser. Until then it is only for looking */ unlocked: boolean; apps: AppId[]; /** where they can log in */ doors: AppId[]; held: Held[]; claim?: Claim;
   asks: Asked[]; asking: Asking[]; asked?: AskLink; jar: { cents: Cents; roundUp: boolean }; repeats: Repeat[];
   /** the bot's name, when we are on Telegram, and our number when we are on iMessage */
   telegram?: string; imessage?: string; /** what Penny is called on X, while posts can pay */ x?: string; /** for whoever runs this: her account there */ penny?: { name?: string; lost?: true }; email?: MailWays; invitation?: { from?: string; spent?: true };
@@ -43,8 +44,8 @@ export type View = {
 };
 /** What a page may know that nobody is signed in on. */
 export type Guest = {
-  invited: boolean; from?: string; spent?: boolean; closed?: boolean; /** only for a few seconds, while the server starts */ soon?: true; open: boolean; apps: AppId[]; telegram?: string; email?: MailWays;
-  proved?: Handle; here?: string; claim?: Claim; asked?: AskLink; waiting?: { from: string; look: Look; by?: Handle; cents: Cents; note?: string }[];
+  invited: boolean; from?: string; spent?: boolean; closed?: boolean; /** only for a few seconds, while the server starts */ soon?: true; open: boolean; apps: AppId[]; doors: AppId[]; telegram?: string; email?: MailWays;
+  /** they logged in, and no account is theirs yet */ login?: Handle; /** the usernames that are theirs, from logging in and from our bot */ proved: Handle[]; here?: string; claim?: Claim; asked?: AskLink; waiting: { from: string; look: Look; by?: Handle; cents: Cents; note?: string }[];
 };
 export type Invited = { code: string; name: string; until: number };
 export type Code = { code: string; until: number };

@@ -267,33 +267,33 @@ export async function friendbot(account: string) {
 export const units = (cents: number) => BigInt(cents) * 100_000n;
 export const toCents = (u: bigint) => Number(u / 100_000n);
 
-/** Dollars from a smart account to someone, as dollars. */
-export function sendDollars(from: string, to: string, dollars: bigint, byFace: boolean): Agreed {
-  return { account: from, op: call(net.dollar.contract, "transfer", addr(from), addr(to), i128(dollars)), rules: byFace ? [FACE_RULE] : [1] };
+/** Dollars from a smart account to someone, as dollars. `rule` is the one it counts under. */
+export function sendDollars(from: string, to: string, dollars: bigint, rule: number): Agreed {
+  return { account: from, op: call(net.dollar.contract, "transfer", addr(from), addr(to), i128(dollars)), rules: [rule] };
 }
 /** Euros that are already euros. Only their owner can move those: our own key has no rule for them. */
-export function moveEuros(from: string, to: string, euros: bigint): Agreed {
-  return { account: from, op: call(net.euro.contract, "transfer", addr(from), addr(to), i128(euros)), rules: [FACE_RULE] };
+export function moveEuros(from: string, to: string, euros: bigint, face = FACE_RULE): Agreed {
+  return { account: from, op: call(net.euro.contract, "transfer", addr(from), addr(to), i128(euros)), rules: [face] };
 }
 /** Dollars from a smart account that land as euros, in one step or not at all. On the open market it takes a `route`. Our own key has no rule for the desk either. */
-export function sendEuros(from: string, to: string, dollars: bigint, atLeast: bigint, route?: xdr.ScVal): Agreed {
+export function sendEuros(from: string, to: string, dollars: bigint, atLeast: bigint, route?: xdr.ScVal, face = FACE_RULE): Agreed {
   return {
     account: from,
     op: call(net.desk, "pay", addr(from), addr(to), i128(dollars), i128(atLeast), ...(route ? [route] : [])),
     within: [call(net.dollar.contract, "transfer", addr(from), addr(net.desk), i128(dollars))],
-    rules: [FACE_RULE, FACE_RULE],
+    rules: [face, face],
   };
 }
 export const giveBack = (from: string, euros: bigint) => call(net.euro.contract, "transfer", addr(from), addr(net.desk), i128(euros));
 
-/** The rule a face counts under: the passkey is the owner the account was opened with. */
+/** The rule a face counts under: the passkey is the owner the account was opened with. Another device's own key has a rule of its own. */
 export const FACE_RULE = 0;
 /** The rule our own key has for dollars. The limit is on this one. */
-const HELPER_RULE = 1;
+export const HELPER_RULE = 1;
 
 /** Lets our own key send this account's dollars, up to a limit a day that the network keeps, and nothing else. Only the owner can approve that. */
-export const letHelp = (account: string, helper: Key, limit: bigint): Agreed => ({
-  account, rules: [FACE_RULE],
+export const letHelp = (account: string, helper: Key, limit: bigint, face = FACE_RULE): Agreed => ({
+  account, rules: [face],
   op: call(account, "add_context_rule",
     list([symbol("CallContract"), addr(net.dollar.contract)]), xdr.ScVal.scvString("pennywise"), xdr.ScVal.scvVoid(), list([signerValue(helper)]),
     xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: addr(net.spendingLimit), val: struct({ spending_limit: i128(limit), period_ledgers: u32(DAY_OF_LEDGERS) }) })])),
@@ -301,10 +301,22 @@ export const letHelp = (account: string, helper: Key, limit: bigint): Agreed => 
 /** Whether its owner approved that. */
 export const helped = async (account: string): Promise<boolean> => (await readContract(call(account, "get_context_rules_count"))) > HELPER_RULE;
 /** Another daily limit for our own key. Only the owner can approve that too. */
-export async function changeLimit(account: string, helper: Key, limit: bigint): Promise<Agreed> {
-  if (!(await helped(account))) return letHelp(account, helper, limit);
+export async function changeLimit(account: string, helper: Key, limit: bigint, face = FACE_RULE): Promise<Agreed> {
+  if (!(await helped(account))) return letHelp(account, helper, limit, face);
   const rule = (await dryRun(call(account, "get_context_rule", u32(HELPER_RULE)))).result!.retval;
-  return { account, op: call(net.spendingLimit, "set_spending_limit", i128(limit), rule, addr(account)), rules: [FACE_RULE] };
+  return { account, op: call(net.spendingLimit, "set_spending_limit", i128(limit), rule, addr(account)), rules: [face] };
+}
+
+/** One more key of theirs, for another device. It may do all the first one may, and each has a rule of its own, so that either is enough. */
+export const addKey = (account: string, key: Key, face = FACE_RULE): Agreed => ({
+  account, rules: [face],
+  op: call(account, "add_context_rule", list([symbol("Default")]), xdr.ScVal.scvString("device"), xdr.ScVal.scvVoid(), list([signerValue(key)]), xdr.ScVal.scvMap([])),
+});
+/** Which rule of the account is this key's. They are numbered in turn and no number comes twice, so it is among the next few. Undefined when it has none. */
+export async function ruleOf(account: string, key: Key, after = HELPER_RULE): Promise<number | undefined> {
+  const next = [1, 2, 3, 4, 5].map((n) => after + n), mine = Buffer.from(key.publicKey);
+  const found = await Promise.all(next.map((n) => readContract(call(account, "get_context_rule", u32(n))).catch((e) => { if (e instanceof Refused) return null; throw e; })));
+  return next.find((_, i) => (found[i]?.signers as unknown[][] | undefined)?.some((s) => s.some((part) => part instanceof Uint8Array && mine.equals(part))));
 }
 /** The limit the network has for our own key right now. */
 export const limitOn = async (account: string): Promise<bigint> =>

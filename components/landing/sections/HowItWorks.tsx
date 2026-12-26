@@ -6,7 +6,7 @@ import { TAIL_AT, Tube } from "@/components/cast/Tube";
 import { clamp, easeInOut, easeOut, mix, onFrame, part, still } from "@/lib/motion/frame";
 import { onScroll } from "@/lib/motion/scroll";
 
-const STEPS = ["Type their @.", "They get a message.", "They sign in with it.", "It's theirs."];
+const STEPS = ["Type their @.", "They get a message.", "They log in with it.", "It's theirs."];
 type Size = { w: number; h: number };
 
 /** Everything that depends on the size of the window, worked out once. */

@@ -68,10 +68,10 @@ test("it is claimed once, however often somebody asks, and both can pay each oth
 test("two people with the same ticket: the username goes on one account, and the money goes once", async () => {
   const p = world(), maya = await rich(p, "Maya");
   await aside(p, maya);
-  const ticket = p.m.names.ticket(LEO), first = comes(p, "Leo", { ticket });
-  const second = comes(p, "Eve", { ticket });
+  const link = p.m.names.links.make(LEO), first = comes(p, "Leo", { link });
+  const second = comes(p, "Eve", { link });
   await done(p, maya, first, second);
-  assert.deepEqual([first.account.balance, second.account.balance, second.me.handles], [1_000, 0, undefined]);
+  assert.deepEqual([first.account.balance, second.account.balance, second.me.handles], [1_000, 0, []]);
   assert.throws(() => comes(p, "Zoe", { ticket: p.m.names.ticket(LEO) }), refused(/has an account already/));
 });
 
@@ -310,9 +310,9 @@ test("the link says who sent what, and nothing else, and opens nothing", async (
   const { code, id } = await aside(p, maya, 1_000, leo, "lunch");
   const { claim, proved, waiting } = p.m.guest({ claim: code });
   assert.deepEqual([claim!.from, claim!.cents, claim!.note, claim!.to, claim!.state, claim!.by], ["Maya", 1_000, "lunch", leo, "waiting", undefined], "her other names are hers to tell");
-  assert.deepEqual([proved, waiting], [undefined, undefined]);
+  assert.deepEqual([proved, waiting], [[], []]);
   assert.equal(p.m.guest({ claim: "made-up" }).claim, undefined);
-  assert.equal(p.m.guest({ ticket: code }).proved, undefined, "the end of a link is no ticket");
+  assert.deepEqual([p.m.guest({ ticket: code }).proved, p.m.guest({ link: code }).proved], [[], []], "the end of a link is no ticket");
   p.m.names.take(maya, { app: "x", name: "maya_test", uid: "2" });
   assert.deepEqual(p.m.guest({ claim: code }).claim!.by, { app: "x", name: "maya_test" });
   p.m.callBack(maya, id);

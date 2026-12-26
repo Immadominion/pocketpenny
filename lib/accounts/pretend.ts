@@ -6,6 +6,7 @@ import { inMemory, type Keep } from "../keep.ts";
 import type { FaceAnswer, Order } from "../pay/send.ts";
 import { createAccounts, type Line, type Member, type Money, type MoneyLine } from "./accounts.ts";
 import { createMembers, isNo, type House } from "./members.ts";
+import { sameHandle, type Handle } from "../handles.ts";
 
 export const HERE = "https://pennywise.test";
 export const tick = (ms = 1) => new Promise((r) => setTimeout(r, ms));
@@ -29,7 +30,7 @@ export type Net = Record<string, { dollars: number; euros: number }>;
 export function pretend({ keep = inMemory(), net = {}, money: more = {}, house: over = {}, most = 4, open, apps }: {
   keep?: Keep; net?: Net; money?: Partial<Money>; house?: Partial<House>; most?: number; open?: boolean; apps?: AppId[];
 } = {}) {
-  const orders: Order[] = [], limits: Record<string, number> = {};
+  const orders: Order[] = [], limits: Record<string, number> = {}, rules: Record<string, string[]> = {};
   const held = (a: string) => (net[a] ??= { dollars: 0, euros: 0 });
   const move = (from: string, o: Order) => {
     orders.push(o);
@@ -52,9 +53,12 @@ export function pretend({ keep = inMemory(), net = {}, money: more = {}, house: 
     // the network's own word on the limit, which only this passkey changes
     limitOf: async (a) => limits[a] ?? 5_000,
     limitFor: async (a, cents, passkey) => ({ challenge: `limit ${cents}`, set: async (x) => { if (x.signature !== passkey) return false; limits[a] = cents; return true; } }),
+    // another passkey, which only this one lets in. The numbers go up from there
+    keyFor: async (a, more, passkey) => ({ challenge: `key ${more}`, set: async (x) => { if (x.signature !== passkey) return false; (rules[a] ??= []).push(more); return true; } }),
+    ruleOn: async (a, more) => { const n = (rules[a] ?? []).indexOf(more); return n < 0 ? undefined : n + 2; },
     carryIn: async () => 0, mayGo: async (_a, to) => (to === "GEXCHANGE" ? "memo" : to.startsWith("G") ? "yes" : "never"), nameless: (w) => b64(sha(w)), ...over,
   }, keep, { most, open, apps: () => apps ?? [], account: { most: 20_000 } });
-  return { accounts, m, orders, net, held, limits, keep, move };
+  return { accounts, m, orders, net, held, limits, rules, keep, move };
 }
 export type P = ReturnType<typeof pretend>;
 /** What a new passkey hands over: itself, and what it signed first. */
@@ -62,7 +66,10 @@ export function shows(p: P, ph: ReturnType<typeof phone>) {
   const { question, slip } = p.m.begin(ph.credentialId, ph.publicKey, 1_000);
   return { credentialId: ph.credentialId, publicKey: ph.publicKey, slip, origin: HERE, answer: ph.signs(question) };
 }
-export const join = (p: P, code: string, name: string, coin: "USD" | "EUR" = "USD", ph = phone(`key ${name}`)) => p.m.comeIn({ code, name, coin, ...shows(p, ph) });
+export const join = (p: P, code: string, name: string, coin: "USD" | "EUR" = "USD", ph = phone(`key ${name}`)) => comes(p, name, { code, coin, ph });
+let nobody = 0;
+/** How somebody logs in when a test is not about that. */
+export const login = (name = "") => ({ app: "github" as const, name: `${name.toLowerCase().replace(/[^a-z]/g, "") || "x"}-${++nobody}`, uid: `github ${nobody}` });
 export const says = (p: P, s: Member, words: string) => { const on = p.accounts.view(s).waiting?.id; return p.accounts.text(s, words, (id) => id === on); };
 export const last = (s: Member) => (s.lines.findLast((l) => l.kind === "text") as Extract<Line, { kind: "text" }>)?.text;
 export const done = async (p: P, ...all: Member[]) => { while (all.some((s) => p.accounts.moving(s))) await tick(); };
@@ -78,8 +85,11 @@ export async function two(p: P, coin: "USD" | "EUR" = "USD", dollars = 10_000) {
 }
 
 /** Everybody in one place, open to anybody: Ada has $100, and nobody knows anybody. */
-export const comes = (p: P, name: string, more: { ticket?: string; here?: boolean; code?: string; look?: unknown; ph?: ReturnType<typeof phone> } = {}) => {
-  return p.m.comeIn({ name, ticket: more.ticket, here: more.here, code: more.code, look: more.look, ...shows(p, more.ph ?? phone(`key ${name}`)) });
+export const comes = (p: P, name: string, { ph = phone(`key ${name}`), ticket, ...more }: { ticket?: string; link?: string; code?: string; coin?: "USD" | "EUR"; look?: unknown; ph?: ReturnType<typeof phone> } = {}) => {
+  const by: Handle = login(name), s = p.m.comeIn({ name, ...more, ticket: ticket ?? p.m.names.ticket(by), ...shows(p, ph) });
+  // the username that came with it is not what the test is about either
+  if (!ticket) s.me.handles = s.me.handles!.filter((h) => !sameHandle(h, by));
+  return s;
 };
 export async function rich(p: P, name: string, dollars = 10_000) {
   const s = comes(p, name);

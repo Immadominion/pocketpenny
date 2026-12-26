@@ -31,14 +31,26 @@ test("each app says who somebody is in its own way", async () => {
     ["twitch", { client_id: "our id", login: "leo_test", user_id: "14" }, { app: "twitch", name: "leo_test", uid: "14" }],
     ["twitch", { client_id: "somebody else's", login: "leo_test", user_id: "14" }, null],
     ["reddit", { id: "15", name: "Leo_Test" }, { app: "reddit", name: "leo_test", uid: "15" }],
-    ["email", { email: "leo@gmail.com", email_verified: true }, { app: "email", name: "leo@gmail.com" }],
-    ["email", { email: "leo@example.com", email_verified: "true", hd: "example.com" }, { app: "email", name: "leo@example.com" }],
+    ["email", { sub: "16", email: "leo@gmail.com", email_verified: true }, { app: "email", name: "leo@gmail.com", uid: "16" }],
+    ["email", { sub: "17", email: "leo@example.com", email_verified: "true", hd: "example.com" }, { app: "email", name: "leo@example.com", uid: "17" }],
     ["email", { email: "leo@example.com", email_verified: true }, null],
     ["email", { email: "leo@gmail.com", email_verified: false }, null],
     ["x", {}, null],
     ["github", { id: 1, login: "https://github.com/leo" }, null],
   ];
   for (const [app, who, expected] of says) assert.deepEqual((await round(app, who)).proved, expected, `${app} ${JSON.stringify(who)}`);
+});
+
+test("Telegram says who they are along with the key, and only what is from it, for us and still good counts", async () => {
+  const sealed = (said: object) => `x.${Buffer.from(JSON.stringify(said)).toString("base64url")}.x`, soon = Date.now() / 1_000 + 60;
+  const said = { iss: "https://oauth.telegram.org", aud: KEYS.id, exp: soon, sub: "99", id: 7, preferred_username: "Leo_Test" };
+  const come = async (id_token?: unknown) => {
+    const { url, hold } = begin("telegram", SITE, KEYS), go = (async () => new Response(JSON.stringify({ access_token: "a key", id_token }))) as unknown as typeof fetch;
+    return finish("telegram", SITE, KEYS, { code: "a code", state: new URL(url).searchParams.get("state") }, hold, go);
+  };
+  // by the number our bot knows them by too
+  assert.deepEqual(await come(sealed(said)), { app: "telegram", name: "leo_test", uid: "7" });
+  for (const not of [undefined, "", "x.y.z", sealed({ ...said, iss: "https://evil.test" }), sealed({ ...said, aud: "somebody else" }), sealed({ ...said, exp: 1 }), sealed({ ...said, exp: undefined }), sealed({ ...said, preferred_username: undefined })]) assert.equal(await come(not), null);
 });
 
 test("they are only believed in the browser that left, once it is back with what it left with", async () => {

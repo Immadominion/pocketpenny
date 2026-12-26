@@ -19,11 +19,11 @@ Each person's money sits in a contract account of their own, OpenZeppelin's smar
 
 **The daily limit lives on the network.** You change it with your face, up to $50 or down to nothing, and the network keeps it. So it holds even if our server is broken into. At nothing, our key can move nothing.
 
-**No way back in without the passkey.** Phones back passkeys up to the owner's Apple or Google account, but there is no reset, and we say so before an account is opened. A second passkey, or a friend who can vouch, is the next thing to build.
+**Logging in comes first, and the passkey second.** Until 26 December the passkey was the login too. That tied somebody to the devices their Apple or Google account reaches, and it is not how anybody expects to get into their money. Now an account somewhere else opens it, on any device, and the passkey is asked for before anything leaves. Section 15 has the rules.
 
 **The account's address grows from the passkey.** If we lose our file, whoever has the passkey still finds their account, their door and their limit. Tried: with the file thrown away, a sign-in found all of it on the ledger.
 
-**A passkey belongs to one web address.** Browsers tie it to the address it was made at. Move the site, and nobody can sign in. So the address has to be final before the first account.
+**A passkey belongs to one web address.** Browsers tie it to the address it was made at. Move the site, and people can log in but their keys do not work there. Browsers can be told that two addresses belong together, which we have not built. So the address should be final before many people have an account.
 
 ## 2. Dollars become euros on an open market
 
@@ -234,3 +234,21 @@ Until now it could send, receive and keep. A bank app does more, so we went thro
 - **The code for a camera is drawn at the highest error correction**, because a coin sits on the middle of it. It was read back by a second program from a picture of the page.
 
 **Left out, and why:** a bank account to add money from, naira or any local bank, a card, and interest. Each is a licensed business with a partner that wants a registered company.
+
+## 15. Logging in, 26 December
+
+**What a login may do.** Look, be paid, and say that a key was lost. The list is in `app/api/account/route.ts`, and everything that is not on it asks for the key. So something new is shut until somebody opens it.
+
+**A login goes by the number the other app has for a person**, never by the username. Usernames change hands. An email address stands for itself, unless Google says it is another person's now.
+
+**One login opens one account**, and the last one cannot be taken off.
+
+**A link is not a login.** Our Telegram bot hands out a button that anybody can forward. It shows a username and nothing more.
+
+**What lets something else in takes the key again:** another login, a chat, a key, Penny's own X. Signing out everywhere takes it too. Otherwise somebody with a stolen login could silence the owner's other devices first and then say that the key was lost.
+
+**A second key is a rule of its own on the account**, with all the rights of the first. An old key signs it in, and which rule it is gets written down, because an approval has to name its rule. If our file is lost, only the first key finds the account by itself.
+
+**Every key lost.** Our server's key can already move up to the daily limit on a yes. So after 3 days without anybody stopping it, a login counts as a yes. Nothing was added on the network for this, and nobody can go past the limit, us included. The price: a stolen login, plus an owner who misses the warnings for 3 days, is worth up to the limit a day. With the limit at $0 there is no such way, for them or for the owner.
+
+**Looked at and left out:** a key of ours that could bring in a new passkey. It would get everybody's money back, and it would mean that whoever breaks into our server has everybody's money.

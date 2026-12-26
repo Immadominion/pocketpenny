@@ -51,7 +51,7 @@ test("they press Start: hello, what waits, and a button only they get", async ()
   assert.equal(hello.button!.text, "Get my $10");
   assert.match(hello.button!.url!, /^https:\/\/pennywise\.test\/claim#in=[\w-]{43}&c=[\w-]{22}$/);
   assert.ok(hello.button!.url!.endsWith(`&c=${code}`));
-  const mine = comes(t.p, "Leo", { ticket: ticketIn(hello.button!.url) });
+  const mine = comes(t.p, "Leo", { link: ticketIn(hello.button!.url) });
   await tick(5);
   await done(t.p, maya, mine);
   assert.equal(mine.account.balance, 1_000);
@@ -62,17 +62,18 @@ test("they press Start: hello, what waits, and a button only they get", async ()
 test("pressing Start on somebody else's link proves nothing to whoever sent it, and gets the money to nobody else", async () => {
   const t = telegram(), maya = await rich(t.p, "Maya"), { code } = await aside(t.p, maya);
   // Eve opens the claim page, and sends Leo the link it gave her
-  assert.equal(t.p.m.guest({ claim: code }).proved, undefined);
+  assert.deepEqual(t.p.m.guest({ claim: code }).proved, []);
   await t.texts(LEO, `/start c_${code}`);
-  assert.equal(t.p.m.guest({ claim: code }).proved, undefined, "her page knows nothing more than before");
+  assert.deepEqual(t.p.m.guest({ claim: code }).proved, [], "her page knows nothing more than before");
   assert.equal(t.to(EVE).length, 0);
   // and when she presses Start herself, all she gets is a ticket for her own name
   await t.texts(EVE, `/start c_${code}`);
   assert.equal(t.to(EVE)[0].text, "Hello Eve. Tap to go on.");
   const ticket = ticketIn(t.to(EVE)[0].button!.url);
-  assert.deepEqual(t.p.m.guest({ ticket }).proved, { app: "telegram", name: "eve_test" });
-  assert.deepEqual(t.p.m.guest({ ticket }).waiting, []);
-  const eve = comes(t.p, "Eve", { ticket });
+  assert.deepEqual(t.p.m.guest({ link: ticket }).proved, [{ app: "telegram", name: "eve_test" }]);
+  assert.deepEqual(t.p.m.guest({ link: ticket }).waiting, []);
+  assert.deepEqual(t.p.m.guest({ ticket }).proved, [], "and nobody logs in with it, because it can be passed on");
+  const eve = comes(t.p, "Eve", { link: ticket });
   await tick(5);
   await done(t.p, maya, eve);
   assert.deepEqual([eve.account.balance, maya.account.held.length], [0, 1]);
@@ -84,7 +85,7 @@ test("the name went to somebody else while the ticket was still good: the money 
   await t.texts(LEO, "/start in");
   const ticket = ticketIn(t.to(LEO)[0].button!.url);
   t.users.get(7)!.username = "leo_new";
-  const before = comes(t.p, "Leo", { ticket });
+  const before = comes(t.p, "Leo", { link: ticket });
   await tick(5);
   await done(t.p, maya, before);
   assert.deepEqual([before.account.balance, maya.account.held.length, shown(before)], [0, 1, [{ app: "telegram", name: "leo_new", uid: "7" }]]);
@@ -95,7 +96,7 @@ test("the name went to somebody else while the ticket was still good: the money 
   await t.texts(EVE, "hi");
   const hers = ticketIn(t.to(EVE).at(-1)!.button!.url), user = t.users.get(8)!;
   t.users.delete(8);
-  const eve = comes(t.p, "Eve", { ticket: hers });
+  const eve = comes(t.p, "Eve", { link: hers });
   await tick(5);
   assert.deepEqual([eve.account.balance, maya.account.held.length], [0, 2]);
   t.users.set(8, user);
@@ -204,7 +205,7 @@ test("a sender who is linked reads in the chat how it goes on", async () => {
 });
 
 test("a text that waited while we were away says nothing about who has a username now", async () => {
-  const t = telegram(), mine = comes(t.p, "Leo", { ticket: t.p.m.names.ticket({ ...leo, uid: "7" }) });
+  const t = telegram(), mine = comes(t.p, "Leo", { link: t.p.m.names.links.make({ ...leo, uid: "7" }) });
   await tick(5);
   const late = (from: typeof EVE, date: number) => t.bot.receive({ update_id: 9_000 + date % 7, message: { message_id: 900, date, from, chat: { id: from.id, type: "private" }, text: "hi" } });
   await late({ ...EVE, username: "leo_test" }, Date.now() / 1_000 - 3_600);

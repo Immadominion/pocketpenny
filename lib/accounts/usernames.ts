@@ -3,14 +3,17 @@
    A username is somebody's here once they showed us that it is theirs in that app, and
    it is on one account only. Usernames change hands, though. So we keep what
    the app itself calls the person for good, and where we can ask the app, we ask again
-   before anybody pays by one. Money goes to whoever has the username now, or to nobody. */
+   before anybody pays by one. Money goes to whoever has the username now, or to nobody.
+
+   Signing in to an app here is also how somebody logs in, on any device. That goes by what the
+   app calls them for good, never by the username, so nobody gets in with a name that was passed on. */
 
 import type { Held } from "../brain/brain.ts";
 import { APPS, appOf, handleOf, inWords, masked, sameHandle, type AppId, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
 import type { Look } from "../looks.ts";
 import type { Cents } from "../money.ts";
-import { handlesOf, lookFor, type Accounts, type Member, type Proved } from "./accounts.ts";
+import { handlesOf, lookFor, type Accounts, type Login, type Member, type Proved } from "./accounts.ts";
 import { No } from "./no.ts";
 import { createProofs } from "./proofs.ts";
 
@@ -23,16 +26,25 @@ const MOST_HANDLES = 20;
 /** Long enough for reading a payment back and saying yes. */
 const STILL = 60_000;
 type Sure = Handle & { uid?: string };
+const loginsOf = (s: Member): Login[] => s.me.logins ?? [];
+/** An app has to say who somebody is for good, or it cannot let them in. An address stands for itself. */
+const opens = (p: Proved) => !!p.uid || p.app === "email";
+/** Google knows its own accounts by more than the address, which a company can give to the next person. */
+const sameLogin = (l: Login, p: Proved) => l.app === p.app && (l.uid && p.uid ? l.uid === p.uid : p.app === "email" && l.name === p.name);
+export const loginFrom = ({ app, name, uid }: Proved): Login => ({ app, name, ...(uid ? { uid } : {}), at: Date.now() });
 const STILL_NEWS = 86_400_000;
 /** Where the app cannot be asked again, a username counts for this long after it was shown. Then it takes showing it once more. */
 export const SHOWN_FOR = 30 * 86_400_000;
 
 export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what: string) => string, more: () => AppId[] = () => []) {
-  const proofs = createProofs(keep, nameless), members = accounts.all;
+  const proofs = createProofs(keep, nameless, "ticket"), links = createProofs(keep, nameless, "link ticket"), members = accounts.all;
   const asks = new Map<AppId, Ask>(), said = new Map<string, { name: string | null; at: number }>();
 
+  const inOrder = (all: AppId[]): AppId[] => APPS.flatMap(({ id }) => (all.includes(id) ? [id] : []));
   /** Where somebody can show a username today, in the order the page shows them. */
-  const apps = (): AppId[] => { const on = new Set([...more(), ...asks.keys()]); return APPS.flatMap(({ id }) => (on.has(id) ? [id] : [])); };
+  const apps = (): AppId[] => inOrder([...more(), ...asks.keys()]);
+  /** Where they can log in. A link from our bot is not among them: it can be passed on. */
+  const doors = (): AppId[] => inOrder(more());
 
   const on = (s: Member, h: Handle) => handlesOf(s).find((x) => sameHandle(x, h));
   const has = (h: Handle) => members().find((s) => on(s, h));
@@ -75,7 +87,7 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
       if (Date.now() - (was.at ?? 0) <= SHOWN_FOR) return them;
       // it may be somebody else's by now, so the money waits until one of them shows it
       forget(them, h);
-      return void accounts.say(them, `It's been a month since you showed me ${inWords(h)}. Sign in with it again, and people can pay you by it.`);
+      return void accounts.say(them, `It's been a month since you showed me ${inWords(h)}. Log in with it again, and people can pay you by it.`);
     }
     if (!uid) return them;
     const known = said.get(`${h.app} ${uid}`);
@@ -96,6 +108,9 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     if (them && them !== s) return `${inWords(p)} is on another account already.`;
     const rest = handlesOf(s).filter((h) => h.app !== p.app || (h.name !== p.name && (!p.uid || h.uid !== p.uid)));
     if (rest.length >= MOST_HANDLES) return "That's as many usernames as I can keep.";
+    const login = here && opens(p), whom = login ? loginOf(p) : undefined;
+    if (whom && whom !== s) return `${inWords(p)} is on another account already.`;
+    if (login) s.me.logins = [...loginsOf(s).filter((l) => !sameLogin(l, p)), loginFrom(p)];
     const before = has(p);
     if (before && before !== s) forget(before, p);
     // shown again by a link, it is still the one they signed in to themselves
@@ -107,23 +122,37 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     // a ticket is good for a while, and the name may be somebody else's by now. Where the app can be asked, it is, before any money goes
     if (asks.has(p.app)) void pickUp(s); else collect(s, [p]);
   }
-  /** They do not want to be paid by this one anymore. Whoever shows that it is theirs can have it. */
+  /** They do not want to be paid by this one anymore, or to log in with it. Whoever shows that it is theirs can have it. */
   function leave(s: Member, h: Handle) {
-    const was = on(s, h);
-    if (!was) return;
-    if (was.uid && s.me.posts === was.uid) delete s.me.posts;
+    const was = on(s, h), mine = loginsOf(s), left = mine.filter((l) => !sameHandle(l, h) && !(was?.uid && l.app === h.app && l.uid === was.uid));
+    if (mine.length && !left.length) throw new No("That's how you log in. Connect another one first.");
+    if (mine.length) s.me.logins = left;
+    if (was?.uid && s.me.posts === was.uid) delete s.me.posts;
     forget(s, h);
   }
+
+  // ---------- logging in ----------
+
+  const loginOf = (p: Proved): Member | undefined => members().find((s) => loginsOf(s).some((l) => sameLogin(l, p)));
+  /** Whose account this opens, for somebody who just signed in over there in this browser. What they are called there now is kept along with it. */
+  function logIn(p: Proved): Member | undefined {
+    const s = opens(p) ? loginOf(p) : undefined;
+    if (!s) return;
+    s.me.logins = loginsOf(s).map((l) => (sameLogin(l, p) ? { ...loginFrom(p), ...(p.uid ?? l.uid ? { uid: p.uid ?? l.uid } : {}) } : l));
+    take(s, p);
+    accounts.touch(s);
+    return s;
+  }
   /** Whose username a link says this is, when that is news. Links get passed on, so whoever is signed in is asked first. */
-  const offered = (s: Member, word?: string): Handle | undefined => { const p = proofs.look(word); return p && !on(s, p) ? bare(p) : undefined; };
+  const offered = (s: Member, word?: string): Handle | undefined => { const p = links.look(word); return p && !on(s, p) ? bare(p) : undefined; };
   /** A ticket, in a browser that is signed in. It counts once, whatever comes of it. */
-  function redeem(s: Member, word?: string, here = false) {
-    const p = proofs.look(word);
+  function redeem(s: Member, word?: string, here = false, from = proofs) {
+    const p = from.look(word);
     if (!p) return;
-    proofs.drop(word!);
+    from.drop(word!);
     const had = !!on(s, p), no = take(s, p, here);
     if (no) accounts.say(s, no);
-    else if (!had) accounts.say(s, `${inWords(p)} is yours here now. Anyone can pay you by it.`);
+    else if (!had) accounts.say(s, `${inWords(p)} is yours here now. Anyone can pay you by it${here && opens(p) ? ", and you can log in with it" : ""}.`);
   }
 
   // ---------- money that waits for one ----------
@@ -167,10 +196,12 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
   }
 
   return {
-    apps, whose, byUid, hasStill, nowCalled, take, leave, redeem, offered, pickUp, collect, waiting, claim,
+    apps, doors, opens, loginOf, logIn, whose, byUid, hasStill, nowCalled, take, leave, redeem, offered, pickUp, collect, waiting, claim,
     /** The newest link to something that waits for this username. */
     codeFor: (h: Handle) => waitsFor(h).at(-1)?.[1].code,
     ticket: proofs.make, look: proofs.look, drop: proofs.drop,
+    /** what a link from our bot carries */
+    links, redeemLink: (s: Member, word?: string) => redeem(s, word, false, links),
     /** An app that can say what somebody is called now. From here on people can show their usernames there. */
     asks: (app: AppId, ask: Ask) => void asks.set(app, ask),
   };

@@ -8,7 +8,7 @@ import { listed } from "../marks";
 
 type Row = { q: string; a: string; act: Act; mouth: Mouth };
 const faqs = (on: string[]): Row[] => [
-  { q: "Do they need Pocketpenny first?", a: "No. They sign in with the username you typed, and the money is there.", act: "cheer", mouth: "grin" },
+  { q: "Do they need Pocketpenny first?", a: "No. They log in with the username you typed, and the money is there.", act: "cheer", mouth: "grin" },
   { q: "Where is the money until then?", a: "In your own account, set aside. Call it back any time. After 7 days it comes back by itself.", act: "point", mouth: "smile" },
   { q: "What if somebody else gets the link?", a: "The link opens nothing alone. Only whoever has that username can claim it.", act: "shrug", mouth: "smirk" },
   { q: "Which apps work today?", a: `${on.length ? `${listed(on)}. The others are` : "They are"} switched on one at a time.`, act: "point", mouth: "smile" },
@@ -16,7 +16,7 @@ const faqs = (on: string[]): Row[] => [
   { q: "How little can I send?", a: "A penny. A hundred of them make a dollar.", act: "jump", mouth: "smile" },
   { q: "Is it real money?", a: REAL ? `Yes, ${EUROS ? "dollars and euros" : "dollars"}. Start small.` : "Not yet. You get $20 of practice money to try everything with.", act: REAL ? "cheer" : "shrug", mouth: REAL ? "grin" : "flat" },
   { q: "Who can move my money?", a: "You. We only pass on what you say yes to, and only up to the daily limit you set. That is locked into the account itself.", act: "stand", mouth: "smirk" },
-  { q: "What if I lose my phone?", a: "Sign in on another device that has your passkeys. If every copy is gone, nobody can open the account, not even us.", act: "jump", mouth: "oh" },
+  { q: "What if I lose my phone?", a: "Log in on another one. You see your money right away, and your key moves it. Key gone too? After 3 days, logging in is enough to send up to your daily limit.", act: "jump", mouth: "oh" },
   { q: "Who sees what I send?", a: "Nobody but you gets your voice notes. Your browser turns them into words, and some browsers do that online. The person you pay sees the short note you send. The amount goes on a public record under a number, without your name.", act: "carry", mouth: "flat" },
 ];
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appOf, type Handle } from "../handles";
 import type { Look } from "../looks";
-import { canUseFace, showPasskey, signWithFace } from "./face";
+import { canUseFace, makePasskey, showPasskey, signWithFace } from "./face";
 import type { Code, Every, Guest, Invited, MoneyLine, Said, View } from "./types";
 
 type Face = { credentialId: string; challenges: string[] };
@@ -24,21 +24,27 @@ class Failed extends Error {
   status: number;
   /** what we say about it, when it is for the person to read */
   said?: string;
-  constructor(status: number, said?: string) { super(`${status}`); this.status = status; this.said = said; }
+  /** what one of their passkeys has to answer first */
+  asks?: Asks;
+  constructor(status: number, said?: string, asks?: Asks) { super(`${status}`); this.status = status; this.said = said; this.asks = asks; }
 }
+type Asks = { question: string; keys: string[] };
+type Shown = Awaited<ReturnType<typeof showPasskey>>;
+/** Something waits until they show their passkey. Null: they would rather not. */
+export type Need = Asks & { done(shown: Shown | null): void };
 export type Body = { do: string; [more: string]: unknown };
 
 /* What this page was opened with. It is behind the #, so it is in nobody's list of addresses:
    an invitation, money that is waiting for somebody, and the word that says this is them. */
 const behind = (name: string) => { const v = new URLSearchParams(window.location.hash.slice(1)).get(name); return v && /^[\w-]{1,80}$/.test(v) ? v : null; };
-export const invitation = () => behind("from");
-/* The envelope they came for. Signing in goes by another site and back, and this has to be there still. */
-const CLAIM = "pennywise claim";
+/* Logging in goes by another site and back, and all of these have to be there still: the envelope they came for,
+   who invited them, and what our bot said about them. */
+const CLAIM = "pennywise claim", FROM = "pennywise from", TICKET = "pennywise ticket";
 const kept = (name: string, at: string) => { try { return behind(name) ?? sessionStorage.getItem(at); } catch { return behind(name); } };
 const keep = (name: string, at: string) => { const v = behind(name); if (v) try { sessionStorage.setItem(at, v); } catch { /* they open the link again */ } };
 const drop = (at: string) => { try { sessionStorage.removeItem(at); } catch { /* it was not there */ } };
-export const claimCode = () => kept("c", CLAIM);
-export const keepClaim = () => keep("c", CLAIM);
+export const claimCode = () => kept("c", CLAIM), invitation = () => kept("from", FROM), ticket = () => kept("in", TICKET);
+export const keepAll = () => { keep("c", CLAIM); keep("from", FROM); keep("in", TICKET); };
 /* Who they came to pay. It waits while they make a card and put money in, until they paid or said not now. */
 const ASK = "pennywise ask";
 export const askCode = () => kept("a", ASK);
@@ -50,9 +56,9 @@ export const payAsk = {
   done: () => drop(`${ASK} now`),
 };
 export const forgetAsk = () => { drop(ASK); payAsk.done(); if (behind("a")) window.history.replaceState(null, "", window.location.pathname); };
-const HEADERS = [["X-Invitation", invitation], ["X-Claim", claimCode], ["X-Ask", askCode], ["X-Ticket", () => behind("in")]] as const;
+const HEADERS = [["X-Invitation", invitation], ["X-Claim", claimCode], ["X-Ask", askCode], ["X-Ticket", ticket]] as const;
 /** It has done its work, so it should not be there when somebody else looks at the address. */
-export const forget = () => { window.history.replaceState(null, "", window.location.pathname); drop(CLAIM); };
+export const forget = () => { window.history.replaceState(null, "", window.location.pathname); [CLAIM, FROM, TICKET].forEach(drop); };
 async function ask(body?: Body, watch = false): Promise<Answer | Stranger> {
   const about = new URLSearchParams();
   if (watch) about.set("watch", "");
@@ -60,8 +66,9 @@ async function ask(body?: Body, watch = false): Promise<Answer | Stranger> {
     headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...Object.fromEntries(HEADERS.flatMap(([header, get]) => { const v = get(); return v ? [[header, v]] : []; })) },
     ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     // a face, or an address of their own, can take a while. Anything else is quick or lost.
-    signal: AbortSignal.timeout(body?.do.startsWith("face") || body?.do === "add" || body?.do === "limit" ? 180_000 : 30_000),
+    signal: AbortSignal.timeout(body?.do.startsWith("face") || ["add", "limit", "add key"].includes(body?.do ?? "") ? 180_000 : 30_000),
   });
+  if (res.status === 428) throw new Failed(428, undefined, await res.json());
   if (!res.ok) throw new Failed(res.status, res.status === 422 ? (await res.json()).error : undefined);
   return res.json();
 }
@@ -70,7 +77,7 @@ const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).sli
 const has = (view: View, t: Text) => view.lines.some((l) => l.kind === "text" && l.key === t.key);
 
 /** Why Penny's own account on X was not connected. Only whoever runs this sees these. */
-const NOT: Record<string, string> = { penny: "X didn't let Penny in. Try once more.", person: "That's a person's account. Sign in on X as Penny first." };
+const NOT: Record<string, string> = { penny: "X didn't let Penny in. Try once more.", person: "That's a person's account. Sign in on X as Penny first.", key: "That took too long. Try once more." };
 
 /** Long enough to see that it is thinking, short enough not to wait for it. */
 const TYPING = 320;
@@ -91,6 +98,7 @@ export function usePennywise() {
   const [face, setFace] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const busy = useRef(false);
+  const [need, setNeed] = useState<Need | null>(null);
   /** the app they came back from without having signed in there */
   const not = useRef<string | null | undefined>(undefined);
 
@@ -130,27 +138,42 @@ export function usePennywise() {
     return () => clearInterval(t);
   }, [every, refresh]);
 
+  /** Asks, and shows their passkey first where that is what it takes. Null: they would rather not. */
+  const through = useCallback(async (body: Body) => {
+    for (;;) {
+      try { return await ask(body); }
+      catch (e) {
+        const asks = e instanceof Failed ? e.asks : undefined;
+        if (!asks) throw e;
+        const shown = await new Promise<Shown | null>((done) => setNeed({ ...asks, done })).finally(() => setNeed(null));
+        if (!shown) return null;
+        await ask({ do: "unlock", ...shown });
+      }
+    }
+  }, []);
+
   /** `onNo` is told what we say instead of a notice, where there is a better place for it. */
   const act = useCallback(async (body: Body, shown?: { text: string; key?: string }, onNo?: (why: string) => void): Promise<Answer | null> => {
     if (busy.current) return null;
     busy.current = true;
     if (shown) setGhost(shown);
     try {
-      const [next] = await Promise.all([ask(body), new Promise((r) => setTimeout(r, shown ? TYPING : 0))]);
+      const [next] = await Promise.all([through(body), new Promise((r) => setTimeout(r, shown ? TYPING : 0))]);
+      if (!next) return null;
       show(next);
       setProblem(null);
       return next as Answer;
     } catch (e) {
       const status = e instanceof Failed ? e.status : 0, said = e instanceof Failed ? e.said : undefined;
       if (said && onNo) onNo(said);
-      else setProblem(said ?? (status === 429 ? "One at a time. Give it a moment." : status === 410 ? "Sign in again." : "No connection."));
-      if (status === 410) show({ guest: { invited: false, open: false, apps: [] } });
+      else setProblem(said ?? (status === 429 ? "One at a time. Give it a moment." : status === 410 ? "Log in again." : "No connection."));
+      if (status === 410) show({ guest: { invited: false, open: false, apps: [], doors: [], proved: [], waiting: [] } });
       return null;
     } finally {
       busy.current = false;
       setGhost(null);
     }
-  }, [show]);
+  }, [show, through]);
 
   // the payment on the screen goes along, so a yes can only be for that one
   const seen = view?.waiting?.id;
@@ -168,20 +191,45 @@ export function usePennywise() {
   const setLook = useCallback((look: Look) => act({ do: "look", look }), [act]);
   /** What a payment was for. The sound goes on its own, because it is so much bigger than the words. */
   const say = useCallback(async (line: MoneyLine, said: Omit<Said, "voice">, sound?: Blob) => {
-    if (sound) {
-      try {
-        const r = await fetch(`/api/voice?line=${line.id}`, { method: "POST", headers: { "Content-Type": sound.type.split(";")[0] }, body: sound, signal: AbortSignal.timeout(30_000) });
-        if (!r.ok) throw new Error();
-      } catch { setProblem("The sound didn't save. Your words did."); }
-    }
-    return act({ do: "say", line: line.id, ...said });
-  }, [act]);
+    const kept = await act({ do: "say", line: line.id, ...said });
+    if (!kept || !sound) return kept;
+    try {
+      const r = await fetch(`/api/voice?line=${line.id}`, { method: "POST", headers: { "Content-Type": sound.type.split(";")[0] }, body: sound, signal: AbortSignal.timeout(30_000) });
+      if (!r.ok) throw new Error();
+      await refresh();
+    } catch { setProblem("The sound didn't save. Your words did."); }
+    return kept;
+  }, [act, refresh]);
   const setLimit = useCallback(async (cents: number) => {
     if (!canUseFace()) return setProblem("This browser has no Face ID or passkeys. Change your limit on your phone.");
     const asked = await act({ do: "limit", cents });
     if (!asked?.prove) return;
-    try { await act({ do: "limit", cents, answer: (await showPasskey(asked.prove, asked.credentialId)).answer }); }
+    try { await act({ do: "limit", cents, answer: (await showPasskey(asked.prove, asked.credentialId!)).answer }); }
     catch { setProblem("Face ID didn't finish. Your limit stays as it was."); }
+  }, [act]);
+
+  /** One more passkey, on the device in front of them, and what one they have has to answer to let it in. */
+  const makeKey = useCallback(async () => {
+    if (!view) return null;
+    let key: Awaited<ReturnType<typeof makePasskey>>;
+    try { key = await makePasskey(view.me.name, view.me.keys.map((k) => k.id)); }
+    catch (e) { setProblem((e as Error).name === "InvalidStateError" ? "This device has your key already." : "That didn't finish. Try once more."); return null; }
+    const asked = await act({ do: "add key", ...key });
+    return asked?.prove ? { key, prove: asked.prove, by: asked.credentialId!, old: false } : null;
+  }, [act, view]);
+  /** It is on their account after this. */
+  const letIn = useCallback(async (made: NonNullable<Awaited<ReturnType<typeof makeKey>>>) => {
+    // an answer counts once, so after one that did not do it there is a new question
+    if (made.old) {
+      const asked = await act({ do: "add key", ...made.key });
+      if (!asked?.prove) return false;
+      Object.assign(made, { prove: asked.prove, by: asked.credentialId!, old: false });
+    }
+    let answer: Shown["answer"];
+    try { answer = (await showPasskey(made.prove, made.by)).answer; }
+    catch { setProblem("That didn't finish. Try once more."); return false; }
+    made.old = true;
+    return !!(await act({ do: "add key", ...made.key, answer }));
   }, [act]);
 
   const useFace = useCallback(async (id: string): Promise<Answer | null> => {
@@ -195,6 +243,6 @@ export function usePennywise() {
     return null;
   }, [act]);
 
-  return { view, guest, act, refresh, pay, callBack, setLook, say, setProblem, setWatching, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, link, unlink, setLinking };
+  return { view, guest, act, refresh, pay, callBack, setLook, say, setProblem, setWatching, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, makeKey, letIn, need, link, unlink, setLinking };
 }
 export type Pennywise = ReturnType<typeof usePennywise>;

@@ -86,7 +86,7 @@ export type Money = {
   begun(orderId: string): boolean;
   carryOn(from: Wallet, o: Order, tell: Tell): Promise<Result>;
   challengeFor(from: Wallet, o: Order, passkey: Key): Promise<Challenge>;
-  passkeyFrom(spki: string): Key;
+  passkeyFrom(spki: string, rule?: number): Key;
   /** Opens an account owned by this passkey and nobody else. The same salt finds the same one again. `begin` is what they signed when they came in,
       and `alone` says that it came too late: every payment takes their face until they pick a limit. */
   openFor(owner: Key, salt: string, begin?: string): Promise<Wallet & { alone?: true }>;
@@ -94,9 +94,12 @@ export type Money = {
 
 /** Payments approved together. Kept until the chat has heard how every one of them ended. */
 type Job = { pay: { id: string; line: number }[]; face: boolean; via?: Via; why?: Why; said?: boolean; /** the accounts it is going to */ into?: string[]; /** it was set aside, and somebody claimed it */ claimed?: true };
-export type Passkey = { credentialId: string; publicKey: string };
+/** `rule` is the account's own number for it. The one it was opened with has none. */
+export type Passkey = { credentialId: string; publicKey: string; rule?: number; at?: number };
 /** A username somebody showed us they have. `uid` is what that app itself calls the person for good, because a username can pass to somebody else. */
 export type Proved = Handle & { uid?: string; /** when they showed it */ at?: number; /** they signed in over there from the browser they are signed in on here. One that came by a link never pays with a post */ here?: true };
+/** An account in another app that opens this one, on any device. It is known by what that app calls it for good, and an address by itself. */
+export type Login = Handle & { uid?: string; at: number };
 
 export type Me = {
   /** what they told us to call them, and what friends hear */
@@ -109,6 +112,12 @@ export type Me = {
   friends: { chat: string; name: string; /** the username they were found by */ handle?: Handle; /** the name is the one they gave themselves */ given?: true }[];
   /** the usernames that are theirs. Each is on one account only */
   handles?: Proved[];
+  /** What they log in with. This is apart from their usernames: one of those can go to somebody else, and this cannot. */
+  logins?: Login[];
+  /** more passkeys of theirs, for devices that the first one is not on */
+  keys?: Passkey[];
+  /** They say that every passkey of theirs is gone. From then on a login is enough for what a plain yes can do, unless one is shown before. */
+  lost?: { until: number };
   /** until they pick one, it follows from their name */
   look?: Look;
   /** when they were given money to practise with */
@@ -638,19 +647,19 @@ export function createAccounts(money: Money, keep: Keep) {
   // ---------- Face ID ----------
 
   /** What their passkey has to sign, for exactly the payment on the screen. */
-  async function faceAsk(s: Member, draftId: string): Promise<{ credentialId: string; challenges: string[] }> {
+  async function faceAsk(s: Member, draftId: string, by: Passkey = s.passkey): Promise<{ credentialId: string; challenges: string[] }> {
     hear(s);
     prune(s);
     const { draft } = s.account;
     if (!draft || draft.id !== draftId || draft.needs !== "face") throw new Busy();
-    const wallet = await walletOf(s), key = money.passkeyFrom(s.passkey.publicKey);
+    const wallet = await walletOf(s), key = money.passkeyFrom(by.publicKey, by.rule);
     const challenges = await Promise.all(draft.legs.map(async (l, i) => {
       const them = l.out ? undefined : find(intoOf(s, l.person).chat);
       if (!l.out && !them) throw new Busy();
       return money.challengeFor(wallet, orderOf(s, `${draft.id}.${i}`, l, l.out ?? (await walletOf(them!)).account), key);
     }));
     s.face = { draftId, challenges };
-    return { credentialId: s.passkey.credentialId, challenges: challenges.map((c) => c.challenge) };
+    return { credentialId: by.credentialId, challenges: challenges.map((c) => c.challenge) };
   }
 
   function faceSend(s: Member, draftId: string, answers: FaceAnswer[]) {

@@ -1,4 +1,4 @@
-/* Showing that a username is yours, on the app's own sign-in page. We ask for the least
+/* Logging in, and showing that a username is yours, on the app's own sign-in page. We ask for the least
    each app has, look once at what they are called there, and throw the key away. It is
    never kept, and never in a log.
 
@@ -17,11 +17,12 @@ type Door = {
   at: string; scope: string; token: string;
   /** the code is good for nothing without a word only we have */
   pkce?: true;
-  /** its keys go in a header and not with the rest */
-  basic?: true;
+  /** its keys go in a header and not with the rest. "both": the public one goes there too */
+  basic?: true | "both";
   more?: Record<string, string>;
-  /** where it says who they are */
-  who: string;
+  /** Where it says who they are. Without it that came along with the key, from this sender. */
+  who?: string;
+  sender?: string;
   bearer?: string;
   /** their username, and what the app calls them for good */
   read(said: Json, keys: Keys): { name?: unknown; uid?: unknown } | undefined;
@@ -50,11 +51,16 @@ export const DOORS: Partial<Record<AppId, Door>> = {
     env: "REDDIT", at: "https://www.reddit.com/api/v1/authorize", scope: "identity", token: "https://www.reddit.com/api/v1/access_token", basic: true, more: { duration: "temporary" },
     who: "https://oauth.reddit.com/api/v1/me", read: (u) => ({ name: u.name, uid: u.id }),
   },
+  // Telegram's own sign-in page. Our bot can show whose username it is too, but by a link, and links get passed on
+  telegram: {
+    env: "TELEGRAM", at: "https://oauth.telegram.org/auth", scope: "openid profile", token: "https://oauth.telegram.org/token", pkce: true, basic: "both",
+    sender: "https://oauth.telegram.org", read: (u) => ({ name: u.preferred_username, uid: u.id }),
+  },
   email: {
     env: "GOOGLE", at: "https://accounts.google.com/o/oauth2/v2/auth", scope: "openid email", token: "https://oauth2.googleapis.com/token", pkce: true, more: { prompt: "select_account" },
     // Google only speaks for its own mail, and for a company's whose mail it runs. Anybody can open an account there with somebody else's old address
     who: "https://openidconnect.googleapis.com/v1/userinfo",
-    read: (u) => ((u.email_verified === true || u.email_verified === "true") && (/@gmail\.com$/i.test(`${u.email}`) || u.hd) ? { name: u.email } : undefined),
+    read: (u) => ((u.email_verified === true || u.email_verified === "true") && (/@gmail\.com$/i.test(`${u.email}`) || u.hd) ? { name: u.email, uid: u.sub } : undefined),
   },
 };
 
@@ -100,7 +106,7 @@ export async function signedIn(app: AppId, site: string, keys: Keys, back: Back,
   };
   const form = new URLSearchParams({
     grant_type: "authorization_code", code: back.code, redirect_uri: backAt(site, app), ...(d.pkce ? { code_verifier: word } : {}),
-    ...(d.basic ? {} : { client_id: keys.id, client_secret: keys.secret }),
+    ...(d.basic === true ? {} : { client_id: keys.id }), ...(d.basic ? {} : { client_secret: keys.secret }),
   });
   const given = await json("sign-in", d.token, {
     method: "POST", body: form.toString(),
@@ -108,6 +114,13 @@ export async function signedIn(app: AppId, site: string, keys: Keys, back: Back,
   });
   const key = given.access_token;
   if (typeof key !== "string" || !key) return null;
-  return { ...given, who: await json("who", d.who, { headers: { ...about, Authorization: `${d.bearer ?? "Bearer"} ${key}` } }) };
+  return { ...given, who: d.who ? await json("who", d.who, { headers: { ...about, Authorization: `${d.bearer ?? "Bearer"} ${key}` } }) : cameAlong(given.id_token, d.sender!, keys.id) };
+}
+/** Who they are, said in the same answer as the key. We asked the app itself for it, over https, so its seal needs no second look. That it is for us and still good does. */
+function cameAlong(token: unknown, sender: string, us: string): Json {
+  try {
+    const said = JSON.parse(Buffer.from(`${token}`.split(".")[1], "base64url").toString("utf8"));
+    return said.iss === sender && [said.aud].flat().map(String).includes(us) && Number(said.exp) * 1_000 > Date.now() ? said : {};
+  } catch { return {}; }
 }
 const enc = encodeURIComponent;

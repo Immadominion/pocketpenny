@@ -1,5 +1,5 @@
-/* Real people, made-up phones, test network. Ada and Ben open accounts with passkeys of
-   their own, Ada adds money from a wallet outside, pays Ben, and Ben takes his out again.
+/* Real people, made-up phones, test network. Ada and Ben log in by mail and open accounts
+   with passkeys of their own. Ada gets in on her computer too, and gives it a key. She adds money from a wallet outside, pays Ben, and Ben takes his out again.
    In between, somebody tries what they should not be able to, the plug is pulled in the
    middle of a payment, and our own file is lost. In the end the ledger has the last word.
    Then the door is opened, and Eve comes in by herself, with money to practise with. They
@@ -26,11 +26,12 @@ const began = Date.now(), at = () => `${((Date.now() - began) / 1_000).toFixed(0
 let bad = 0;
 const check = (ok, what, more = "") => { if (!ok) bad++; console.log(`${at()}  ${ok ? "ok   " : "WRONG"}  ${what}${ok || more === "" ? "" : `  (${more})`}`); };
 
-/** A phone: a passkey that never leaves it, and a browser with a cookie. */
+/** A phone: a passkey that never leaves it, and a browser with cookies. */
 class Phone {
-  cookie = ""; view = null;
+  cookies = new Map(); view = null;
   constructor(name) {
     this.name = name;
+    this.address = `${name.toLowerCase()}@example.com`;
     const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     this.key = privateKey;
     this.passkey = { credentialId: b64(sha(`${name} ${Math.random()}`)), publicKey: b64(publicKey.export({ format: "der", type: "spki" })) };
@@ -45,10 +46,10 @@ class Phone {
     for (let n = 0; ; n++) {
       try {
         const r = await fetch(`${HERE}/api/account${query}`, {
-          method: body ? "POST" : "GET", headers: { cookie: this.cookie, origin: HERE, "content-type": "application/json", ...(invitation ? { "x-invitation": invitation } : {}), ...(claim ? { "x-claim": claim } : {}), ...(link ? { "x-ask": link } : {}) },
+          method: body ? "POST" : "GET", headers: { cookie: [...this.cookies].map((c) => c.join("=")).join("; "), origin: HERE, "content-type": "application/json", ...(invitation ? { "x-invitation": invitation } : {}), ...(claim ? { "x-claim": claim } : {}), ...(link ? { "x-ask": link } : {}) },
           ...(body ? { body: JSON.stringify({ seen: this.view?.waiting?.id, ...body }) } : {}),
         });
-        this.cookie = r.headers.get("set-cookie")?.split(";")[0] ?? this.cookie;
+        for (const c of r.headers.getSetCookie()) { const [, k, v] = /^([^=]+)=([^;]*)/.exec(c); if (v) this.cookies.set(k, v); else this.cookies.delete(k); }
         const said = await r.json();
         if (r.ok && !said.guest) this.view = said;
         return { status: r.status, ...said };
@@ -56,8 +57,18 @@ class Phone {
     }
   }
   async must(body) { const a = await this.ask(body); if (a.status !== 200) throw new Error(`${this.name}: ${body?.do} got ${a.status} ${a.error}`); return a; }
-  /** Makes an account, the way the page does: a passkey, and then the same passkey used once. */
+  /** Logs in by mail. There is none here, so the server prints the code. */
+  async login(address = this.address) {
+    const since = log.length;
+    await this.must({ do: "prove", app: "email", name: address });
+    for (let n = 0; n < 50; n++) { const code = /here is the code: (\d{6})/.exec(log.slice(since))?.[1]; if (code) return this.must({ do: "code", code }); await pause(100); }
+    throw new Error(`${this.name} got no code`);
+  }
+  /** Shows this browser a passkey, its own or one on another device. */
+  async unlock(by = this) { return this.ask({ do: "unlock", credentialId: by.passkey.credentialId, answer: by.signs((await this.ask({ do: "open" })).question) }); }
+  /** Logs in, and makes an account the way the page does: a passkey, and then the same passkey used once. */
   async join(from, coin, by = this) {
+    if (!(await this.ask()).guest?.login) await this.login();
     const { question, slip } = await this.ask({ do: "question", ...this.passkey });
     return this.ask({ do: "come in", from, name: this.name, coin, ...this.passkey, slip, answer: by.signs(question) });
   }
@@ -144,7 +155,7 @@ async function compare() {
 async function ourKey(from, to, cents) {
   const [house, { limitOf }, net, { channels, helper }] = await Promise.all(["house", "send", "stellar", "channels"].map((f) => import(`../lib/pay/${f}.ts`)));
   const [a, b] = [from, to].map((p) => house.addressFor(house.saltFor(p.passkey.credentialId)));
-  const draft = await net.askFor(net.sendDollars(a, b, net.units(cents), false), `stolen ${Math.random()}`);
+  const draft = await net.askFor(net.sendDollars(a, b, net.units(cents), net.HELPER_RULE), `stolen ${Math.random()}`);
   const codes = await net.prepare({ entry: draft.signedBy(helper, await helper.sign(draft.digest)), until: draft.until }, channels[0]).then(() => [], (e) => e.codes ?? [e.message]);
   return { limit: await limitOf({ account: a }), refused: codes.includes(net.REASON.overLimit), codes };
 }
@@ -162,6 +173,8 @@ try {
   await pause(500);
   const first = /from=([\w-]+)/.exec(log)[1];
 
+  const { question, slip } = await eve.ask({ do: "question", ...eve.passkey });
+  check((await eve.ask({ do: "come in", from: first, name: "Eve", coin: "USD", ...eve.passkey, slip, answer: eve.signs(question) })).status === 422, "a passkey alone opens no account: they log in first");
   check((await eve.join("a guess", "USD")).status === 422, "nobody gets in with a made-up invitation");
   check((await ada.join(first, "USD", eve)).status !== 200, "nobody gets in with a passkey they cannot use");
   if ((await ada.join(first, "USD")).status !== 200) throw new Error("Ada could not get in");
@@ -171,6 +184,22 @@ try {
   if ((await ben.join(invite.code, "EUR")).status !== 200) throw new Error("Ben could not get in");
   await Promise.all([ada, ben].map((p) => p.until((v) => v.me.ready, "an account")));
   check(true, "two accounts are open, each owned by a passkey only");
+
+  // her computer has none of it: not the cookie, and not the passkey
+  const desk = new Phone("Ada's computer");
+  await desk.login(ada.address);
+  check(desk.view?.me.name === "Ada" && !desk.view.unlocked, "the same login opens Ada's account on her computer, for looking only");
+  const shut = await Promise.all([{ do: "text", text: "send ben 1" }, { do: "limit", cents: 5_000 }, { do: "take out", cents: 1, coin: "USD", to: "G" }, { do: "add key", ...desk.passkey }, { do: "sign out", everywhere: true }].map((b) => desk.ask(b)));
+  check(shut.every((x) => x.status === 428 && x.keys?.[0] === ada.passkey.credentialId), "whatever moves money or lets something in asks for her key there first", shut.map((x) => x.status).join(" "));
+  check((await desk.unlock(eve)).status !== 200 && !desk.view.unlocked, "and somebody else's key is not it");
+  check((await desk.unlock(ada)).status === 200 && desk.view.unlocked, "hers is");
+  const more = await desk.must({ do: "add key", ...desk.passkey });
+  check((await desk.ask({ do: "add key", ...desk.passkey, answer: eve.signs(more.prove) })).status !== 200 && desk.view.me.keys.length === 1, "nobody else puts a key on her account");
+  await desk.must({ do: "add key", ...desk.passkey, answer: ada.signs((await desk.must({ do: "add key", ...desk.passkey })).prove) });
+  check(desk.view.me.keys.length === 2, "with her phone's key, her computer gets one of its own, on the ledger");
+  await desk.must({ do: "sign out" });
+  await desk.must({ do: "sign in", credentialId: desk.passkey.credentialId, answer: desk.signs((await desk.ask({ do: "question" })).question) });
+  check(desk.view.unlocked && desk.view.me.name === "Ada", "and that opens her account by itself");
 
   const door = (await ada.must({ do: "add" })).add.address;
   outside = await wallet;
@@ -204,6 +233,11 @@ try {
   await ada.must({ do: "limit", cents: 1_500, answer: ada.signs(prove) });
   const said = await ourKey(ada, ben, 1_600);
   check(ada.view.dailyLimit === 1_500 && said.limit === 1_500 && said.refused, "with her own it is $15 a day, on the ledger too: our key cannot send $16 for her, whatever our server says", JSON.stringify(said));
+  const again15 = await desk.must({ do: "limit", cents: 1_400 });
+  check((await desk.ask({ do: "limit", cents: 1_400, answer: ada.signs(again15.prove) })).status !== 200, "what the computer asks its own key, the phone's does not answer");
+  await desk.must({ do: "limit", cents: 1_400, answer: desk.signs((await desk.must({ do: "limit", cents: 1_400 })).prove) });
+  check((await ourKey(ada, ben, 1_401)).limit === 1_400, "her computer's key changes her limit too, on the ledger");
+  await ada.must({ do: "limit", cents: 1_500, answer: ada.signs((await ada.must({ do: "limit", cents: 1_500 })).prove) });
   await ada.text("send ben 8");
   await ada.text("yes");
   check(ada.view.waiting?.needs === "face" && !ada.view.moving, "above her limit, yes is not enough");
@@ -211,9 +245,11 @@ try {
   await ada.until((x) => !x.moving, "a refusal");
   check(ada.view.balance === 3_000, `with somebody else's face nothing moves: "${ada.last}"`, ada.view.balance);
   if (!ada.view.waiting) await ada.text("send ben 8");
-  await ada.face();
+  // from her computer this time, where only the second key is
+  await desk.ask();
+  check((await desk.face()).status === 200, "it waits on her computer too, and she says yes there");
   await ada.until((x) => !x.moving && x.balance === 2_200, "the payment by face");
-  check(true, "with her own face it goes");
+  check(true, "with a key of hers it goes");
 
   const has = got.me.euros;
   check((await ben.ask({ do: "take out", cents: 500, coin: "EUR", to: door.replace(/^G/, "C") })).status === 422, "money cannot be sent to a wrong address");
@@ -260,7 +296,7 @@ try {
   const held = await aside(500);
   check(eve.view.balance === 1_500 && held.cents === 500 && !eve.view.moving, "$5 for somebody who is not here is set aside, and goes nowhere", eve.view.balance);
   const link = await new Phone("Leo").ask(undefined, { claim: held.code });
-  check(link.guest.claim?.state === "waiting" && link.guest.claim.from === "Eve" && !link.guest.proved, "the link says who it is from, and opens nothing");
+  check(link.guest.claim?.state === "waiting" && link.guest.claim.from === "Eve" && !link.guest.proved.length && !link.guest.login, "the link says who it is from, and opens nothing");
   await eve.must({ do: "call back", id: held.id });
   check(eve.view.balance === 2_000 && !eve.view.held.length, "called back, it is hers again", eve.view.balance);
   await aside(700);

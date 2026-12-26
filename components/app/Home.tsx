@@ -8,6 +8,7 @@ import type { MoneyLine } from "@/lib/app/types";
 import { forgetAsk, payAsk } from "@/lib/app/usePennywise";
 import { ConnectRow, PostNews } from "./Connect";
 import { Crew } from "./Crew";
+import { LostNews } from "./Key";
 import { Pots } from "./Pots";
 import { PayBox, within, type PayBoxHandle } from "./PayBox";
 import { useHere, useMine } from "./Provider";
@@ -59,6 +60,7 @@ function Mine() {
         <PayBox ref={box} onPicked={setPicked} lit={lit === "pay" ? <Tip side="below" onSkip={() => light(null)} more={<>Try <b className="text-white">{me.people.find((p) => !p.given)?.name.toLowerCase() ?? exampleOf(view.apps, me.name)} {within(5, view.balance)} for coffee</b></>}>Say who, and how much</Tip> : undefined} />
       </div>
       <main className={`mx-auto grid w-full max-w-[784px] grid-cols-1 gap-10 px-3 pb-24 pt-12 transition-opacity duration-200 ${lit === "pay" ? "opacity-0" : ""}`}>
+        <LostNews />
         <PostNews />
         {(view.asks.length > 0 || link) && (
           <section aria-labelledby="asks">

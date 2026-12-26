@@ -1,7 +1,7 @@
 # The web app: how it goes
 
 One line: **if you know their @, you can pay them.** They do not need an account first.
-They sign in with that same username, and the money is theirs.
+They log in with that same username, and the money is theirs.
 
 This is a web app. It has a real desktop page and a real phone page, and no drawn phone around it.
 
@@ -23,6 +23,7 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
    From the top: the @, and one button. How it goes, in four rooms you scroll through sideways.
    The apps as stickers, with a line that says which of them work today. That line is the server's to say, never typed in.
    "What was that $14 for?" Your own card, which you can make right there. The limit. Three promises to try. Questions. The @ again, and this time you write on it.
+   You log in first, with an account you have. Then your card, then Face ID.
 2. **`/claim#…`** an envelope with your name on it. Prove the name, it opens.
 3. **`/pay#…`** a paper slip with somebody's coin looking over it: who asks, how much, what for. One button pays it.
 4. **`/app`** Home, People, History, and You. One frame, three places, and sheets for the rest.
@@ -48,11 +49,20 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
 - **Email:** a six-number code. On once there is something to send mail with.
 - Until they have shown it is theirs, an address or a number is hidden on the page: l•••@example.com.
 - Then one Face ID makes the account. The username says who you are. **Only the passkey owns the money**: whoever takes
-  somebody's Telegram cannot open an account that is there already.
+  somebody's X can look into an account that is there already, and moves nothing.
+- The button from our Telegram bot can be passed on, so it shows a username and is not a login. Whoever comes by it logs in with something else before the card.
+
+## Logging in, and the key
+
+- **Log in first**, on any device: Google, X, Discord, GitHub, a code by email. The same screen for somebody new and somebody back. "Been here before? Use Touch ID" goes straight in.
+- **A login is for looking and for being paid.** The first time something would leave, "Show it's you" comes up, once per device. Connecting another account, linking a chat and adding a key ask again if the last time was more than ten minutes ago.
+- **One key per device.** Under You, in "Your key": it says whether this device has one, and adds it. Five at most.
+- **Lost all of them:** "I lost my key" on that same sheet. Three days later logging in is enough for what a yes can do, up to the daily limit. Everybody who can get in sees it on Home and gets a notification, and any of them can press Stop it.
+- What you log in with cannot run out and the last one cannot be taken off. What you are paid by runs out after 30 days without a login, because usernames change hands.
 
 ## Connecting your accounts
 
-You, then "Connect your accounts": a row for every app that is on, with Connect, or the username and Take off. The ones that are not on yet are
+You, then "Your accounts": a row for every app that is on, with Connect, or the username and Take off. The ones that are not on yet are
 shown grey under them. Money sent to a username that is connected comes straight in. Under it, "Pay from your chats" links Telegram or
 iMessage, so you can text a payment. X is there too, once Penny has an account on it: a switch, on as soon as yours is connected, a slider for
 how much a day, and an example of a post that pays. Home says that it is on, and why when a post paid nobody, until "Got it". Whoever opened Pocketpenny also sees "Penny's own X", and connects her
@@ -70,7 +80,7 @@ until Joel opens it (`PENNYWISE_OPEN=yes`).
 - They see it at the top of Home under "Waiting on you", with Pay and Not now. If their chat is linked, it is said there too.
 - **Only somebody who has said who you are to them can be asked.** Otherwise anybody could call themselves Maya and ask.
 - **Anyone with a link:** the same amount for whoever opens it, for two weeks. It counts who paid. Take it back any time.
-- **Your link** has no amount and does not run out. It changes when you sign out everywhere.
+- **Your link** has no amount and does not run out. It changes when you log out everywhere.
 - Somebody new who opens one makes a card, puts money in, and the box opens by itself with it filled in.
 - "ask maya 12 for lunch" in the box does the same.
 
@@ -81,7 +91,7 @@ until Joel opens it (`PENNYWISE_OPEN=yes`).
 
 ## First time in
 
-The real Home, dimmed, with one thing lit at a time and an arrow at it: your card (name, coin, sky, Face ID), then money, then
+The real Home, dimmed, with one thing lit at a time and an arrow at it: log in, your card (name, coin, sky, Face ID), then money, then
 the box you pay from. Doing the thing moves the light. "Skip" is always there.
 
 ## Names
@@ -113,7 +123,9 @@ Everything goes through `/api/account`, as before. New:
 // in what GET answers, for somebody who is in
 email: { google: boolean, code: boolean }   // which of email's two ways are on
 apps: AppId[]                       // where a username can be claimed today
-me: { …, handles: Handle[], look: Look, people: { id, name, look: Look, handle?: Handle, given?: true }[] }   // given: they picked that name, and cannot be paid by it yet
+unlocked: boolean                   // the key was shown in this browser
+doors: AppId[]                      // where somebody can log in today
+me: { …, handles: Handle[], logins: Handle[], keys: { id, at }[], lost?: number /* when logging in becomes enough */, look: Look, people: { id, name, look: Look, handle?: Handle, given?: true }[] }   // given: they picked that name, and cannot be paid by it yet
 waiting: { id, needs, legs: { name, cents, eurCents?, coin?, note?, out?: string, person?: string, look?: Look, to?: Handle }[] } | null
 held: { id, to: Handle, cents, note?, at, until, code, told?: true }[]   // set aside, newest first
 // money lines
@@ -121,10 +133,16 @@ held: { id, to: Handle, cents, note?, at, until, code, told?: true }[]   // set 
 // for somebody who is not in
 offered?: Handle                    // of the link a signed-in person came by: asked about before it goes on their account
 guest: { invited, from?, spent?, closed?, soon?: true, open: boolean, apps: AppId[],
-         proved?: Handle,                                             // this browser showed it has that username
-         here?: string,                                               // … and an account has it already: its passkey, to unlock
+         doors: AppId[], login?: Handle,                              // where to log in, and what this browser logged in with
+         proved: Handle[],                                            // the usernames it showed: by logging in, and by our bot's link
+         here?: string,                                               // … and an account has one of them already: they log in to it
          claim?: { from: string, look: Look, by?: Handle, cents, note?, to: Handle, state: "waiting" | "gone" },   // of the link it came with
          waiting?: { from: string, look: Look, by?: Handle, cents, note? }[] }                     // everything for the proved username
+
+// 428 to anything a login is not enough for: { question, keys }. The page shows a key, sends "unlock", and asks again
+{ do: "unlock", credentialId, answer }   { do: "open" }          // "open" does nothing but ask for the key
+{ do: "add key", credentialId, publicKey, answer? } // → { prove, credentialId } the first time: what a key they have signs
+{ do: "lost" }   { do: "not lost" }
 
 // POST
 { do: "pay", to: Handle | { person: string }, cents, note?, ask?, every? }   // reads it back: `waiting` is set, and "yes"/"face" go on as before
@@ -133,7 +151,7 @@ guest: { invited, from?, spent?, closed?, soon?: true, open: boolean, apps: AppI
 { do: "call", id, name }                                       // what they call somebody. After that the name takes payments
 { do: "take on" }                                               // the username in `offered`, which their link says is theirs
 { do: "take off", app, name }                                   // that username is not on this account anymore
-{ do: "prove", app, name? } // → { go: string }  where to send them, or { sent: true } for email
+{ do: "prove", app, name?, at? } // at: "app" or "you", where to come back to. → { go: string }  where to send them, or { sent: true } for email
 { do: "code", code }        // email's six numbers
 { do: "come in", name, look, credentialId, publicKey, answer, from? }   // an invitation, a proved username, or nothing where it is open
 { do: "practice money" }    // practice only: $20 to try things with

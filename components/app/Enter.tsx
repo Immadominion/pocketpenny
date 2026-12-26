@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { carriedCard } from "@/lib/app/carried";
 import { canUseFace, makePasskey, showPasskey } from "@/lib/app/face";
 import { faceWord } from "@/lib/app/face-word";
-import { forget, invitation, keepClaim } from "@/lib/app/usePennywise";
+import { forget, invitation, keepAll } from "@/lib/app/usePennywise";
 import { nameTrouble, tidyName } from "@/lib/brain/names";
 import { APPS, appOf, handleOf, isMasked, shown, type AppId, type Handle } from "@/lib/handles";
 import { lookOf, type Look } from "@/lib/looks";
@@ -13,10 +13,10 @@ import { CardEditor } from "./Card";
 import { useHere } from "./Provider";
 import { FingerprintIcon } from "./icons";
 
-const useAble = () => { const [able, setAble] = useState(true); useEffect(() => setAble(canUseFace()), []); return able; };
+export const useAble = () => { const [able, setAble] = useState(true); useEffect(() => setAble(canUseFace()), []); return able; };
 export const useFaceWord = () => { const [w, setW] = useState("Face ID"); useEffect(() => setW(faceWord()), []); return w; };
 
-/** For somebody who has an account: any passkey of theirs opens it. */
+/** For somebody who has an account: any passkey of theirs opens it too, without logging in. */
 export function useSignIn() {
   const { act, setProblem } = useHere();
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,40 @@ export function useSignIn() {
   return { busy, signIn };
 }
 
-/** Their card, and the passkey that makes the account theirs. */
+/** Everybody logs in first, with an account they have already. If that opens one here, they are in. Somebody new makes a card then. */
+export function ComeIn({ onIn, onNot, calm, title, leave, at }: { onIn(): void; /** they picked the wrong way in. Without it that is shown here */ onNot?(): void; calm?: boolean; /** what it says over the ways to log in */ title?: string; /** before they go off to log in */ leave?(): void; at?: Back }) {
+  const { guest } = useHere(), [again, setAgain] = useState(false), login = guest?.login;
+  if (!login || again) return <LogIn title={title} leave={leave} at={at} />;
+  return (
+    <div className="grid justify-items-center gap-1">
+      <MakeCard onIn={onIn} calm={calm} />
+      <NotYou login={login} onNot={onNot ?? (() => setAgain(true))} />
+    </div>
+  );
+}
+/** Whoever has an account already may have picked the wrong way in. */
+export const NotYou = ({ login, onNot }: { login: Handle; onNot(): void }) => (
+  <p className="flex flex-wrap items-center justify-center gap-x-2 px-3 text-center text-[15px] leading-snug">
+    <span className="opacity-80">Logged in as {shown(login)}.</span>
+    <button type="button" onClick={onNot} className="press min-h-[44px] font-bold underline underline-offset-4">Log in another way</button>
+  </p>
+);
+
+/** Where they come back to. Nothing: the envelope they were looking at. */
+type Back = "app" | "you";
+/** The ways in, on a card of their own. */
+export function LogIn({ title = "Log in or sign up", leave, at }: { title?: string; leave?(): void; at?: Back }) {
+  const { guest } = useHere(), { busy, signIn } = useSignIn(), able = useAble(), word = useFaceWord();
+  return (
+    <section aria-label={title} className="card enter grid w-full max-w-[440px] gap-5 px-6 pb-4 pt-8 text-center text-ink sm:px-8">
+      <h2 className="text-balance font-display text-[32px] font-semibold leading-[1.05] tracking-[-0.02em]">{title}</h2>
+      <Prove apps={guest?.doors ?? []} at={at} door leave={leave} />
+      {able && <button type="button" disabled={busy} onClick={() => { leave?.(); void signIn(); }} className="quiet -mt-1 justify-center"><FingerprintIcon className="h-5 w-5" />{busy ? "Waiting" : `Been here before? Use ${word}`}</button>}
+    </section>
+  );
+}
+
+/** Their card, and the passkey that makes the money theirs. */
 export function MakeCard({ onIn, calm }: { onIn(): void; /** there is something else to look at first */ calm?: boolean }) {
   const { act, setProblem } = useHere();
   const able = useAble(), word = useFaceWord();
@@ -63,7 +96,7 @@ export function MakeCard({ onIn, calm }: { onIn(): void; /** there is something 
       {able ? (
         <>
           <button type="button" disabled={busy || !name.trim()} onClick={go} className="btn mt-5 w-full"><FingerprintIcon className="h-6 w-6" />{busy ? "Waiting" : made ? "Once more, to open it" : `Lock it with ${word}`}</button>
-          <p className="mt-3 text-[14px] leading-snug text-ink/60">That makes the only key to your account. If you lose it, nobody can get in, not even us.</p>
+          <p className="mt-3 text-[14px] leading-snug text-ink/60">It&apos;s the key to your money, and we never see it. You log in the way you just did, on any device.</p>
         </>
       ) : <NoKeys />}
     </CardEditor>
@@ -79,29 +112,30 @@ function NoKeys() {
   );
 }
 
-/** Shows that a username is theirs, at the app that knows. `only` when it has to be that one, `at` when they picked the app already. */
-export function Prove({ apps, only, at, onDone }: { apps: AppId[]; only?: Handle; at?: AppId; onDone?(): void }) {
+/** Shows that a username is theirs, at the app that knows. `only` when it has to be that one, `now` when they picked the app already, `door` when it is to log in. */
+export function Prove({ apps, only, now, at, door, leave, onDone }: { apps: AppId[]; only?: Handle; now?: AppId; at?: Back; door?: boolean; leave?(): void; onDone?(): void }) {
   const { act, view, guest } = useHere(), ways = view?.email ?? guest?.email;
   // the page only shows the first letter of somebody's address, so they type it themselves
   const known = only?.app === "email" && !isMasked(only) ? only.name : "";
-  const [mail, setMail] = useState(known), [step, setStep] = useState<"pick" | "mail" | "code" | "away">((only?.app ?? at) === "email" ? "mail" : "pick");
+  const [mail, setMail] = useState(known), [step, setStep] = useState<"pick" | "mail" | "code" | "away">((only?.app ?? now) === "email" ? "mail" : "pick");
   const [code, setCode] = useState(""), [why, setWhy] = useState<string | null>(null), [busy, setBusy] = useState(false), [went, setWent] = useState<string | null>(null);
 
   const go = async (app: AppId, name?: string) => {
     setBusy(true); setWhy(null);
-    const a = await act({ do: "prove", app, ...(name ? { name } : {}), ...(at ? { you: true } : {}) }, undefined, setWhy);
+    const a = await act({ do: "prove", app, ...(name ? { name } : {}), ...(at ? { at } : {}) }, undefined, setWhy);
     setBusy(false);
     if (a?.sent) return setStep("code");
     if (!a?.go) return;
-    // Telegram answers with a button of its own, so this page can stay. The others come back here by themselves.
-    if (app === "telegram") { setWent(a.go); setStep("away"); window.open(a.go, "_blank", "noopener"); }
-    else { keepClaim(); window.location.assign(a.go); }
+    leave?.();
+    // our bot answers with a button of its own, so this page can stay. The others come back here by themselves.
+    if (a.go.startsWith("https://t.me/")) { setWent(a.go); setStep("away"); window.open(a.go, "_blank", "noopener"); }
+    else { keepAll(); window.location.assign(a.go); }
   };
   const off = useRef(false);
   useEffect(() => {
-    if (!at || at === "email" || off.current) return;
+    if (!now || now === "email" || off.current) return;
     off.current = true;
-    void go(at);
+    void go(now);
     // once, for the press that brought them here
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -126,8 +160,8 @@ export function Prove({ apps, only, at, onDone }: { apps: AppId[]; only?: Handle
     <form onSubmit={send} className="enter mx-auto grid w-full max-w-[380px] gap-2.5">
       {step === "mail" ? (
         <>
-          {ways?.google && <button type="button" disabled={busy} onClick={() => void go("email")} className="btn" data-kind="soft"><img src="/apps/google.svg" alt="" width={22} height={22} />Continue with Google</button>}
-          {ways?.google && ways.code && <p className="py-0.5 text-center text-[15px] opacity-80">or a code in your mail</p>}
+          {ways?.google && !door && <Google busy={busy} onClick={() => void go("email")} />}
+          {ways?.google && ways.code && !door && <p className="py-0.5 text-center text-[15px] opacity-80">or a code in your mail</p>}
           {ways?.code && <><input className="field text-ink" type="email" inputMode="email" autoComplete="email" readOnly={!!known} aria-label="Your email address" placeholder="you@example.com" value={mail} onChange={(e) => { setMail(e.target.value); setWhy(null); }} />
           <button type="submit" disabled={busy || !mail} className="btn"><AppMark app="email" size={24} />{busy ? "Sending" : "Send me a code"}</button></>}
           {ways && !ways.google && !ways.code && <p className="text-center text-[16px]">Email isn&apos;t on yet.</p>}
@@ -140,16 +174,27 @@ export function Prove({ apps, only, at, onDone }: { apps: AppId[]; only?: Handle
         </>
       )}
       <p role="alert" className="min-h-[22px] text-center text-[15px] font-medium">{why}</p>
+      {door && <button type="button" onClick={() => { setStep("pick"); setCode(""); setWhy(null); }} className="quiet -mt-2 justify-center">Another way</button>}
     </form>
   );
-  if (at && (busy || !why)) return <span className="typing text-ink/40"><i /><i /><i /></span>;
+  if (now && (busy || !why)) return <span className="typing text-ink/40"><i /><i /><i /></span>;
+  if (door) return (
+    <div className="grid gap-2.5">
+      {apps.includes("email") && ways?.google && <Google busy={busy} onClick={() => void go("email")} />}
+      {APPS.filter((a) => apps.includes(a.id) && a.id !== "email").map((a) => <button key={a.id} type="button" disabled={busy} onClick={() => void go(a.id)} className="btn" data-kind="soft"><AppMark app={a.id} size={24} />Continue with {a.label}</button>)}
+      {apps.includes("email") && ways?.code && <button type="button" disabled={busy} onClick={() => setStep("mail")} className="btn" data-kind="soft"><AppMark app="email" size={24} />Continue with email</button>}
+      {!apps.length && <p className="text-[16px] opacity-70">Just waking up. Give it a moment.</p>}
+      {why && <p role="alert" className="text-[15px] font-medium">{why}</p>}
+    </div>
+  );
   const all = only ? [appOf(only.app)!] : APPS.filter((a) => apps.includes(a.id));
   return (
     <div className="grid justify-items-center gap-2.5">
       <div className="flex flex-wrap justify-center gap-2.5">
-        {all.map((a) => <button key={a.id} type="button" disabled={busy || !apps.includes(a.id)} onClick={() => (a.id === "email" ? setStep("mail") : void go(a.id))} className="btn" data-kind={only ? undefined : "soft"}><AppMark app={a.id} size={26} className="-ml-1" />{only ? `Sign in as ${shown(only)}` : a.label}</button>)}
+        {all.map((a) => <button key={a.id} type="button" disabled={busy || !apps.includes(a.id)} onClick={() => (a.id === "email" ? setStep("mail") : void go(a.id))} className="btn" data-kind={only ? undefined : "soft"}><AppMark app={a.id} size={26} className="-ml-1" />{only ? `Log in as ${shown(only)}` : a.label}</button>)}
       </div>
       <p role="alert" className="text-[15px] font-medium">{why}</p>
     </div>
   );
 }
+const Google = ({ busy, onClick }: { busy: boolean; onClick(): void }) => <button type="button" disabled={busy} onClick={onClick} className="btn" data-kind="soft"><img src="/apps/google.svg" alt="" width={22} height={22} />Continue with Google</button>;

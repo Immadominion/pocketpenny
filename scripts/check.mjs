@@ -90,6 +90,9 @@ const front = await get("/app"), want = {
 const wrong = Object.entries(want).filter(([k, v]) => !v.test(front.headers.get(k) ?? "")).map(([k]) => k);
 say(!wrong.length, "the safety headers are there", wrong.join(", "));
 say(!front.headers.has("set-cookie"), "looking at a page leaves no cookie");
+// with none of these on, nobody new gets in and nobody gets back in
+const logins = await get("/api/account").then((r) => JSON.parse(r.text()).guest?.doors ?? []).catch(() => []);
+say(logins.length > 0, "there is a way to log in", logins.join(", "));
 // empty on purpose: were it let in, there would still be nothing in it to do
 const stranger = await get("/api/account", { method: "POST", headers: { origin: "https://somewhere-else.example", "content-type": "application/json" }, body: "{}" });
 say(stranger.status === 403, "another site cannot speak for you", `${stranger.status || stranger.why}`);

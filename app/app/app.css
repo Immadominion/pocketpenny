@@ -97,6 +97,10 @@
   font-size: clamp(13px, 1.5vw, 21px);
   transform: rotate(150deg);
 }
+/* a card stands beside the envelope, with its title where the moon would be */
+@media (min-width: 1024px) {
+  .scene:has(main[data-beside]) :is(.sky-moon, .sky-sun) { opacity: 0; }
+}
 .sky-bow {
   position: absolute;
   left: 50%;

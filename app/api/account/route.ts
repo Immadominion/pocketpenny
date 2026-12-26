@@ -1,9 +1,12 @@
 /* The one door the app talks to. Nobody has a chat before they have an account, and
-   the cookie holds a word that lets this browser in. */
+   the cookie holds a word that lets this browser in.
+
+   After a login a browser may look and be paid. For anything else their passkey is shown
+   there first, once. What would let something new in takes it again. */
 
 import { NextResponse, type NextRequest } from "next/server";
 import { isBusy, type Member } from "@/lib/accounts/accounts";
-import { asker, fromHere, heldBy, hold, tooMany } from "@/lib/accounts/browser";
+import { asker, fromHere, heldBy, hold, LATELY, tooMany } from "@/lib/accounts/browser";
 import { accounts, beginBy, members, voices } from "@/lib/accounts/live";
 import { isNo, type Guest } from "@/lib/accounts/members";
 import { No } from "@/lib/accounts/no";
@@ -30,35 +33,33 @@ const str = (v: unknown, max: number) => (typeof v === "string" && v.length > 0 
 const word = (req: NextRequest, header: string, max: number) => { const v = str(req.headers.get(header), max); return v && /^[\w-]+$/.test(v) ? v : undefined; };
 /** In a header, because hosts write addresses down, and some of these open something. */
 const invitationIn = (req: NextRequest) => str(req.headers.get("x-invitation"), 60), claimIn = (req: NextRequest) => word(req, "x-claim", 40), askIn = (req: NextRequest) => word(req, "x-ask", 40);
-/** That a username is theirs: from our bot's own link, or from when they came back from another app. */
+/** That a username is theirs, from our bot's own link. */
 const linkTicket = (req: NextRequest) => word(req, "x-ticket", 80);
-function ticketIn(req: NextRequest) {
-  const link = linkTicket(req);
-  return members().names.look(link) ? link : heldBy(req, "in");
-}
-/** For whoever is signed in. This browser came back from the app itself, so that counts at once.
+/** For whoever is signed in, once their passkey was shown here. This browser came back from the app itself, so that counts at once.
     A link can come from anybody, so it only counts by itself for a username that is on this account already. */
-function redeemed(req: NextRequest, s: Member) {
+function redeemed(req: NextRequest, s: Member, unlocked = members().unlocked(s, heldBy(req))) {
+  if (!unlocked) return;
   const { names } = members(), link = linkTicket(req);
   names.redeem(s, heldBy(req, "in"));
-  if (names.look(link) && !names.offered(s, link)) names.redeem(s, link);
+  if (names.links.look(link) && !names.offered(s, link)) names.redeemLink(s, link);
 }
 
 /** `key` lets this browser in from now on. */
-function answer(req: NextRequest, s: Member | undefined, extra: object = {}, { key = heldBy(req), ticket = ticketIn(req) }: { key?: string; ticket?: string } = {}) {
+function answer(req: NextRequest, s: Member | undefined, extra: object = {}, { key = heldBy(req), ticket = heldBy(req, "in") }: { key?: string; ticket?: string } = {}) {
   const m = members(), code = invitationIn(req), claim = claimIn(req), ask = askIn(req), telegram = telegramName();
   /** the two ways an address can be shown to be somebody's */
   const email = { google: !!keysOf("email"), code: !!mail() };
+  const unlocked = !!s && m.unlocked(s, key);
   let body: object;
   if (s) {
     const from = code ? m.from(code) : undefined, invitation = code ? { invitation: from ? { from: from.from } : { spent: true } } : {};
     const offered = m.names.offered(s, linkTicket(req));
-    body = { ...m.view(s, claim, ask), telegram, imessage: imessageNumber(), x: xName(), ...(s.me.first ? { penny: pennyOnX() } : {}), email, ...(offered ? { offered } : {}), ...invitation, ...extra };
-  } else body = { guest: { ...m.guest({ code, ticket, claim, ask }), telegram, email }, ...extra } satisfies Guest;
+    body = { ...m.view(s, claim, ask), unlocked, telegram, imessage: imessageNumber(), x: xName(), ...(s.me.first ? { penny: pennyOnX() } : {}), email, ...(offered ? { offered } : {}), ...invitation, ...extra };
+  } else body = { guest: { ...m.guest({ code, ticket, link: linkTicket(req), claim, ask }), telegram, email }, ...extra } satisfies Guest;
   const res = NextResponse.json(body, { headers: HEADERS });
   if (s && key) hold(req, res, "", key);
   // it counted, or it never will
-  if (heldBy(req, "in") && (s || !m.names.look(heldBy(req, "in")))) hold(req, res, "in", null);
+  if (heldBy(req, "in") && (unlocked || !m.names.look(heldBy(req, "in")))) hold(req, res, "in", null);
   return res;
 }
 
@@ -102,6 +103,11 @@ export async function POST(req: NextRequest) {
   }
 }
 
+/** What a login is enough for. Nothing here leaves, and nothing new gets in. */
+const JUST_LOOKING = new Set(["come in", "sign in", "question", "unlock", "lost", "not lost", "sign out", "add", "my link", "meet", "no", "saw why", "saw posts"]);
+/** What lets something else in: another login, another chat. For those the passkey was shown this short a time ago. A code in the mail takes a moment longer. */
+const NOW = 10 * 60_000, LETS_IN: Record<string, number> = { prove: NOW, link: NOW, "take on": NOW, "penny on": NOW, code: LATELY };
+
 /** What somebody may ask before we know who they are. */
 async function atTheDoor(req: NextRequest, body: Body) {
   const m = members(), origin = req.headers.get("origin")!;
@@ -114,19 +120,23 @@ async function atTheDoor(req: NextRequest, body: Body) {
     if (REAL && new URL(origin).host !== new URL(SITE_URL).host) return no(403, "not from here");
     const name = str(body.name, 40), code = str(body.from, 60), slip = str(body.slip, 200);
     if (!credentialId || !publicKey || !name || !slip) return no(400, "not understood");
-    const made = m.comeIn({ code, ticket: ticketIn(req), here: !m.names.look(linkTicket(req)), ask: askIn(req), name, look: body.look, coin: wants(body.coin), credentialId, publicKey, slip, origin, answer: signed(body.answer) });
-    return answer(req, made, {}, { key: m.letIn(made) });
+    const made = m.comeIn({ code, ticket: heldBy(req, "in"), link: linkTicket(req), ask: askIn(req), name, look: body.look, coin: wants(body.coin), credentialId, publicKey, slip, origin, answer: signed(body.answer) });
+    const res = answer(req, made, {}, { key: m.letIn(made, credentialId) });
+    // it did its work
+    hold(req, res, "in", null);
+    return res;
   }
   if (body.do === "sign in" && credentialId) {
     const back = await m.signIn(credentialId, origin, signed(body.answer));
     // they came with a username that is on this account, and maybe with money waiting for it
-    redeemed(req, back);
-    return answer(req, back, {}, { key: m.letIn(back) });
+    redeemed(req, back, true);
+    return answer(req, back, {}, { key: m.letIn(back, credentialId) });
   }
   if (body.do === "prove") return prove(req, body);
   if (body.do === "code") {
-    const ticket = m.names.ticket(codeFrom(req, body)), res = answer(req, undefined, {}, { ticket });
-    hold(req, res, "in", ticket);
+    const address = codeFrom(req, body), known = m.names.logIn(address), ticket = known ? undefined : m.names.ticket(address);
+    const res = known ? answer(req, known, {}, { key: m.letIn(known) }) : answer(req, undefined, {}, { ticket });
+    hold(req, res, "in", ticket ?? null);
     hold(req, res, "code", null);
     return res;
   }
@@ -137,11 +147,11 @@ async function atTheDoor(req: NextRequest, body: Body) {
 async function prove(req: NextRequest, body: Body, s?: Member) {
   const app = appOf(str(body.app, 20) ?? "")?.id, said = str(body.name, 254);
   if (!app || !members().names.apps().includes(app)) throw new No("That one isn't here yet. Pick another.");
-  if (app === "telegram") return answer(req, s, { go: `https://t.me/${telegramName()}?start=${claimIn(req) ? `c_${claimIn(req)}` : "in"}` });
+  if (app === "telegram" && !keysOf(app)) return answer(req, s, { go: `https://t.me/${telegramName()}?start=${claimIn(req) ? `c_${claimIn(req)}` : "in"}` });
   const post = app === "email" && said ? mail() : undefined;
   if (!post) {
     if (!keysOf(app)) throw new No("Type your address first.");
-    return answer(req, s, { go: `${SITE_URL}/api/in/${app}${body.you === true ? "?you" : ""}` });
+    return answer(req, s, { go: `${SITE_URL}/api/in/${app}${body.at === "you" || body.at === "app" ? `?${body.at}` : ""}` });
   }
   const to = handleOf("email", said!);
   if (!to) throw new No("That address doesn't look right.");
@@ -162,12 +172,31 @@ const centsOf = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 &&
 
 /** Everything a person can do with their own account. */
 async function inside(req: NextRequest, s: Member, body: Body) {
-  const a = accounts(), m = members(), id = str(body.id, 60);
+  const a = accounts(), m = members(), id = str(body.id, 60), key = heldBy(req)!, what = str(body.do, 40) ?? "";
+  // signing out everywhere also stops who hears it when something is wrong, so a login alone cannot
+  if ((!JUST_LOOKING.has(what) || body.everywhere === true) && !m.unlocked(s, key, Object.hasOwn(LETS_IN, what) ? LETS_IN[what] : undefined))
+    return NextResponse.json({ error: "key", question: m.ask(), keys: m.keysOf(s).map((k) => k.credentialId) }, { status: 428, headers: HEADERS });
   redeemed(req, s);
   const done = (extra?: object) => answer(req, s, extra);
-  switch (body.do) {
+  switch (what) {
     // the page asked before it knew that it was in already
     case "come in": case "sign in": case "question": return done();
+
+    // ---------- their passkey ----------
+    case "unlock": {
+      m.unlock(s, key, str(body.credentialId, 1_400) ?? "", req.headers.get("origin")!, signed(body.answer));
+      redeemed(req, s);
+      return done();
+    }
+    // nothing but showing it, for what does not come by this door
+    case "open": return done();
+    case "add key": {
+      const credentialId = str(body.credentialId, 1_400), publicKey = str(body.publicKey, 400);
+      if (!credentialId || !publicKey) break;
+      return done(await m.addKey(s, credentialId, publicKey, body.answer ? signed(body.answer) : undefined, m.keyIn(s, key)));
+    }
+    case "lost": m.lose(s); return done();
+    case "not lost": a.hear(s); m.found(s); return done();
 
     // ---------- paying ----------
     case "text": {
@@ -204,11 +233,11 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     case "call back": m.callBack(s, id ?? ""); return done();
     case "yes": case "no":
       if (!id) break;
-      a.button(s, body.do, id);
+      a.button(s, what, id);
       return done();
     case "face ask":
       if (!id) break;
-      return done({ face: await a.faceAsk(s, id) });
+      return done({ face: await a.faceAsk(s, id, m.keyIn(s, key)) });
     case "face send":
       if (!id || !Array.isArray(body.answers)) break;
       a.faceSend(s, id, body.answers.slice(0, 6).map(signed));
@@ -224,7 +253,7 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     }
     case "limit":
       if (!Number.isSafeInteger(body.cents)) break;
-      return done(await m.setLimit(s, body.cents as number, body.answer ? signed(body.answer) : undefined));
+      return done(await m.setLimit(s, body.cents as number, body.answer ? signed(body.answer) : undefined, m.keyIn(s, key)));
 
     // more than nothing goes in, less comes out
     case "jar":
@@ -240,6 +269,7 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     case "saw why": m.sawWhy(s); return done();
     case "saw posts": m.sawPosts(s); return done();
     // only whoever opened Pocketpenny gave Penny her account on X
+    case "penny on": return s.me.first ? done({ go: `${SITE_URL}/api/in/x?penny` }) : no(400, "not understood");
     case "penny off": if (s.me.first) { a.hear(s); disconnectPenny(); } return done();
 
     case "practice money": m.practice(s); return done();
@@ -263,14 +293,14 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     case "prove": a.hear(s); return prove(req, body, s);
     case "code": {
       a.hear(s);
-      const why = m.names.take(s, codeFrom(req, body));
+      const why = m.names.take(s, codeFrom(req, body), true);
       if (why) throw new No(why);
       const res = done();
       hold(req, res, "code", null);
       return res;
     }
     // the username their link says is theirs, once they say so too
-    case "take on": m.names.redeem(s, linkTicket(req)); return done();
+    case "take on": m.names.redeemLink(s, linkTicket(req)); return done();
     case "take off": {
       const h = handleOf(str(body.app, 20) ?? "", str(body.name, 300) ?? "");
       a.hear(s);
@@ -281,7 +311,7 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     case "link": return telegramName() || imessageNumber() ? done({ code: a.linkCode(s) }) : no(404, "in no chat app");
     case "unlink": a.unlink(s); return done();
     case "sign out": {
-      m.signOut(s, heldBy(req)!, body.everywhere === true);
+      m.signOut(s, key, body.everywhere === true);
       if (body.everywhere === true) push().dropAll(s.id);
       const res = answer(req, undefined);
       hold(req, res, "", null);

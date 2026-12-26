@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppMark } from "@/components/app/AppMark";
-import { MakeCard, Prove, useSignIn } from "@/components/app/Enter";
+import { ComeIn, LogIn, Prove } from "@/components/app/Enter";
+import { KeySheet } from "@/components/app/Key";
 import { Amount } from "@/components/app/Money";
 import { PennywiseProvider, startTour, useHere } from "@/components/app/Provider";
 import { usePlace } from "@/components/app/usePlace";
@@ -22,18 +23,17 @@ export default function Claim() { return <PennywiseProvider><Envelope /></Pennyw
 
 function Envelope() {
   const { view, guest, problem, act } = useHere(), router = useRouter();
-  const { busy, signIn } = useSignIn();
   /** kept, because once it is theirs the server has nothing more to say about it */
   const [kept, setKept] = useState<Waits | null>(null), [mine, setMine] = useState(false);
   const now = view?.claim ?? guest?.claim, claim = kept ?? now;
   const place = usePlace(claim?.look.sky);
   useEffect(() => { if (now?.state === "waiting") setKept(now); }, [now]);
 
-  const proved = !!claim && (guest?.proved ? sameHandle(guest.proved, claim.to) : !!view?.me.handles.some((h) => sameHandle(h, claim.to)));
+  const proved = !!claim && (guest?.proved ?? view?.me.handles ?? []).some((h) => sameHandle(h, claim.to));
   const landed = proved && !!view, gone = claim && now?.state === "gone" && !landed;
   useEffect(() => { if (landed) { setMine(true); forget(); } }, [landed]);
   // they came without the link, but we know who they are
-  const other = guest?.waiting?.length && !claim ? guest.waiting[0] : null;
+  const other = guest?.waiting.length && !claim ? guest.waiting[0] : null;
 
   if (!place || (!view && !guest)) return <main className="app grid place-items-center">{problem ? <p className="text-[17px] font-medium text-ink/60">{problem}</p> : <Coin look={PENNYWISE} size={64} />}</main>;
   // they have shown who they are, and have no account to put it in yet
@@ -41,12 +41,12 @@ function Envelope() {
   /** their link says that this username is theirs. Links get passed on, so they say so too before it goes on their account */
   const offered = view?.offered, takes = !!offered && (!claim || sameHandle(offered, claim.to));
   const takeOn = <button type="button" className="btn enter" onClick={async () => { if (await act({ do: "take on" }) && !claim) { forget(); router.push("/app/you"); } }}>{claim ? `Get my ${usd(claim.cents)}` : "It's mine"}</button>;
-  const shownOn = claim ?? (other && { ...other, to: guest!.proved!, state: "waiting" as const });
+  const shownOn = claim ?? (other && { ...other, to: guest!.proved[0], state: "waiting" as const });
   return (
     <div className="app">
       <Sky place={place} className="scene !h-auto min-h-[100dvh]">
         <header className="nav"><a href="/" className="winks flex h-11 items-center gap-2.5 rounded-full font-display text-[22px] font-semibold tracking-[-0.02em]"><Coin look={PENNYWISE} size={36} />{SITE_NAME}</a></header>
-        <main className={`mx-auto flex w-full flex-1 flex-col items-center px-4 pb-[14vh] pt-[2vh] text-center ${making ? "max-w-[1080px] lg:flex-row lg:justify-between lg:gap-14 lg:pb-[8vh]" : "max-w-[560px]"}`}>
+        <main data-beside={making || undefined} className={`mx-auto flex w-full flex-1 flex-col items-center px-4 pb-[14vh] pt-[2vh] text-center ${making ? "max-w-[1080px] lg:flex-row lg:justify-between lg:gap-14 lg:pb-[8vh]" : "max-w-[560px]"}`}>
           {offered && !claim ? (
             <>
               <AppMark app={offered.app} size={92} className="mt-[8vh]" />
@@ -86,13 +86,14 @@ function Envelope() {
                   ) : !proved ? (
                     <div className="grid justify-items-center gap-3">
                       <Prove apps={guest!.apps} only={shownOn.to} />
-                      <p className="text-[15px] opacity-80">{guest!.proved ? `You signed in as ${shown(guest!.proved)}. This one is for ${shown(shownOn.to)}.` : "That's how we know it's you."}</p>
+                      <p className="text-[15px] opacity-80">{guest!.login ? `You logged in as ${shown(guest!.login)}. This one is for ${shown(shownOn.to)}.` : "That's how we know it's you."}</p>
                     </div>
-                  ) : guest!.here ? <button type="button" disabled={busy} onClick={signIn} className="btn enter">{busy ? "Waiting" : `Unlock ${guest!.here}'s account`}</button>
-                  : <div className="enter grid justify-items-center gap-4 text-left" style={{ transitionDelay: "0.9s" }}><p className="text-center font-display text-[24px] font-semibold tracking-[-0.02em]">Last thing. Who&apos;s it going to?</p><MakeCard calm onIn={() => setMine(true)} /></div>}
+                  ) : guest!.here ? <div className="grid justify-items-center"><LogIn title="You have an account. Log in to it." /></div>
+                  : <div className="enter grid justify-items-center gap-4 text-left" style={{ transitionDelay: "0.9s" }}>{guest!.login && <p className="text-center font-display text-[24px] font-semibold tracking-[-0.02em]">Last thing. Who&apos;s it going to?</p>}<ComeIn calm title="Now log in, so you can always get back to it" onIn={() => setMine(true)} /></div>}
               </div>
             </>
           )}
+          {view && <KeySheet />}
           {problem && <p role="status" className="enter fixed inset-x-0 bottom-6 z-[70] mx-auto w-fit rounded-full bg-night px-5 py-3 text-[15px] font-medium text-white">{problem}</p>}
         </main>
       </Sky>

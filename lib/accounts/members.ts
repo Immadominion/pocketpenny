@@ -1,13 +1,18 @@
 /* Real people: how they get in, who they know, and how their money comes in and out.
 
-   - Somebody comes in with an invitation from a friend, or because they showed that
-     a username is theirs that money is waiting for. Where Pocketpenny is open, anybody can.
-     They make a passkey there and then. It is the only owner of their account. We never have it.
+   - Everybody logs in with an account they have already: Google, X and so on. That says who
+     they are, and it opens the same account here on any device.
+   - Somebody new needs an invitation from a friend, or money that waits for a username of
+     theirs. Where Pocketpenny is open, anybody can come. They make a card, and then a passkey.
+     The passkey is the only owner of their money. We never have it.
    - They pay people they know here, and anyone whose username they know. Two people
      know each other once one took the other's invitation, or once one has paid the other.
      An invitation works once.
-   - A browser is let in by a long random word in its cookie. Whoever has that word
-     can do what a plain yes can, and no more: anything bigger needs the passkey.
+   - A browser is let in by a long random word in its cookie. After a login that is only
+     for looking and for being paid. Once their passkey was shown there, it can do what a plain
+     yes can, and no more: anything bigger takes the passkey again.
+   - Whoever lost every passkey says so, and waits. Everybody who can still get in hears of it
+     and can stop it. After that a login can do what a plain yes can.
    - What somebody has is what the network says they have. */
 
 import { randomBytes } from "node:crypto";
@@ -20,14 +25,14 @@ import type { Keep } from "../keep.ts";
 import { tidyLook, type Look } from "../looks.ts";
 import { eur, usd, type Cents } from "../money.ts";
 import { written, type Key } from "../pay/signing.ts";
-import type { FaceAnswer, LimitChange } from "../pay/send.ts";
-import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, postsFrom, postsUpTo, type Accounts, type Me, type Member } from "./accounts.ts";
+import type { FaceAnswer, Change } from "../pay/send.ts";
+import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, postsFrom, postsUpTo, type Accounts, type Me, type Member, type Passkey } from "./accounts.ts";
 import { createAsks } from "./asks.ts";
 import { No } from "./no.ts";
 import { often } from "./often.ts";
 import { createQuestions, isKey, questionIn, signedBy } from "./passkey.ts";
 import { createRepeats } from "./repeats.ts";
-import { bare, createUsernames, type From } from "./usernames.ts";
+import { bare, createUsernames, loginFrom, type From } from "./usernames.ts";
 
 /** What the door needs from the money side. Tests pass a pretend one. */
 export type House = {
@@ -49,7 +54,11 @@ export type House = {
   mayGo(account: string, to: string, coin?: "EUR"): Promise<"yes" | "not yet" | "never" | "memo">;
   /** the daily limit as the network has it, and another one for their passkey to approve */
   limitOf(account: string): Promise<Cents>;
-  limitFor(account: string, cents: Cents, passkey: string): Promise<LimitChange>;
+  limitFor(account: string, cents: Cents, passkey: string, rule?: number): Promise<Change>;
+  /** One more passkey on an account, for one that is on it already to approve. Null when they have to pick a limit first. */
+  keyFor(account: string, more: string, passkey: string, rule?: number): Promise<Change | null>;
+  /** the number the account gave it, once it is there */
+  ruleOn(account: string, more: string, after?: number): Promise<number | undefined>;
   /** stands for something without saying what it is */
   nameless(what: string): string;
   /** Puts free money in an account. Only where money is for practice. */
@@ -68,12 +77,16 @@ export type Rules = {
 export { isNo } from "./no.ts";
 
 type Invite = { by: string; name: string; until: number };
-type Door = { chat: string; at: number };
+/** `key`: when their passkey was last shown in this browser, and `by` which one. Without it nothing leaves from here. */
+type Door = { chat: string; at: number; key?: number; by?: string };
 const INVITE = "invite", KEY = "key";
 const DAY = 86_400_000;
 export const INVITE_DAYS = 7;
 /** a browser nobody opened Pocketpenny in for this long has to show the passkey again */
 export const KEY_DAYS = 180;
+/** How long somebody who lost every passkey waits. Long enough for them to hear of it, if it was not them. */
+export const LOST_DAYS = 3;
+const MOST_KEYS = 5;
 const OPEN_INVITES = 10;
 /** Every account costs us something and takes a place, so one person can only bring in so many. */
 const BRINGS = 5;
@@ -83,8 +96,8 @@ const CARRIES = 20;
 const SETTLES = 15_000;
 /** Each payment lands rounded down to a cent, so what the network has runs a little ahead. That is no news. */
 const NEWS: Cents = 5;
-/** we pay for each change */
-const LIMITS_A_DAY = 20;
+/** we pay for each change to an account */
+const CHANGES_A_DAY = 20;
 /** Paying somebody by their username tells whether they are here. That is for friends, not for going through a list. */
 const USERNAMES_AN_HOUR = 30;
 /** What somebody gets to practise with, and how many people a day. */
@@ -126,11 +139,30 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
 
   // ---------- getting in ----------
 
-  /** A new word for this browser's cookie. Only what stands for it is written down. */
-  function letIn(s: Member): string {
-    const word = randomBytes(32).toString("base64url");
-    keep.put(KEY, named(KEY, word), { chat: s.id, at: Date.now() } satisfies Door);
+  const keysOf = (s: Member): Passkey[] => [s.passkey, ...(s.me.keys ?? [])];
+  /** A new word for this browser's cookie. Only what stands for it is written down. `by` is the passkey they showed, if they did. */
+  function letIn(s: Member, by?: string): string {
+    const word = randomBytes(32).toString("base64url"), at = Date.now();
+    keep.put(KEY, named(KEY, word), { chat: s.id, at, ...(by ? { key: at, by } : {}) } satisfies Door);
     return word;
+  }
+  const doorOf = (s: Member, word?: string) => { const d = word ? keep.get<Door>(KEY, named(KEY, word)) : undefined; return d?.chat === s.id ? d : undefined; };
+  /** Whether more than looking may happen in this browser. `lately`: only when a passkey was shown there this short a time ago. */
+  function unlocked(s: Member, word?: string, lately?: number): boolean {
+    const shown = doorOf(s, word)?.key, now = Date.now();
+    if (lately != null) return shown != null && now - shown <= lately;
+    return shown != null || (!!s.me.lost && s.me.lost.until <= now && !!doorOf(s, word));
+  }
+  /** The passkey that was shown in this browser. The next thing to approve is for that one. */
+  const keyIn = (s: Member, word?: string): Passkey => { const by = doorOf(s, word)?.by; return keysOf(s).find((k) => k.credentialId === by) ?? s.passkey; };
+  /** They showed it, so from here on money can go from this browser. */
+  function unlock(s: Member, word: string, credentialId: string, origin: string, answer: FaceAnswer) {
+    accounts.hear(s);
+    const key = keysOf(s).find((k) => k.credentialId === credentialId), door = doorOf(s, word);
+    if (!key) throw new No("That key is for another account.");
+    if (!door || !proven(key.publicKey, origin, answer)) throw new Busy();
+    keep.put(KEY, named(KEY, word), { ...door, key: Date.now(), by: credentialId } satisfies Door);
+    found(s);
   }
   function byKey(word?: string): Member | undefined {
     if (!word) return;
@@ -171,12 +203,12 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   const from = (code?: string, anew = false) => { const i = invitation(code, anew); return i && { from: i.by?.me.name }; };
 
   /** What a page may know when nobody is signed in on it: what its link leads to, and what its ticket says. */
-  function guest({ code, ticket, claim, ask }: { code?: string; ticket?: string; claim?: string; ask?: string } = {}) {
-    const by = from(code, true), proved = names.look(ticket), here = proved && names.hasStill(proved)?.passkey.credentialId;
+  function guest({ code, ticket, link, claim, ask }: { code?: string; /** they logged in, and no account is theirs yet */ ticket?: string; /** our bot's link says that a username is theirs */ link?: string; claim?: string; ask?: string } = {}) {
+    const by = from(code, true), login = names.look(ticket), linked = names.links.look(link), proved = [login, linked].filter((p) => !!p), here = proved.map((p) => names.hasStill(p)?.passkey.credentialId).find((id) => !!id);
     const asked = asks.look(ask), lets = !!asked && mayBringByLink(asked.by);
     return {
-      invited: !!by || lets, from: by?.from, spent: !!code && !by, ...(ask ? { asked: asks.shown(ask) } : {}), closed: !room(), ...(!house.room() && house.soon?.() ? { soon: true as const } : {}), open: !!rules.open, apps: names.apps(),
-      ...(proved ? { proved: bare(proved), here, waiting: names.waiting(proved) } : {}), claim: names.claim(claim, proved ? [proved] : []),
+      invited: !!by || lets, from: by?.from, spent: !!code && !by, ...(ask ? { asked: asks.shown(ask) } : {}), closed: !room(), ...(!house.room() && house.soon?.() ? { soon: true as const } : {}), open: !!rules.open, apps: names.apps(), doors: names.doors(),
+      ...(login && names.opens(login) ? { login: bare(login) } : {}), proved: proved.map(bare), ...(here ? { here } : {}), waiting: proved.flatMap(names.waiting), claim: names.claim(claim, proved),
     };
   }
 
@@ -194,24 +226,26 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     return signed;
   }
 
-  /** A new account: for whoever was invited, whoever has money waiting for them, or anybody where it is open.
+  /** A new account: for whoever was invited, whoever has money waiting for them, or anybody where it is open. They logged in first, so they can get back in.
       They show that their passkey opens it before anybody can send money there. */
-  function comeIn(w: { code?: string; ticket?: string; /** the ticket is from this browser, not from a link */ here?: boolean; ask?: string; name: string; coin?: Me["coin"]; look?: unknown; credentialId: string; publicKey: string; slip: string; origin: string; answer: FaceAnswer }): Member {
+  function comeIn(w: { code?: string; /** from logging in, in this very browser */ ticket?: string; /** from our bot's link, which can be passed on */ link?: string; ask?: string; name: string; coin?: Me["coin"]; look?: unknown; credentialId: string; publicKey: string; slip: string; origin: string; answer: FaceAnswer }): Member {
     if (!isKey(w.publicKey)) throw new No("I can't use that passkey. Try another phone.");
-    const invited = invitation(w.code, true), handle = names.look(w.ticket), asked = asks.look(w.ask), byLink = !invited && !rules.open && asked && mayBringByLink(asked.by) ? asked.by : undefined;
-    if (!invited && !byLink && !rules.open && !(handle && names.waiting(handle).length)) throw new No(w.code ? NO_INVITE : handle ? "Nothing is waiting for you. Ask a friend for an invitation." : "You need an invitation from a friend first.");
+    const login = names.look(w.ticket), linked = names.links.look(w.link), shown = [login, linked].filter((p) => !!p);
+    if (!login || !names.opens(login)) throw new No("Log in first.");
+    const invited = invitation(w.code, true), asked = asks.look(w.ask), byLink = !invited && !rules.open && asked && mayBringByLink(asked.by) ? asked.by : undefined;
+    if (!invited && !byLink && !rules.open && !shown.some((p) => names.waiting(p).length)) throw new No(w.code ? NO_INVITE : "Nothing is waiting for you. Ask a friend for an invitation.");
     if (!room()) throw new No(!house.room() && house.soon?.() ? "I'm just waking up. Try again in a few seconds." : "Pocketpenny is full for now.");
-    // a ticket says who somebody is, and never lets them into an account that is there
-    if (handle && names.hasStill(handle)) throw new No(`${inWords(handle)} has an account already. Open that one.`);
+    // one person, one account
+    for (const p of shown) if (names.loginOf(p) || names.hasStill(p)) throw new No(`${inWords(p)} has an account already. Log in to that one.`);
     const name = checkName(w.name);
-    if (members().some((s) => s.passkey.credentialId === w.credentialId)) throw new Busy();
+    if (members().some((s) => keysOf(s).some((k) => k.credentialId === w.credentialId))) throw new Busy();
     const signed = begun(w);
     const first = invited && !invited.by;
     const s = accounts.enroll({
-      name, coin: w.coin ?? "USD", salt: house.saltFor(w.credentialId), friends: [], ...(first ? { first: true as const } : {}),
+      name, coin: w.coin ?? "USD", salt: house.saltFor(w.credentialId), friends: [], logins: [loginFrom(login)], ...(first ? { first: true as const } : {}),
       ...(w.look ? { look: tidyLook(w.look, lookFor({ name } as Me)) } : {}),
-    }, { credentialId: w.credentialId, publicKey: w.publicKey }, rules.account, signed);
-    accounts.say(s, `Hi ${name}. I'm Pocketpenny.${first ? " Add a friend and some money, and you can pay them here." : invited || handle ? "" : " Add some money, and you can pay anyone whose username you know."}`);
+    }, { credentialId: w.credentialId, publicKey: w.publicKey, at: Date.now() }, rules.account, signed);
+    accounts.say(s, `Hi ${name}. I'm Pocketpenny.${first ? " Add a friend and some money, and you can pay them here." : invited || names.waiting(login).length || linked ? "" : " Add some money, and you can pay anyone whose username you know."}`);
     if (first) keep.drop("mode", "first");
     if (invited?.by) {
       invited.by.me.brought = (invited.by.me.brought ?? 0) + 1;
@@ -224,7 +258,9 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     }
     // they came to pay somebody, who hears of them once they do
     if (asked) accounts.befriend(s, asked.by);
-    if (handle) { names.drop(w.ticket!); names.take(s, handle, w.here); }
+    names.drop(w.ticket!);
+    names.take(s, login, true);
+    if (linked) { names.links.drop(w.link!); names.take(s, linked); }
     return s;
   }
 
@@ -310,25 +346,29 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   }
   /** What of the daily limit is spoken for by money that waits for somebody, or that somebody just claimed. */
   const spokenFor = (s: Member): Cents => total(s.account.held) + total(s.account.sent.filter((x) => x.held && (x.status === "going" || x.status === "unsure")));
-  const limits = new Map<string, { cents: Cents; change: LimitChange }>();
-  const limited = new Map<string, number[]>();
+  const limits = new Map<string, { cents: Cents; change: Change }>();
+  const changes = new Map<string, number[]>();
+  function paidFor(s: Member) {
+    const now = Date.now(), lately = (changes.get(s.id) ?? []).filter((t) => now - t < DAY);
+    if (lately.length >= CHANGES_A_DAY) throw new No("You changed that a lot today. Try again tomorrow.");
+    changes.set(s.id, [...lately, now]);
+  }
   /** What a plain yes may send in a day. The network keeps to it, so up or down it is theirs to approve. Asked first, it says what their passkey has to sign. */
-  async function setLimit(s: Member, said: Cents, answer?: FaceAnswer): Promise<{ prove: string; credentialId: string } | undefined> {
+  async function setLimit(s: Member, said: Cents, answer?: FaceAnswer, by: Passkey = s.passkey): Promise<{ prove: string; credentialId: string } | undefined> {
     accounts.hear(s);
     const { account } = await accounts.walletOf(s), cents = Math.min(Math.max(0, said), MOST_A_DAY), waits = spokenFor(s);
     // it could not go anymore once somebody claims it
     if (cents < waits) throw new No(`You set ${usd(waits)} aside for people. Call that back first, or pick more.`);
     if (!answer) {
       if (cents === s.account.dailyLimit) return;
-      const change = await house.limitFor(account, cents, s.passkey.publicKey);
+      const change = await house.limitFor(account, cents, by.publicKey, by.rule);
       limits.set(s.id, { cents, change });
-      return { prove: change.challenge, credentialId: s.passkey.credentialId };
+      return { prove: change.challenge, credentialId: by.credentialId };
     }
-    const asked = limits.get(s.id), now = Date.now(), lately = (limited.get(s.id) ?? []).filter((t) => now - t < DAY);
+    const asked = limits.get(s.id);
     limits.delete(s.id);
     if (!asked || asked.cents !== cents) throw new Busy();
-    if (lately.length >= LIMITS_A_DAY) throw new No("You changed that a lot today. Try again tomorrow.");
-    limited.set(s.id, [...lately, now]);
+    paidFor(s);
     let done: boolean | undefined;
     s.limiting = true;
     try {
@@ -340,25 +380,76 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     } finally { s.limiting = false; }
     if (s.account.dailyLimit !== cents) throw new No("That didn't go through. Your limit stays as it was.");
   }
+  const adding = new Map<string, { publicKey: string; change: Change }>();
+  /** One more passkey, for a device that the others are not on. One of theirs approves it, on the network. Asked first, it says what that one has to sign. */
+  async function addKey(s: Member, credentialId: string, publicKey: string, answer?: FaceAnswer, by: Passkey = s.passkey): Promise<{ prove: string; credentialId: string } | undefined> {
+    accounts.hear(s);
+    if (!isKey(publicKey)) throw new No("I can't use that passkey. Try another phone.");
+    const mine = keysOf(s);
+    if (mine.some((k) => k.credentialId === credentialId)) return;
+    if (members().some((x) => keysOf(x).some((k) => k.credentialId === credentialId))) throw new Busy();
+    if (mine.length >= MOST_KEYS) throw new No("That's as many keys as I can keep.");
+    const { account } = await accounts.walletOf(s);
+    if (!answer) {
+      const change = await house.keyFor(account, publicKey, by.publicKey, by.rule);
+      if (!change) throw new No("Pick a daily limit first.");
+      adding.set(s.id, { publicKey, change });
+      return { prove: change.challenge, credentialId: by.credentialId };
+    }
+    const asked = adding.get(s.id);
+    adding.delete(s.id);
+    if (!asked || asked.publicKey !== publicKey) throw new Busy();
+    paidFor(s);
+    let done: boolean | undefined;
+    try { done = await asked.change.set(answer); }
+    catch (e) { console.warn(`pocketpenny: adding a key: ${(e as Error).message}`); }
+    if (done === false) throw new Busy();
+    // without an answer it may still have gone through, so the network says whether it is there
+    const rule = await house.ruleOn(account, publicKey, Math.max(1, ...keysOf(s).map((k) => k.rule ?? 0)));
+    if (rule == null) throw new No("That didn't go through. Try once more.");
+    s.me.keys = [...(s.me.keys ?? []), { credentialId, publicKey, rule, at: Date.now() }];
+    accounts.say(s, "There's one more key to your account now.");
+    accounts.news(s, { title: "One more key to your account", to: "/app/you" });
+  }
+
+  const cries = often(3, DAY);
+  /** Every passkey is gone. Whoever logged in says so, and everybody who can still get in hears it. */
+  function lose(s: Member) {
+    accounts.hear(s);
+    if (s.me.lost) return;
+    if (!s.account.dailyLimit) throw new No("Your daily limit is $0, so nothing can go without your key.");
+    if (cries(s.id)) throw new Busy();
+    s.me.lost = { until: Date.now() + LOST_DAYS * DAY };
+    accounts.say(s, `You said your key is lost. In ${LOST_DAYS} days a login is enough to send up to ${usd(s.account.dailyLimit)} a day. If that wasn't you, stop it.`);
+    accounts.news(s, { title: "Did you lose your key?", body: "If not, open Pocketpenny and stop it.", to: "/app" });
+  }
+  /** One was shown, or somebody who can still get in says that it was not them. */
+  function found(s: Member) {
+    if (!s.me.lost) return;
+    delete s.me.lost;
+    accounts.say(s, "Your key isn't lost anymore. Nothing goes without it.");
+  }
+
   /** Lets somebody back in on any device that has their passkey. If we ever lose our list, the network still knows whose account it is. */
   async function signIn(credentialId: string, origin: string, answer: FaceAnswer): Promise<Member> {
-    const known = members().find((s) => s.passkey.credentialId === credentialId);
+    const known = members().find((s) => keysOf(s).some((k) => k.credentialId === credentialId));
     if (known) {
-      if (!proven(known.passkey.publicKey, origin, answer)) throw new Busy();
+      if (!proven(keysOf(known).find((k) => k.credentialId === credentialId)!.publicKey, origin, answer)) throw new Busy();
       known.seen = Date.now();
+      found(known);
       return known;
     }
     const q = questionIn(answer);
     if (!questions.answered(q)) throw new Busy();
     const salt = house.saltFor(credentialId), account = house.addressFor(salt), owner = await house.ownerOf(account);
-    if (!owner) throw new No("I don't know that passkey. You need an invitation first.");
+    if (!owner) throw new No("I don't know that key. Log in another way.");
     const publicKey = written(owner.publicKey).toString("base64url");
     if (!signedBy(publicKey, q, origin, answer)) throw new Busy();
     // what we knew about them that the network knows too
     const [door, limit] = await Promise.all([house.doorFor(salt).catch(() => undefined), house.limitOf(account).catch(() => undefined)]);
     const again = members().find((s) => s.passkey.credentialId === credentialId);
     if (again) return again;
-    const s = accounts.enroll({ name: "", coin: "USD", salt, friends: [], ...(door ? { door } : {}) }, { credentialId, publicKey }, { ...rules.account, ...(limit != null ? { dailyLimit: limit } : {}) });
+    const s = accounts.enroll({ name: "", coin: "USD", salt, friends: [], ...(door ? { door } : {}) }, { credentialId, publicKey, at: Date.now() }, { ...rules.account, ...(limit != null ? { dailyLimit: limit } : {}) });
     accounts.say(s, "Welcome back. Your money is here. Your friends have to be added again.");
     return s;
   }
@@ -537,18 +628,18 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   /** The username a friend was found by, while it is still theirs. Which others they have is theirs to tell. */
   const foundBy = (them: Member, h?: Handle) => (h && handlesOf(them).some((x) => sameHandle(x, h)) ? { handle: bare(h) } : {});
   const view = (s: Member, claim?: string, ask?: string) => ({
-    ...accounts.view(s), apps: names.apps(), claim: names.claim(claim, handlesOf(s)),
+    ...accounts.view(s), apps: names.apps(), doors: names.doors(), claim: names.claim(claim, handlesOf(s)),
     asks: asks.forThem(s), asking: asks.byThem(s), ...(ask ? { asked: asks.shown(ask, s) } : {}),
     jar: { cents: s.account.jar, roundUp: !!s.account.roundUp }, repeats: repeats.view(s),
     me: {
-      name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), practised: !!s.me.practised,
+      name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), logins: (s.me.logins ?? []).map(bare), keys: keysOf(s).map((k) => ({ id: k.credentialId, at: k.at ?? 0 })), ...(s.me.lost ? { lost: s.me.lost.until } : {}), practised: !!s.me.practised,
       posts: postsFrom(s)?.name, canPost: canPost(s)?.name, postsUpTo: postsUpTo(s), ...(postsFrom(s) && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
       people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...(f.given ? { given: f.given } : {}), ...foundBy(them, f.handle) }] : []; }),
     },
   });
 
   return {
-    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
+    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, unlocked, unlock, keysOf, keyIn, addKey, lose, found, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
     pay, meetAsker, jar, callBack, posts, postsMost, sawWhy, sawPosts, practice, add, out, look, fetch, rounds, view, names, asks, repeats,
   };
 }

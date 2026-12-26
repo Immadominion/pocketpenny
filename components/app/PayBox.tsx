@@ -350,7 +350,7 @@ function ReadBack({ legs }: { legs: Leg[] }) {
       <Amount cents={l.coin ? l.eurCents! : total} sign={l.coin ? "€" : "$"} className="text-[84px] sm:text-[112px]" />
       <p className="mx-auto mt-2 max-w-[34ch] break-words text-[21px] font-bold leading-snug tracking-[-0.02em]">to {who}{l.note && !l.out ? ` for ${l.note}` : ""}</p>
       <p className="mx-auto mt-1.5 max-w-[42ch] text-balance text-[16px] leading-snug text-ink/60">
-        {l.to ? `It stays in your account until they sign in as ${shown(l.to)}. You can call it back any time before that.`
+        {l.to ? `It stays in your account until they log in as ${shown(l.to)}. You can call it back any time before that.`
           : l.out ? <>It can&apos;t come back. <span className="break-all">{l.out}</span></>
           : legs.length > 1 && same ? `${usd(l.cents)} each.`
           : l.eurCents != null ? `They get ${eur(l.eurCents)}.` : pennies(total)}
@@ -387,7 +387,7 @@ export function ShareClaim({ held, small }: { held: Held; small?: boolean }) {
   const [copied, setCopied] = useState(false), [paste, setPaste] = useState(false);
   useEffect(() => { if (!copied) return; const t = window.setTimeout(() => { setCopied(false); setPaste(false); }, paste ? 9_000 : 1_800); return () => clearTimeout(t); }, [copied, paste]);
   const link = `${window.location.origin}/claim#c=${held.code}`, a = appOf(held.to.app)!;
-  const words = `I sent you ${usd(held.cents)}${held.note ? ` for ${held.note}` : ""}. Sign in as ${shown(held.to)} and it's yours: ${link}`;
+  const words = `I sent you ${usd(held.cents)}${held.note ? ` for ${held.note}` : ""}. Log in as ${shown(held.to)} and it's yours: ${link}`;
   const copy = () => void navigator.clipboard.writeText(words).then(() => setCopied(true), () => {});
   return (
     <div className={small ? "" : "mt-3"}>

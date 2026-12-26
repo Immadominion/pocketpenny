@@ -9,7 +9,7 @@ import { wayToEuros, type Way } from "./euros.ts";
 import { net } from "./network.ts";
 import { payOnce, type Result, type Steps, type Tell, type Why } from "./once.ts";
 import {
-  REASON, Refused, askFor, askUntil, balanceOf, carryOut, changeLimit, dryRun, faceSignature, letHelp, limitOn, moveEuros, network, prepare, sendDollars, sendEuros, toCents, units, type Approval,
+  FACE_RULE, HELPER_RULE, REASON, Refused, addKey, askFor, askUntil, balanceOf, carryOut, changeLimit, dryRun, faceSignature, helped, letHelp, limitOn, moveEuros, network, prepare, ruleOf, sendDollars, sendEuros, toCents, units, type Approval,
 } from "./stellar.ts";
 import { signedWith, type Agreed, type Key, type Signer } from "./signing.ts";
 
@@ -38,11 +38,12 @@ async function wayFor(o: Order): Promise<Way> {
   if (way.euros < units(o.eurCents!)) throw new RateMoved();
   return way;
 }
-async function agreedFor(v: From, o: Order, byFace: boolean): Promise<Agreed> {
+/** `face`: the rule of the passkey that approves it. Without one it is our own key, which can only send dollars. */
+async function agreedFor(v: From, o: Order, face?: number): Promise<Agreed> {
   const { to } = o;
-  if (o.coin) return moveEuros(v.account, to, units(o.eurCents!));
-  if (!turns(o)) return sendDollars(v.account, to, units(o.cents), byFace);
-  return sendEuros(v.account, to, units(o.cents), units(o.eurCents!), (await wayFor(o)).route);
+  if (o.coin) return moveEuros(v.account, to, units(o.eurCents!), face);
+  if (!turns(o)) return sendDollars(v.account, to, units(o.cents), face ?? HELPER_RULE);
+  return sendEuros(v.account, to, units(o.cents), units(o.eurCents!), (await wayFor(o)).route, face);
 }
 
 /** Asks until the network answers, then signs once. A second signature could outlive the first and pay twice. */
@@ -93,7 +94,7 @@ async function deliver(v: From, o: Order, approve: () => Promise<Approval>, tell
 
 /** On a plain yes: dollars, up to the daily limit, which the account itself enforces. */
 export const sendOnYes = (v: From, o: Order, tell: Tell) =>
-  deliver(v, o, async () => signOnce(helper, await agreedFor(v, o, false), o.id), tell);
+  deliver(v, o, async () => signOnce(helper, await agreedFor(v, o), o.id), tell);
 
 /** True once a payment was signed, whatever became of it. */
 export const begun = (id: string) => book().has(id);
@@ -103,7 +104,7 @@ export const carryOn = (v: From, o: Order, tell: Tell) =>
 
 /** Whether the coins could go to an address somebody typed. Asks the network, and sends nothing. */
 export async function canReceive(v: From, to: string, coin?: "EUR"): Promise<boolean> {
-  try { await dryRun((coin ? moveEuros(v.account, to, 1n) : sendDollars(v.account, to, 1n, true)).op); return true; }
+  try { await dryRun((coin ? moveEuros(v.account, to, 1n) : sendDollars(v.account, to, 1n, FACE_RULE)).op); return true; }
   catch (e) { if (isRefusal(e)) return false; throw e; }
 }
 
@@ -112,9 +113,10 @@ export async function canReceive(v: From, to: string, coin?: "EUR"): Promise<boo
 export type Challenge = { challenge: string; send(answer: FaceAnswer, tell: Tell): Promise<Result> };
 export type FaceAnswer = { authenticatorData: string; clientDataJSON: string; signature: string };
 
+const ruleFor = (passkey: Key) => passkey.rule ?? FACE_RULE;
 /** The 32 bytes their passkey signs. They stand for this one payment and run out in about a minute. */
 export async function challengeFor(v: From, o: Order, passkey: Key): Promise<Challenge> {
-  const { challenge, signed } = await askTheirFace(await agreedFor(v, o, true), o.id, passkey);
+  const { challenge, signed } = await askTheirFace(await agreedFor(v, o, ruleFor(passkey)), o.id, passkey);
   return {
     challenge,
     async send(answer, tell) {
@@ -164,10 +166,13 @@ export function readBegin(begin: string): Approval {
 const NOTHING = 1n;
 /** What a plain yes may send in a day, on this account. The network keeps to it, so nobody who has our key gets around it. */
 export const limitOf = async ({ account }: From): Promise<Cents> => toCents(await retry("asking for a limit", 30, () => limitOn(account), isRefusal));
-export type LimitChange = { challenge: string; set(answer: FaceAnswer): Promise<boolean> };
+export type Change = { challenge: string; set(answer: FaceAnswer): Promise<boolean> };
 /** Up or down, it takes their passkey, and it is good once and for about a minute. */
-export async function limitFor({ account }: From, cents: Cents, passkey: Key): Promise<LimitChange> {
-  const { challenge, signed } = await askTheirFace(await changeLimit(account, helper, units(cents) || NOTHING), `limit ${randomUUID()}`, passkey);
+export const limitFor = async ({ account }: From, cents: Cents, passkey: Key): Promise<Change> =>
+  changed(await changeLimit(account, helper, units(cents) || NOTHING, ruleFor(passkey)), passkey);
+/** Something about their account that only a passkey of theirs may change. */
+async function changed(agreed: Agreed, passkey: Key): Promise<Change> {
+  const { challenge, signed } = await askTheirFace(agreed, `change ${randomUUID()}`, passkey);
   return {
     challenge,
     async set(answer) {
@@ -179,10 +184,22 @@ export async function limitFor({ account }: From, cents: Cents, passkey: Key): P
   };
 }
 
+// ---------- a key for another device ----------
+
+/** Another device's own key on this account. Null when our own key has no rule there yet: the second one is meant for that. */
+export const keyFor = async ({ account }: From, more: Key, passkey: Key): Promise<Change | null> =>
+  (await retry("asking about an account", 30, () => helped(account), isRefusal)) ? changed(addKey(account, more, ruleFor(passkey)), passkey) : null;
+/** Which rule it got. A server can be a little behind, so it is asked for a while. `after` is the last one we know of. */
+export const ruleOn = ({ account }: From, key: Key, after?: number): Promise<number | undefined> => retry("asking for a rule", 20, async () => {
+  const rule = await ruleOf(account, key, after);
+  if (rule === undefined) throw new Error("it is not there yet");
+  return rule;
+}, isRefusal).catch(() => undefined);
+
 /** The last 65 bytes of the key a browser hands over are the key itself. */
-export function passkeyFrom(spki: string): Key {
+export function passkeyFrom(spki: string, rule?: number): Key {
   const der = Buffer.from(spki, "base64url");
   const publicKey = der.subarray(-65);
   if (der.length !== 91 || publicKey[0] !== 4) throw new Error("not a passkey we can use");
-  return { verifier: net.passkeyVerifier, publicKey };
+  return { verifier: net.passkeyVerifier, publicKey, ...(rule ? { rule } : {}) };
 }

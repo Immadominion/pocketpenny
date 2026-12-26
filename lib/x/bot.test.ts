@@ -59,7 +59,7 @@ test("somebody who is not here yet has a week to come for it", async () => {
   const w = world(), a = await ada(w);
   await sees(w, posted(ADA, "@heypocketpenny send @leo_test $5"));
   assert.deepEqual([w.p.orders.length, a.account.balance, a.account.held.length, a.account.held[0].to], [0, 9_500, 1, { app: "x", name: "leo_test" }]);
-  assert.match(w.said[0].text, /sign in with X/);
+  assert.match(w.said[0].text, /log in with X/);
   const leo = comes(w.p, "Leo", { ticket: w.p.m.names.ticket({ app: "x", name: "leo_test", uid: LEO.id }) });
   await done(w.p, a, leo);
   assert.deepEqual([a.account.held.length, leo.account.balance, w.said.length], [0, 500, 1]);
@@ -110,9 +110,9 @@ test("an edit never pays again, but it can make an order right", async () => {
 });
 
 test("a link that puts somebody else's X on an account does not let it spend", async () => {
-  const w = world(), a = await rich(w.p, "Ada"), theirs = () => w.p.m.names.ticket({ app: "x", name: BO.name, uid: BO.id });
+  const w = world(), a = await rich(w.p, "Ada"), theirs = () => w.p.m.names.links.make({ app: "x", name: BO.name, uid: BO.id });
   // however it got there: "that's me" by mistake, or an account opened from the link
-  w.p.m.names.redeem(a, theirs());
+  w.p.m.names.redeemLink(a, theirs());
   assert.deepEqual([a.me.handles?.length, a.me.posts], [1, undefined]);
   await sees(w, posted(BO, "@heypocketpenny send $5 to @leo_test"));
   assert.deepEqual([a.account.held.length, a.account.balance], [0, 10_000]);
@@ -125,14 +125,14 @@ test("a link that puts somebody else's X on an account does not let it spend", a
   assert.equal(w.p.m.view(a).me.posts, "ada_test");
   // her own, with a new name or shown again by a link, is still her own
   w.p.m.names.nowCalled("x", ADA.id, "ada_new");
-  w.p.m.names.redeem(a, w.p.m.names.ticket({ app: "x", name: "ada_new", uid: ADA.id }));
+  w.p.m.names.redeemLink(a, w.p.m.names.links.make({ app: "x", name: "ada_new", uid: ADA.id }));
   w.p.m.posts(a, true);
   assert.equal(w.p.m.view(a).me.posts, "ada_new");
   w.p.m.names.leave(a, { app: "x", name: "ada_new" });
   w.p.m.names.leave(a, { app: "x", name: BO.name });
-  assert.equal(comes(w.p, "Cy", { ticket: theirs() }).me.posts, undefined);
+  assert.equal(comes(w.p, "Cy", { link: theirs() }).me.posts, undefined);
   // the same from their own browser, where they signed in to X themselves
-  assert.equal(comes(w.p, "Dee", { ticket: w.p.m.names.ticket({ app: "x", name: "dee_test", uid: "77" }), here: true }).me.posts, "77");
+  assert.equal(comes(w.p, "Dee", { ticket: w.p.m.names.ticket({ app: "x", name: "dee_test", uid: "77" }) }).me.posts, "77");
   w.p.m.names.redeem(a, w.p.m.names.ticket({ app: "x", name: ADA.name, uid: ADA.id }), true);
   assert.equal(a.me.posts, ADA.id);
 });
@@ -227,7 +227,7 @@ test("a restart just after it was set aside: it is still waiting, and nobody is 
   const v = world(pretend({ open: true, apps: ["x"], most: 60, keep }));
   await sees(v, one);
   assert.equal(v.said.length, 1);
-  assert.match(v.said[0].text, /sign in with X/);
+  assert.match(v.said[0].text, /log in with X/);
   assert.equal(v.p.accounts.find(a.id)!.account.held.length, 1);
 });
 

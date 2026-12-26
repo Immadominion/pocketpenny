@@ -14,7 +14,7 @@ export function mail(): Mail | undefined {
   const key = process.env.RESEND_API_KEY?.trim(), from = process.env.MAIL_FROM?.trim();
   return key && from ? (store.__mail ??= createMail(byResend(key, from))) : AT_HOME ? (store.__mail ??= createMail(printed)) : undefined;
 }
-/** Where somebody can show a username, besides the chats we are in. Each is on once its two keys are there. */
+/** Where somebody can log in. Each is on once its two keys are there. */
 export const signIns = (): AppId[] => [...(Object.keys(DOORS) as AppId[]).filter((app) => keysOf(app)), ...(mail() ? ["email" as const] : [])];
 /** Where money sent to a username can be claimed today, for the front page. */
-export const worksIn = (): AppId[] => [...(process.env.TELEGRAM_BOT_TOKEN?.trim() ? ["telegram" as const] : []), ...signIns()];
+export const worksIn = (): AppId[] => [...new Set([...(process.env.TELEGRAM_BOT_TOKEN?.trim() ? ["telegram" as const] : []), ...signIns()])];

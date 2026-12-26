@@ -2,7 +2,7 @@
 
 If you know their @, you can pay them.
 
-You type "@jamie 20 for dinner", say yes, and the money waits for Jamie. Jamie does not need an account first. They sign in with that same username, make a passkey with their face, and the money is theirs.
+You type "@jamie 20 for dinner", say yes, and the money waits for Jamie. Jamie does not need an account first. They log in with that same username, make a passkey with their face, and the money is theirs.
 
 It is a web app, for people who already have each other in a chat and never have each other's bank details.
 
@@ -20,15 +20,15 @@ npm start
 
 That is practice: real accounts and real transactions, on Stellar's test network, where money is free. No keys and no settings are needed. The first start takes about a minute, because it puts up the desk that sells practice euros.
 
-Open http://localhost:5210 in Chrome or Safari, on a computer or phone that has Touch ID, Face ID or a passkey. Press Open Pocketpenny, make a card, and take the practice money it offers.
+Open http://localhost:5210 in Chrome or Safari, on a computer or phone that has Touch ID, Face ID or a passkey. Press Open Pocketpenny, log in with an email address, make a card, and take the practice money it offers. Any address will do.
 
-Then send some to an email address, and open the link it gives you in another browser. On your own machine the six-number code for an email is printed in the terminal, so there is nothing to set up. Signing in with X, Discord, Google and the others is on once each has its two keys. `.env.example` says where they come from.
+Then send some to an email address, and open the link it gives you in another browser. On your own machine the six-number code for an email is printed in the terminal, so there is nothing to set up. Logging in with X, Discord, Google and the others is on once each has its two keys. `.env.example` says where they come from.
 
 To see all of it without a second person, made-up people do it, with somebody trying to break in:
 
 ```bash
-npm run people    # a little over three minutes. Needs the build, and prints what held and what did not
-npm test          # 475 tests: what it understands, limits, repeats, bad networks, restarts
+npm run people    # about four minutes. Needs the build, and prints what held and what did not
+npm test          # 486 tests: what it understands, limits, repeats, bad networks, restarts
 ```
 
 The contracts have tests of their own (`cd contracts && cargo test`). The market contract also has some that run it against a copy of the real network (`cd contracts/market-fork && cargo test`).
@@ -39,7 +39,9 @@ The first run fetches five font files from Fontshare, because their licence does
 
 - **Money for somebody who is not here yet stays in the sender's own account.** It is set aside, so it cannot be spent twice, and nobody else holds it. The sender can call it back until it is claimed. After 7 days it comes back by itself.
 - **A link opens nothing by itself.** Only whoever shows that the username is theirs can claim: on that app's own sign-in page, by a code to their email, or by writing to our bot on Telegram.
-- **The username says who you are. Only your passkey owns the money.** It is a smart account on Stellar. The key is made on your phone or laptop and never leaves your own devices. Somebody who takes over your Telegram cannot open your account.
+- **You log in with an account you have already, on any device.** Google, X, Discord, GitHub or a code by email. That opens your account, for looking and for being paid. Connect more than one, and each of them is a way in.
+- **Your passkey moves the money.** It is a smart account on Stellar. The key is made on your phone or laptop and never leaves your own devices. A new device shows it once before anything can be sent, and can get a key of its own then, up to five in all. Somebody who takes over your X sees your balance and moves nothing.
+- **Every key lost is not everything lost.** You say so, all your devices are told, and any of them can stop it. After 3 days logging in is enough to send up to your daily limit, and nothing above it. The network keeps that limit, so we could not do more for you if we wanted to.
 - **A plain yes covers up to $50 a day, in dollars.** Our server's key can move that much and no more. A payment that arrives as euros always takes your face. The network enforces it, not our server. You can move the limit with your face. Above it, you approve each payment with your face.
 - **It says it back first.** Nothing moves until you hold the button, or say yes, to exactly what it read back.
 - **Never twice.** Each approval carries a number made from the payment, and the network accepts it once. Stop the server in the middle of a payment, and the next one finishes it, once.
@@ -61,7 +63,7 @@ Texts are read by plain code in `lib/brain`. No model is involved. "actually mak
 | `lib/brain` | Reads a text and decides. Knows nothing of networks, chats or pages |
 | `lib/pay` | The only place that knows Stellar |
 | `lib/accounts` | People, usernames, money that waits for one, passkeys, voice notes |
-| `lib/apps` | Signing in with another app, to show that a username is yours |
+| `lib/apps` | Logging in with another app, which also shows that a username is yours |
 | `lib/chat`, `lib/telegram`, `lib/imessage` | The chat apps. What they share is in `lib/chat` |
 | `lib/x` | Posts that pay: reading them, answering them, and Penny's own account there |
 | `app`, `components` | The pages |
@@ -88,7 +90,8 @@ The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. No
 - In practice, euros are a coin of our own, sold by a desk of our own, because almost nobody sells euros on the test network.
 - Paying starts from dollars. Euros can be kept or taken out, not sent on.
 - For the seconds it takes to carry money in, it is at an address whose key our server has.
-- There is no way back into an account without its passkey, and its usernames cannot be moved to a new one.
+- **Without any passkey only the daily limit goes out**, 3 days after saying so. An account like that cannot get a new key. Its owner sends what is in it to a new account, a day at a time. Somebody who has your login, and whose warning you miss for those 3 days, could do the same.
+- Telegram's own login is written and was only tested in code. Until it has its keys, Telegram shows that a username is yours, and does not log you in.
 - The privacy page and the terms were written from what the code does. **No lawyer has read them.** Getting a copy of your data, or having it deleted, is done by hand.
 - The public euro price it checks against is paid for until 27 January 2027. If nobody renews it, euros stop and dollars go on.
 

@@ -2,19 +2,19 @@
    open an account or add that username to one. It is a long random word, and only
    what stands for it is written down.
 
-   It says who somebody is in another app, and that is all: it never opens an account
-   that is there already. That takes its passkey. */
+   There are two kinds. One stays in the browser that signed in over there, so a new account
+   can be made with it. The other is in a link from our bot. That can be passed on, so it says
+   whose a username is and nobody ever logs in with it. */
 
 import { randomBytes } from "node:crypto";
 import type { Keep } from "../keep.ts";
 import type { Proved } from "./accounts.ts";
 
 type Ticket = { handle: Proved; until: number };
-const KIND = "ticket";
 export const TICKET_FOR = 30 * 60_000;
 
-export function createProofs(keep: Keep, nameless: (what: string) => string) {
-  const id = (word: string) => nameless(`ticket ${word}`);
+export function createProofs(keep: Keep, nameless: (what: string) => string, KIND: "ticket" | "link ticket") {
+  const id = (word: string) => nameless(`${KIND} ${word}`);
   return {
     make(handle: Proved, now = Date.now()): string {
       for (const [old, t] of keep.all<Ticket>(KIND)) if (t.until <= now) keep.drop(KIND, old);

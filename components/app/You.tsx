@@ -10,6 +10,7 @@ import { LimitDial } from "@/components/LimitDial";
 import { CardEditor } from "./Card";
 import { Connect, Part } from "./Connect";
 import { useFaceWord } from "./Enter";
+import { Keys, LostNews } from "./Key";
 import { useHere, useMine } from "./Provider";
 import { COINS, Either } from "./Sheets";
 import { PlusIcon } from "./icons";
@@ -21,7 +22,7 @@ function Mine() {
   const { view, me, act, setLook, setLimit } = useMine();
   const word = useFaceWord(), router = useRouter();
   // whoever is here next starts at the front
-  const bye = async (everywhere?: boolean) => { await pushOff(); await act({ do: "sign out", everywhere }); router.replace("/app"); };
+  const bye = async (everywhere?: boolean) => { if (everywhere && !(await act({ do: "open" }))) return; await pushOff(); await act({ do: "sign out", everywhere }); router.replace("/app"); };
   const [look, show] = useState(me.look), [name, setName] = useState(me.name), [why, setWhy] = useState<string | null>(null);
   const [limit, setShown] = useState<number | null>(null), [busy, setBusy] = useState(false), [sureOut, setSureOut] = useState(false);
   // tried on here first, and kept once they settle on it
@@ -38,7 +39,9 @@ function Mine() {
         <p role="alert" className="px-7 pt-3 text-[15px] font-medium text-[#B3372B]">{why}</p>
       </div>
       <div className="grid gap-11">
+        <LostNews />
         <Connect />
+        <Part title="Your key" words="Logging in shows your money. Your key moves it, and it never leaves your devices."><Keys /></Part>
         <Part title={`When to ask for ${word}`} words="Up to this much a day, holding the button is enough. Past it, it has to be you.">
           <div className="max-w-[420px]"><LimitDial value={daily} onChange={setShown} /></div>
           {limit != null && limit * 100 !== view.dailyLimit && (
@@ -51,8 +54,8 @@ function Mine() {
         {EUROS && <Part title="When I'm paid, I get"><Either label="What you get" all={COINS} value={me.coin} onPick={(coin) => void act({ do: "coin", coin })} /></Part>}
         <Tell />
         <div className="flex flex-wrap gap-x-7 border-t border-ink/10 pt-5">
-          <button type="button" onClick={() => void bye()} className="quiet">Sign out</button>
-          <button type="button" data-sure={sureOut} onBlur={() => setSureOut(false)} onClick={() => (sureOut ? void bye(true) : setSureOut(true))} className="quiet text-left">{sureOut ? "Sure? It also stops your links and what repeats" : "Sign out everywhere"}</button>
+          <button type="button" onClick={() => void bye()} className="quiet">Log out</button>
+          <button type="button" data-sure={sureOut} onBlur={() => setSureOut(false)} onClick={() => (sureOut ? void bye(true) : setSureOut(true))} className="quiet text-left">{sureOut ? "Sure? It also stops your links and what repeats" : "Log out everywhere"}</button>
         </div>
       </div>
     </main>
@@ -60,12 +63,12 @@ function Mine() {
 }
 /** Notifications, and a place on the home screen, which an iPhone wants first. */
 function Tell() {
-  const { telling, busy, turn } = useTell(), install = useInstall();
+  const { view, act } = useMine(), { telling, busy, turn } = useTell(), install = useInstall();
   const put = install && <Part title="Keep it with your apps" words="It opens in a window of its own, with no browser around it."><button type="button" onClick={install} className="btn" data-size="s"><PlusIcon />Put it there</button></Part>;
   if (!telling || telling === "cannot") return put;
   return (
     <>{put}<Part title="Tell me when money comes" words={telling === "home" ? `Put ${SITE_NAME} on your home screen first. Tap Share, then Add to Home Screen, and open it from there.` : telling === "never" ? "Notifications are off for this site. Turn them on in your browser's settings." : "And when a friend asks, or a payment on repeat goes."}>
-      {(telling === "on" || telling === "off") && <div className="max-w-[420px]"><Switch on={telling === "on"} disabled={busy} onTurn={(on) => void turn(on)} label={telling === "on" ? "On, for this device" : "Off"} /></div>}
+      {(telling === "on" || telling === "off") && <div className="max-w-[420px]"><Switch on={telling === "on"} disabled={busy} onTurn={(on) => { if (on && !view.unlocked) void act({ do: "open" }); else void turn(on); }} label={telling === "on" ? "On, for this device" : "Off"} /></div>}
     </Part></>
   );
 }

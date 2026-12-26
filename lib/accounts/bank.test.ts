@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { News } from "./accounts.ts";
-import { comes, done, HERE, last, moneyOf, phone, shows, pretend, refused, rich, says, tick, two, yes, type P } from "./pretend.ts";
+import { comes, done, HERE, last, login, moneyOf, phone, shows, pretend, refused, rich, says, tick, two, yes, type P } from "./pretend.ts";
 import { after } from "./repeats.ts";
 
 const DAY = 86_400_000;
@@ -100,11 +100,11 @@ test("somebody's own link stays the same, also after a restart", async () => {
 
 test("a link for being paid lets five people in, whoever made it", async () => {
   const p = pretend({ most: 20 }), { ada } = await friends(p), ask = p.m.asks.own(ada);
-  assert.throws(() => comes(p, "Nobody"), refused(/need an invitation/));
-  const join = (name: string) => p.m.comeIn({ name, ask, ...shows(p, phone(`key ${name}`)) });
+  assert.throws(() => comes(p, "Nobody"), refused(/Ask a friend for an invitation/));
+  const join = (name: string) => p.m.comeIn({ name, ask, ticket: p.m.names.ticket(login(name)), ...shows(p, phone(`key ${name}`)) });
   for (let i = 0; i < 5; i++) assert.equal(join(`Friend${"abcde"[i]}`).me.friends[0].chat, ada.id);
   assert.equal(p.m.guest({ ask }).invited, false);
-  assert.throws(() => join("Friendsix"), refused(/need an invitation/));
+  assert.throws(() => join("Friendsix"), refused(/Ask a friend for an invitation/));
   assert.equal(ada.me.friends.length, 1, "she hears of them once they pay");
 });
 

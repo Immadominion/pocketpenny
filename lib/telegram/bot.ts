@@ -56,7 +56,7 @@ export async function calledNow(api: Api, id: number): Promise<{ first_name?: st
 const startOf = (text: string) => /^\/start\s+(?:in|c_([\w-]{8,60}))$/.exec(text);
 /** We only write to somebody first when money waits for them, and not more often than this. */
 const TOLD_AN_HOUR = 5;
-type Names = Pick<Usernames, "nowCalled" | "take" | "ticket" | "waiting" | "codeFor">;
+type Names = Pick<Usernames, "nowCalled" | "take" | "links" | "waiting" | "codeFor">;
 
 /** `app` is where the app lives, once it has an address a phone can open. `kind` keeps two bots' chats apart.
     `me` is the bot's own username, once Telegram has said it. `names` knows whose username is whose, and `site` is where money is claimed. */
@@ -108,7 +108,7 @@ export function createBot(accounts: Accounts, api: Api, keep: Keep, { app, kind 
     if (!h) return !!await chats.put(c, `${hello} You need a username first. Pick one in Telegram's settings, then come back and text me.`);
     const lines = waits.slice(0, 5).map((w) => `${w.from} sent you ${usd(w.cents)}${w.note ? ` for ${w.note}` : ""}.`), all = waits.reduce((sum, w) => sum + w.cents, 0);
     const code = start?.[1] ?? names!.codeFor(h);
-    await offer(c, `${hello} ${lines.join(" ") || "Tap to go on."}`, waits.length ? `Get my ${usd(all)}` : "Go on", `${site}/claim#in=${names!.ticket({ ...h, uid: `${who.id}` })}${code ? `&c=${code}` : ""}`);
+    await offer(c, `${hello} ${lines.join(" ") || "Tap to go on."}`, waits.length ? `Get my ${usd(all)}` : "Go on", `${site}/claim#in=${names!.links.make({ ...h, uid: `${who.id}` })}${code ? `&c=${code}` : ""}`);
     return true;
   }
   /** Telegram takes no button that leads to an address without https, such as your own machine's. */

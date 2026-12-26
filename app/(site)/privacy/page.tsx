@@ -16,12 +16,12 @@ const PARTS: Part[] = [
   ] },
   { h: "What we never get", says: [
     "Your face, your finger or your passkey. They stay with your device.",
-    "Your passwords for other apps. You sign in over there.",
+    "Your passwords for other apps. You log in over there.",
     "Your contacts or your bank details. We don't ask for them.",
   ] },
-  { h: "Signing in with another app", says: [
+  { h: "Logging in with another app", says: [
     "We ask that app who you are. Google tells us your email address and the number it has for you. The others tell us your username and your number there.",
-    "We use it for one thing: money sent to that username has to reach you. We don't sell it, pass it on, or show ads with it.",
+    "We use it for two things: you can log in with it, and money sent to that username reaches you. We don't sell it, pass it on, or show ads with it.",
     "On X we also read the posts that name Penny, because a post can pay.",
   ] },
   { h: "Who else sees something", says: [
@@ -33,7 +33,7 @@ const PARTS: Part[] = [
     "Nobody else. No ads and no trackers.",
   ] },
   { h: "Cookies", says: [
-    "One keeps you signed in, for up to 180 days. A few short ones hold your place while you sign in with another app.",
+    "One keeps you logged in, for up to 180 days. A few short ones hold your place while you log in with another app.",
   ] },
   { h: "Getting it back, or gone", says: [
     <>We keep it for as long as you have an account. To get a copy, or have it deleted, write to <Joel />.</>,

@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { MakeCard, useSignIn } from "@/components/app/Enter";
+import { ComeIn, LogIn } from "@/components/app/Enter";
+import { KeySheet } from "@/components/app/Key";
 import { Amount } from "@/components/app/Money";
 import { PennywiseProvider, startTour, useHere } from "@/components/app/Provider";
 import { Thing } from "@/components/app/tags";
@@ -18,7 +19,7 @@ export default function Pay() { return <PennywiseProvider><Slip /></PennywisePro
 
 /** What somebody's link asks for, on a slip of paper with their head on it. */
 function Slip() {
-  const { view, guest, problem, act } = useHere(), router = useRouter(), { busy, signIn } = useSignIn();
+  const { view, guest, problem, act } = useHere(), router = useRouter();
   const [wants, setWants] = useState(false), [making, setMaking] = useState(false), off = useRef(false);
   const said = view?.asked ?? guest?.asked, ask = said && !said.spent ? said : null;
   const place = usePlace(ask?.look.sky);
@@ -35,13 +36,13 @@ function Slip() {
   }, [wants, view, ask, act, router]);
 
   if (!place || (!view && !guest)) return <main className="app grid place-items-center">{problem ? <p className="text-[17px] font-medium text-ink/60">{problem}</p> : <Coin look={PENNYWISE} size={64} />}</main>;
-  const can = !!guest && !guest.closed && (guest.invited || guest.open || !!guest.proved), card = making && !view;
+  const can = !!guest && !guest.closed && (guest.invited || guest.open || guest.waiting.length > 0), card = making && !view;
   const home = <button type="button" className="btn mt-8" onClick={() => { forgetAsk(); router.push("/app"); }}>Open {SITE_NAME}</button>;
   return (
     <div className="app">
       <Sky place={place} className="scene !h-auto min-h-[100dvh]">
         <header className="nav"><a href="/" className="winks flex h-11 items-center gap-2.5 rounded-full font-display text-[22px] font-semibold tracking-[-0.02em]"><Coin look={PENNYWISE} size={36} />{SITE_NAME}</a></header>
-        <main className={`mx-auto flex w-full flex-1 flex-col items-center px-4 pb-[12vh] pt-[2vh] text-center ${card ? "max-w-[960px] lg:flex-row lg:justify-between lg:gap-14" : "max-w-[560px]"}`}>
+        <main data-beside={card || undefined} className={`mx-auto flex w-full flex-1 flex-col items-center px-4 pb-[12vh] pt-[2vh] text-center ${card ? "max-w-[960px] lg:flex-row lg:justify-between lg:gap-14" : "max-w-[560px]"}`}>
           {!ask ? (
             <>
               <h1 className="mt-[8vh] max-w-[14ch] text-balance font-display text-[44px] font-semibold leading-[1] tracking-[-0.03em] sm:text-[60px]">This link has run out</h1>
@@ -60,17 +61,17 @@ function Slip() {
                 </div>
               </div>
               {ask.mine ? home : card ? (
-                <div className="enter mt-9 w-full max-w-[440px] shrink-0 text-left lg:mt-0"><MakeCard onIn={() => {}} /></div>
+                <div className="enter mt-9 w-full max-w-[440px] shrink-0 text-left lg:mt-0">{can ? <ComeIn at="app" title={`Log in to pay ${ask.from}`} leave={payAsk.set} onIn={() => {}} /> : <LogIn at="app" leave={payAsk.set} />}</div>
               ) : (
                 <div className="mt-8 grid justify-items-center gap-1">
                   {ask.paid && <p className="mb-3 text-[18px] font-bold">You paid this already.</p>}
-                  {view || can ? <button type="button" disabled={wants && !!view} onClick={() => { setWants(true); if (!view) setMaking(true); }} className="btn min-w-[220px]" data-kind={ask.paid ? "soft" : undefined}>{ask.paid ? "Pay it again" : ask.cents ? `Pay ${usd(ask.cents)}` : `Pay ${ask.from}`}</button>
-                    : <p className="mb-3 max-w-[30ch] text-[18px] leading-snug">{guest!.soon ? "Just waking up." : "Every seat is taken for now. If you have an account, you can still pay."}</p>}
-                  {!view && !guest!.soon && <button type="button" disabled={busy} onClick={() => { setWants(true); void signIn(); }} className="press h-12 px-4 text-[16px] font-bold opacity-85">{busy ? "Waiting" : "I have an account"}</button>}
+                  {view || !guest!.soon ? <button type="button" disabled={wants && !!view} onClick={() => { setWants(true); if (!view) setMaking(true); }} className="btn min-w-[220px]" data-kind={ask.paid ? "soft" : undefined}>{ask.paid ? "Pay it again" : ask.cents ? `Pay ${usd(ask.cents)}` : `Pay ${ask.from}`}</button>
+                    : <p className="mb-3 text-[18px] leading-snug">Just waking up.</p>}
                 </div>
               )}
             </>
           )}
+          {view && <KeySheet />}
           {problem && <p role="status" className="enter fixed inset-x-0 bottom-6 z-[70] mx-auto w-fit max-w-[calc(100vw-32px)] rounded-full bg-night px-5 py-3 text-[15px] font-medium text-white">{problem}</p>}
         </main>
       </Sky>

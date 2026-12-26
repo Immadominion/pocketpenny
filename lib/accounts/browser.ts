@@ -8,7 +8,9 @@ import { often } from "./often.ts";
 import { TICKET_FOR } from "./proofs.ts";
 
 const secure = (req: NextRequest) => (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol).startsWith("https");
-/** "": the word that lets them in. "in": a ticket, that a username is theirs. "code": which mail they are waiting for. "back": what they left with for another app. */
+/** A passkey shown this long ago still counts for what lets something new in, when that goes by another site or by mail. */
+export const LATELY = 20 * 60_000;
+/** "": the word that lets them in. "in": a ticket, that they logged in and have no account yet. "code": which mail they are waiting for. "back": what they left with for another app. */
 const LASTS = { "": KEY_DAYS * 86_400, in: TICKET_FOR / 1_000, code: 600, back: 600 } as const;
 type Which = keyof typeof LASTS;
 /** With that beginning a browser takes the cookie from this address alone, so no site beside ours can put its own in. It needs https, which your own machine does not have. */
