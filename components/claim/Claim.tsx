@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { AppMark } from "@/components/app/AppMark";
 import { ComeIn, LogIn, Prove } from "@/components/app/Enter";
 import { KeySheet } from "@/components/app/Key";
+import { PinSheet } from "@/components/app/Pin";
 import { Amount } from "@/components/app/Money";
 import { PennywiseProvider, startTour, useHere } from "@/components/app/Provider";
 import { usePlace } from "@/components/app/usePlace";
@@ -93,7 +94,7 @@ function Envelope() {
               </div>
             </>
           )}
-          {view && <KeySheet />}
+          {view && <><KeySheet /><PinSheet /></>}
           {problem && <p role="status" className="enter fixed inset-x-0 bottom-6 z-[70] mx-auto w-fit rounded-full bg-night px-5 py-3 text-[15px] font-medium text-white">{problem}</p>}
         </main>
       </Sky>

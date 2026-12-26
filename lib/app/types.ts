@@ -29,7 +29,7 @@ export type Waiting = { id: string; needs: "yes" | "face"; legs: Leg[] };
 export type Held = { id: string; to: Handle; cents: Cents; note?: string; at: number; until: number; code: string; told?: true };
 export type Friend = { id: string; name: string; look: Look; handle?: Handle; /** they gave themselves that name. Before they can be paid by it, we ask what they are called here */ given?: true };
 export type Me = { name: string; coin: "USD" | "EUR"; ready: boolean; /** they had their practice money */ practised: boolean; /** the X of theirs whose posts can pay */ posts?: string; /** the one that could */ canPost?: string; /** and up to how much a day */ postsUpTo: Cents; /** that came on by itself, and they have not seen it yet */ newPosts?: true; /** why the last one paid nobody */ unpaid?: string; euros: Cents; people: Friend[]; handles: Handle[]; look: Look;
-  /** what they log in with */ logins: Handle[]; /** the passkeys that move their money */ keys: { id: string; at: number }[]; /** They said that every one of them is gone. From then on a login is enough for what a yes can do */ lost?: number };
+  /** the numbers they pay with. "off": wrong too often, until they pick others */ pin?: "on" | "off"; /** what they log in with */ logins: Handle[]; /** the passkeys that move their money */ keys: { id: string; at: number }[]; /** They said that every one of them is gone. From then on a login is enough for what a yes can do */ lost?: number };
 export type Claim = { from: string; look: Look; by?: Handle; cents: Cents; note?: string; to: Handle; state: "waiting" | "gone" };
 /** how an address can be shown to be theirs: Google says so, or a code in the mail */
 export type MailWays = { google: boolean; code: boolean };

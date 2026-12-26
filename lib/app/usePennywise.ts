@@ -13,6 +13,8 @@ type Answer = View & {
   invite?: Invited; /** the end of a link for being paid */ made?: string; question?: string; slip?: string; add?: { address: string };
   /** it only happens once they answer this with their passkey */
   prove?: string; credentialId?: string;
+  /** that PIN was wrong, and how many tries are left */
+  left?: number;
   /** where they show who they are, or that a code is in their mail */
   go?: string; sent?: true;
 };
@@ -28,10 +30,15 @@ class Failed extends Error {
   asks?: Asks;
   constructor(status: number, said?: string, asks?: Asks) { super(`${status}`); this.status = status; this.said = said; this.asks = asks; }
 }
-type Asks = { question: string; keys: string[] };
+type Asks = { error: "key"; question: string; keys: string[]; /** it is to pick a PIN, and how it is with the one they have */ pin?: "none" | "on" | "off" } | { error: "pin"; pin: "type" | "pick" };
 type Shown = Awaited<ReturnType<typeof showPasskey>>;
 /** Something waits until they show their passkey. Null: they would rather not. */
-export type Need = Asks & { done(shown: Shown | null): void };
+export type KeyNeed = Extract<Asks, { error: "key" }> & { done(shown: Shown | null): void };
+/** Or until they type their PIN, or pick one. `left` and `why` say what was wrong with the last one. */
+export type PinNeed = Extract<Asks, { error: "pin" }> & { left?: number; why?: string; done(said: string | null): void };
+export type Need = KeyNeed | PinNeed;
+/** What they press instead of their PIN. */
+export const FORGOT = "forgot";
 export type Body = { do: string; [more: string]: unknown };
 
 /* What this page was opened with. It is behind the #, so it is in nobody's list of addresses:
@@ -56,6 +63,13 @@ export const payAsk = {
   done: () => drop(`${ASK} now`),
 };
 export const forgetAsk = () => { drop(ASK); payAsk.done(); if (behind("a")) window.history.replaceState(null, "", window.location.pathname); };
+/** Right after their card they pick a PIN. Kept for the tab, because that may end on another page. */
+const PIN = "pennywise pin";
+export const pinNext = {
+  set: () => { try { sessionStorage.setItem(PIN, "1"); } catch { /* then it is asked for when they pay */ } },
+  is: () => { try { return !!sessionStorage.getItem(PIN); } catch { return false; } },
+  done: () => drop(PIN),
+};
 const HEADERS = [["X-Invitation", invitation], ["X-Claim", claimCode], ["X-Ask", askCode], ["X-Ticket", ticket]] as const;
 /** It has done its work, so it should not be there when somebody else looks at the address. */
 export const forget = () => { window.history.replaceState(null, "", window.location.pathname); [CLAIM, FROM, TICKET].forEach(drop); };
@@ -138,18 +152,50 @@ export function usePennywise() {
     return () => clearInterval(t);
   }, [every, refresh]);
 
-  /** Asks, and shows their passkey first where that is what it takes. Null: they would rather not. */
-  const through = useCallback(async (body: Body) => {
-    for (;;) {
-      try { return await ask(body); }
-      catch (e) {
-        const asks = e instanceof Failed ? e.asks : undefined;
-        if (!asks) throw e;
-        const shown = await new Promise<Shown | null>((done) => setNeed({ ...asks, done })).finally(() => setNeed(null));
-        if (!shown) return null;
-        await ask({ do: "unlock", ...shown });
+  /** Asks, and gets what it takes first: their PIN, or their passkey. Null: they would rather not. */
+  const through = useCallback(async (body: Body): Promise<Answer | Stranger | null> => {
+    const wants = <T,>(need: (done: (v: T | null) => void) => Need) => new Promise<T | null>((done) => setNeed(need(done)));
+    /** What they typed is passed on once, and kept nowhere. */
+    const type = async (): Promise<boolean> => {
+      for (let left: number | undefined; ;) {
+        const said = await wants<string>((done) => ({ error: "pin", pin: "type", left, done }));
+        if (!said) return false;
+        if (said === FORGOT) return !!(await go({ do: "new pin" }));
+        left = ((await ask({ do: "pin", pin: said })) as Answer).left;
+        // none left: it is off, and what they wanted says what now
+        if (!left) return true;
       }
-    }
+    };
+    const pick = async (): Promise<boolean> => {
+      for (let why: string | undefined; ;) {
+        const said = await wants<string>((done) => ({ error: "pin", pin: "pick", why, done }));
+        if (!said) return false;
+        try { return !!(await go({ do: "new pin", pin: said })); }
+        catch (e) { why = e instanceof Failed ? e.said : undefined; if (!why) throw e; }
+      }
+    };
+    const go = async (it: Body): Promise<Answer | Stranger | null> => {
+      for (;;) {
+        try { return await ask(it); }
+        catch (e) {
+          const asks = e instanceof Failed ? e.asks : undefined;
+          if (!asks) throw e;
+          if (asks.error === "key") {
+            const shown = await wants<Shown>((done) => ({ ...asks, done }));
+            setNeed(null);
+            if (!shown) return null;
+            await ask({ do: "unlock", ...shown });
+          } else {
+            const ok = await (asks.pin === "type" ? type() : pick());
+            setNeed(null);
+            if (!ok) return null;
+            // picking one was all they wanted
+            if (it.do === "new pin") return ask();
+          }
+        }
+      }
+    };
+    try { return await go(body); } finally { setNeed(null); }
   }, []);
 
   /** `onNo` is told what we say instead of a notice, where there is a better place for it. */
@@ -159,7 +205,8 @@ export function usePennywise() {
     if (shown) setGhost(shown);
     try {
       const [next] = await Promise.all([through(body), new Promise((r) => setTimeout(r, shown ? TYPING : 0))]);
-      if (!next) return null;
+      // their PIN may be off since
+      if (!next) { window.setTimeout(() => void refresh()); return null; }
       show(next);
       setProblem(null);
       return next as Answer;
@@ -173,7 +220,7 @@ export function usePennywise() {
       busy.current = false;
       setGhost(null);
     }
-  }, [show, through]);
+  }, [show, through, refresh]);
 
   // the payment on the screen goes along, so a yes can only be for that one
   const seen = view?.waiting?.id;

@@ -1,6 +1,6 @@
 /* Real people, made-up phones, test network. Ada and Ben log in by mail and open accounts
-   with passkeys of their own. Ada gets in on her computer too, and gives it a key. She adds money from a wallet outside, pays Ben, and Ben takes his out again.
-   In between, somebody tries what they should not be able to, the plug is pulled in the
+   with passkeys and PINs of their own. Ada gets in on her computer too, and gives it a key. She adds money from a wallet outside, pays Ben, and Ben takes his out again.
+   In between, somebody tries what they should not be able to, guesses at her PIN, the plug is pulled in the
    middle of a payment, and our own file is lost. In the end the ledger has the last word.
    Then the door is opened, and Eve comes in by herself, with money to practise with. They
    ask each other for money, keep the change, send pennies, and pay by a link.
@@ -14,7 +14,7 @@
 
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Asset, BASE_FEE, Horizon, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
@@ -26,12 +26,14 @@ const began = Date.now(), at = () => `${((Date.now() - began) / 1_000).toFixed(0
 let bad = 0;
 const check = (ok, what, more = "") => { if (!ok) bad++; console.log(`${at()}  ${ok ? "ok   " : "WRONG"}  ${what}${ok || more === "" ? "" : `  (${more})`}`); };
 
-/** A phone: a passkey that never leaves it, and a browser with cookies. */
+let pins = 0;
+/** A phone: a passkey that never leaves it, somebody who knows their PIN, and a browser with cookies. */
 class Phone {
   cookies = new Map(); view = null;
   constructor(name) {
     this.name = name;
     this.address = `${name.toLowerCase()}@example.com`;
+    this.pin = `${480_215 + pins++ * 1_013}`;
     const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     this.key = privateKey;
     this.passkey = { credentialId: b64(sha(`${name} ${Math.random()}`)), publicKey: b64(publicKey.export({ format: "der", type: "spki" })) };
@@ -56,7 +58,8 @@ class Phone {
       } catch (e) { if (body || n > 20) throw e; await pause(500); }
     }
   }
-  async must(body) { const a = await this.ask(body); if (a.status !== 200) throw new Error(`${this.name}: ${body?.do} got ${a.status} ${a.error}`); return a; }
+  /** The same, and it has to work. Where it takes the PIN they type it, and then it goes on, like on the page. */
+  async must(body) { let a = await this.ask(body); if (a.status === 428 && a.pin === "type") { await this.types(); a = await this.ask(body); } if (a.status !== 200) throw new Error(`${this.name}: ${body?.do} got ${a.status} ${a.error}`); return a; }
   /** Logs in by mail. There is none here, so the server prints the code. */
   async login(address = this.address) {
     const since = log.length;
@@ -64,6 +67,9 @@ class Phone {
     for (let n = 0; n < 50; n++) { const code = /here is the code: (\d{6})/.exec(log.slice(since))?.[1]; if (code) return this.must({ do: "code", code }); await pause(100); }
     throw new Error(`${this.name} got no code`);
   }
+  /** Their PIN, or a guess at it. How many tries are left says that it was wrong. */
+  types(pin = this.pin) { return this.ask({ do: "pin", pin }); }
+  picks(pin = this.pin) { this.pin = pin; return this.must({ do: "new pin", pin }); }
   /** Shows this browser a passkey, its own or one on another device. */
   async unlock(by = this) { return this.ask({ do: "unlock", credentialId: by.passkey.credentialId, answer: by.signs((await this.ask({ do: "open" })).question) }); }
   /** Logs in, and makes an account the way the page does: a passkey, and then the same passkey used once. */
@@ -117,14 +123,14 @@ async function walletWith(dollars) {
 /** A server of our own, to be stopped and started at will: its own port, a new folder, and a secret nobody else has. */
 const home = mkdtempSync(join(tmpdir(), "pennywise-people-"));
 if (process.argv[2]) copyFileSync(join(process.argv[2], SEED), join(home, SEED));
-let log = "", server;
+let log = "", all = "", server;
 process.on("exit", () => server?.kill("SIGKILL"));
 async function start(more = {}) {
   server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", `${PORT}`], {
     env: { ...process.env, PENNYWISE_DATA: home, PENNYWISE_SEED: "", TELEGRAM_BOT_TOKEN: "", SENDBLUE_API_KEY: "", ...more }, stdio: ["ignore", "pipe", "pipe"],
   });
-  server.stdout.on("data", (d) => { log += d; });
-  server.stderr.on("data", (d) => { log += d; process.stdout.write(`server        ${d}`); });
+  server.stdout.on("data", (d) => { log += d; all += d; });
+  server.stderr.on("data", (d) => { log += d; all += d; process.stdout.write(`server        ${d}`); });
   for (const end = Date.now() + 40_000; !(await fetch(`${HERE}/api/health`).catch(() => null))?.ok; await pause(200)) if (Date.now() > end) throw new Error("it did not start");
 }
 /** The plug, not a goodbye. */
@@ -184,13 +190,20 @@ try {
   if ((await ben.join(invite.code, "EUR")).status !== 200) throw new Error("Ben could not get in");
   await Promise.all([ada, ben].map((p) => p.until((v) => v.me.ready, "an account")));
   check(true, "two accounts are open, each owned by a passkey only");
+  check((await Promise.all(["111111", "123456", "121212", "123123", "4802"].map((pin) => ada.ask({ do: "new pin", pin })))).every((x) => x.status === 422) && !ada.view.me.pin, "a PIN that everybody guesses first is none");
+  await Promise.all([ada, ben].map((p) => p.picks()));
+  check(ada.view.me.pin === "on" && !JSON.stringify(ada.view).includes(ada.pin), "each has a PIN, and the page never hears it back");
 
   // her computer has none of it: not the cookie, and not the passkey
   const desk = new Phone("Ada's computer");
   await desk.login(ada.address);
   check(desk.view?.me.name === "Ada" && !desk.view.unlocked, "the same login opens Ada's account on her computer, for looking only");
-  const shut = await Promise.all([{ do: "text", text: "send ben 1" }, { do: "limit", cents: 5_000 }, { do: "take out", cents: 1, coin: "USD", to: "G" }, { do: "add key", ...desk.passkey }, { do: "sign out", everywhere: true }].map((b) => desk.ask(b)));
-  check(shut.every((x) => x.status === 428 && x.keys?.[0] === ada.passkey.credentialId), "whatever moves money or lets something in asks for her key there first", shut.map((x) => x.status).join(" "));
+  const everyday = await Promise.all([{ do: "text", text: "send ben 1" }, { do: "pay", to: { app: "x", name: "made_up_leo" }, cents: 100 }].map((b) => desk.ask(b)));
+  check(everyday.every((x) => x.status === 428 && x.error === "pin" && x.pin === "type" && !x.keys), "to pay from there takes her PIN", JSON.stringify(everyday));
+  desk.pin = ada.pin;
+  check((await desk.types()).status === 200 && (await desk.ask({ do: "text", text: "how much do i have" })).status === 200 && !desk.view.unlocked, "which works there too, without her key");
+  const big = [{ do: "limit", cents: 5_000 }, { do: "take out", cents: 1, coin: "USD", to: "G" }, { do: "add key", ...desk.passkey }, { do: "sign out", everywhere: true }, { do: "new pin", pin: "902745" }, { do: "posts", on: true }, { do: "link" }], shut = await Promise.all(big.map((b) => desk.ask(b)));
+  check(shut.every((x) => x.status === 428 && x.error === "key" && x.keys?.[0] === ada.passkey.credentialId), "whatever is bigger, or lets something in, asks for her key first, PIN or not", shut.map((x) => x.status).join(" "));
   check((await desk.unlock(eve)).status !== 200 && !desk.view.unlocked, "and somebody else's key is not it");
   check((await desk.unlock(ada)).status === 200 && desk.view.unlocked, "hers is");
   const more = await desk.must({ do: "add key", ...desk.passkey });
@@ -216,11 +229,20 @@ try {
   const got = await ben.until((x) => x.me.euros > 0, "his euros", 20);
   check(ada.view.balance === 4_000 && got.lines.at(-1).name === "Ada", `Ben got €${got.me.euros / 100} from Ada`, ada.view.balance);
   await ben.must({ do: "coin", coin: "USD" });
-  await ada.text("send ben 10");
-  await ada.text("yes");
-  await ada.until((x) => !x.moving, "the payment");
+  // a new phone: her login and her PIN, and no key of hers anywhere near
+  const fresh = new Phone("Ada's new phone"), work = "ada.work@example.com";
+  await ada.login(work);
+  await fresh.login(work);
+  await fresh.ask({ do: "text", text: "send ben 10" });
+  check(!fresh.view.waiting && (await fresh.types("480216")).left === 4, "her new phone reads nothing back before her PIN, and a wrong one says how many are left");
+  check((await fresh.types(ada.pin)).left == null, "her PIN is right on it");
+  await fresh.text("send ben 10");
+  check((await fresh.ask({ do: "yes", id: fresh.view.waiting.id })).status === 200, "he asked for dollars from now on, and for those a yes is enough");
+  await fresh.until((x) => !x.moving, "the payment");
   await ben.until((x) => x.balance === 1_000, "his dollars", 20);
-  check(ada.view.balance === 3_000, "he asked for dollars from now on, and for those a yes is enough", ada.view.balance);
+  await ada.ask();
+  check(ada.view.balance === 3_000, "Ben has $10 from a phone that never saw her key", ada.view.balance);
+  await fresh.must({ do: "sign out" });
   await ben.text("send ada 1");
   check(!ben.view.waiting && /picked that name/.test(ben.last), "Ben never said who Ada is to him, so her name takes no payments");
   await ben.must({ do: "call", id: ben.view.me.people[0].id, name: "Ada" });
@@ -270,9 +292,14 @@ try {
   const { news } = await (await fetch(`${HERE}/api/push?news`, { headers: { cookie: [...thief.cookies].map((c) => c.join("=")).join("; "), "x-pennywise": "news" } })).json();
   check(Array.isArray(news), "they may ask for the news");
   check((await ada.ask({ do: "not lost" })).status === 200 && !ada.view.me.lost, "Ada stops it all the same");
+  // they do not know her PIN, so they guess
+  await ada.text("send ben 3");
+  const tries = [await thief.types("902746"), await thief.types("135791")];
+  check(tries.map((x) => x.left).join() === "4,3" && (await thief.ask({ do: "yes", id: ada.view.waiting.id })).status === 428, "two guesses at her PIN, and her payment does not go for them", JSON.stringify(tries.map((x) => x.left)));
+  await ada.types();
+  check((await thief.types("246813")).left === 2, "Ada typing the right one gives them no new guesses");
   await pause(500);
 
-  await ada.text("send ben 3");
   ada.text("yes").catch(() => {});
   await pause(700);
   await stop();
@@ -289,9 +316,14 @@ try {
   await ada.until((x) => !x.moving && x.balance === 1_900, "the payment the stop cut in two", 120);
   check(true, "the plug was pulled in the middle of a payment, and it went out once");
 
+  check((await thief.types("864209")).left === 1, "a restart gives them no new guesses either");
+  const [last5, over] = [await thief.types("975312"), await thief.types(ada.pin)];
+  await ada.ask();
+  check(last5.left === 0 && over.left === 0 && ada.view.me.pin === "off" && /PIN is off/.test(ada.last), "after five it is off, and Ada hears it. Now not even the right one works", ada.last);
+
   check((await thief.ask({ do: "text", text: "how much do i have" })).status === 200, "with her key lost for three days, a login is enough for a yes");
   const more3 = [{ do: "pay", to: { person: thief.view.me.people[0].id }, cents: 5, every: "month" }, { do: "take off", app: "email", name: ada.address }, { do: "sign out", everywhere: true }, { do: "limit", cents: 5_000 }, { do: "take out", cents: 1, coin: "USD", to: "G" },
-    { do: "posts", on: true }, { do: "posts up to", cents: 5_000 }, { do: "round up", on: true }, { do: "coin", coin: "EUR" }, { do: "prove", app: "email", name: thief.address }, { do: "code", code: "000000" }, { do: "link" }, { do: "unlink" }, { do: "take on" }, { do: "open" }, { do: "add key", ...thief.passkey }, { do: "invite", name: "Me" }];
+    { do: "posts", on: true }, { do: "posts up to", cents: 5_000 }, { do: "round up", on: true }, { do: "coin", coin: "EUR" }, { do: "prove", app: "email", name: thief.address }, { do: "code", code: "000000" }, { do: "link" }, { do: "unlink" }, { do: "take on" }, { do: "open" }, { do: "new pin", pin: "902745" }, { do: "add key", ...thief.passkey }, { do: "invite", name: "Me" }];
   const kept = await Promise.all(more3.map((b) => thief.ask(b)));
   check(kept.every((x) => x.status === 428), "and for nothing else", kept.map((x, i) => `${more3[i].do} ${x.status}`).join(", "));
   const bell = await fetch(`${HERE}/api/push`, { method: "POST", headers: { cookie: [...thief.cookies].map((c) => c.join("=")).join("; "), origin: HERE, "content-type": "application/json" }, body: JSON.stringify({ do: "on", endpoint: "https://fcm.googleapis.com/x" }) });
@@ -308,6 +340,12 @@ try {
   await ada.must({ do: "sign in", credentialId: ada.passkey.credentialId, answer: ada.signs(q) });
   check(ada.view.balance === 1_900, "Ada does");
   check(!ada.view.me.lost && (await thief.ask({ do: "text", text: "hello" })).status === 428, "and with her key shown again, a login is only for looking");
+  await ada.text("send ben 1");
+  const { id: waits } = ada.view.waiting, shutPin = [await ada.ask({ do: "yes", id: waits }), await thief.ask({ do: "yes", id: waits })];
+  check(shutPin[0].pin === "pick" && shutPin[1].error === "key" && shutPin[1].pin === "off", "with her PIN off nothing goes on a yes: she picks another, and they would need her key for it", JSON.stringify(shutPin.map((x) => [x.error, x.pin])));
+  await Promise.all(Array.from({ length: 30 }, () => thief.types("902745")));
+  await ada.picks("730418");
+  check(ada.view.me.pin === "on" && (await thief.ask({ do: "yes", id: waits })).status === 428 && (await ada.ask({ do: "no", id: waits })).status === 200, "however much they try meanwhile, hers is on again");
   await ada.must({ do: "sign out", everywhere: true });
   check(!!(await thief.ask()).guest && (await ada.ask()).me?.name === "Ada", "she throws everybody else out, and stays");
 
@@ -326,6 +364,10 @@ try {
     await eve.must({ do: "yes", id: eve.view.waiting.id });
     return eve.view.held[0];
   };
+  // she made her card before there were PINs, so to say
+  await eve.must({ do: "pay", to: leo, cents: 500, note: "lunch" });
+  check((await eve.ask({ do: "yes", id: eve.view.waiting.id })).pin === "pick" && !eve.view.held.length, "without a PIN her first payment waits until she picks one");
+  await eve.picks();
   const held = await aside(500);
   check(eve.view.balance === 1_500 && held.cents === 500 && !eve.view.moving, "$5 for somebody who is not here is set aside, and goes nowhere", eve.view.balance);
   const link = await new Phone("Leo").ask(undefined, { claim: held.code });
@@ -375,6 +417,8 @@ try {
 
   await stop();
   check(!(await compare()), "we and the ledger agree on everybody's money");
+  const file = [".db", ".db-wal"].map((end) => { try { return readFileSync(join(home, `pennywise${end}`), "latin1"); } catch { return ""; } }).join(""), pinsTyped = [ada.pin, desk.pin, ben.pin, eve.pin, "902746", "135791"];
+  check(file.length > 1_000 && !pinsTyped.some((pin) => { const it = new RegExp(`(?<!\\d)${pin}(?!\\d)`); return it.test(file) || it.test(all); }), "no PIN is in our file or in what the server says, right or wrong");
 
   // our file is gone, and only the secret is left
   const bare = mkdtempSync(join(tmpdir(), "pennywise-bare-"));
@@ -386,6 +430,7 @@ try {
   await ada.must({ do: "sign in", credentialId: ada.passkey.credentialId, answer: ada.signs(again) });
   await ada.must({ do: "name", name: "Ada" });
   await ada.until((x) => x.balance === hers, "her balance, from the ledger. The jar was only a line in our file, so what was in it is with the rest");
+  check(!ada.view.me.pin, "her PIN was only in our file, so she picks a new one");
   check(ada.view.dailyLimit === 1_500, "our file was lost, and Ada's passkey found her money and her limit again", ada.view.dailyLimit);
 } catch (e) {
   bad++;

@@ -9,10 +9,12 @@
      know each other once one took the other's invitation, or once one has paid the other.
      An invitation works once.
    - A browser is let in by a long random word in its cookie. After a login that is only
-     for looking and for being paid. Once their passkey was shown there, it can do what a plain
-     yes can, and no more: anything bigger takes the passkey again.
-   - Whoever lost every passkey says so, and waits. Everybody who can still get in hears of it
-     and can stop it. After that a login can do what a plain yes can.
+     for looking and for being paid. A yes takes their PIN, typed there a moment ago, and goes
+     up to the daily limit. Anything bigger takes the passkey.
+   - Five wrong ones and the PIN is off. They show the passkey and pick another.
+   - Whoever lost every passkey can still pay with the PIN. Whoever lost that too says so, and
+     waits. Everybody who can still get in hears of it and can stop it. After that a login can
+     do what a yes can.
    - What somebody has is what the network says they have. */
 
 import { randomBytes } from "node:crypto";
@@ -30,6 +32,8 @@ import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, postsFrom, postsUpT
 import { createAsks } from "./asks.ts";
 import { No } from "./no.ts";
 import { often } from "./often.ts";
+import { MOST_WRONG, TOO_EASY, isPin, tooEasy } from "../pin.ts";
+import { samePin, writtenPin, wrongs, type Pepper } from "./pin.ts";
 import { createQuestions, isKey, questionIn, signedBy } from "./passkey.ts";
 import { createRepeats } from "./repeats.ts";
 import { bare, createUsernames, loginFrom, type From } from "./usernames.ts";
@@ -61,6 +65,8 @@ export type House = {
   ruleOn(account: string, more: string, after?: number): Promise<number | undefined>;
   /** stands for something without saying what it is */
   nameless(what: string): string;
+  /** our secret, mixed into a PIN before it is written down */
+  pepper: Pepper;
   /** Puts free money in an account. Only where money is for practice. */
   practice?(account: string, cents: Cents): Promise<void>;
 };
@@ -77,9 +83,9 @@ export type Rules = {
 export { isNo } from "./no.ts";
 
 type Invite = { by: string; name: string; until: number };
-/** `key`: when their passkey was last shown in this browser, and `by` which one. Without it nothing leaves from here. */
-/** `heard`: up to when it was told the news. */
-type Door = { chat: string; at: number; key?: number; by?: string; heard?: number };
+/** `key`: when their passkey was last shown in this browser, and `by` which one. `pin`: when their PIN was last right here. Without either nothing leaves from here.
+    `heard`: up to when it was told the news. */
+type Door = { chat: string; at: number; key?: number; by?: string; pin?: number; heard?: number };
 const INVITE = "invite", KEY = "key";
 const DAY = 86_400_000;
 export const INVITE_DAYS = 7;
@@ -87,6 +93,8 @@ export const INVITE_DAYS = 7;
 export const KEY_DAYS = 180;
 /** How long somebody who lost every passkey waits. Long enough for them to hear of it, if it was not them. */
 export const LOST_DAYS = 3;
+/** How long a PIN counts for in the browser it was typed in. */
+export const PIN_LASTS = 10 * 60_000;
 const MOST_KEYS = 5;
 const OPEN_INVITES = 10;
 /** Every account costs us something and takes a place, so one person can only bring in so many. */
@@ -159,8 +167,59 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     const shown = doorOf(s, word)?.key;
     return shown != null && Date.now() - shown <= lately;
   }
-  /** Whether a yes counts here. It does where the key was shown, and with every key lost and the days over, a login is enough for it. For nothing else, ever. */
-  const mayPay = (s: Member, word?: string) => unlocked(s, word) || (!!s.me.lost && s.me.lost.until <= Date.now() && !!doorOf(s, word));
+  const pinOf = (s: Member): "on" | "off" | undefined => { const { pin } = s.me; return pin && (pin.off || wrongs(pin) >= MOST_WRONG ? "off" : "on"); };
+  /** Whether their PIN was right in this browser, and is still the same one. */
+  function entered(s: Member, word?: string, lately = Infinity): boolean {
+    const at = pinOf(s) === "on" ? doorOf(s, word)?.pin : undefined;
+    return at != null && at >= s.me.pin!.at && Date.now() - at <= lately;
+  }
+  /** With every key lost and the days over, a login is enough for a yes. For nothing else, ever. */
+  const waited = (s: Member, word?: string) => !!s.me.lost && s.me.lost.until <= Date.now() && !!doorOf(s, word);
+  /** Whether a yes counts here, so whether money may leave. */
+  const mayPay = (s: Member, word?: string) => entered(s, word, PIN_LASTS) || waited(s, word);
+  /** Whether it has shown more than a login. That is enough to get a payment ready, and for what stays in their account. */
+  const trusted = (s: Member, word?: string) => unlocked(s, word) || entered(s, word) || waited(s, word);
+
+  /** They typed their PIN. What comes back is how many tries are left, or nothing when it was right. */
+  async function tryPin(s: Member, word: string, said: string): Promise<number | undefined> {
+    const id = named(KEY, word), { pin } = s.me;
+    if (!pin || !doorOf(s, word)) throw new Busy();
+    if (pinOf(s) === "off") return 0;
+    if (pins(id)) throw new Busy();
+    // it counts as wrong until it is right, and that is on disk first. So neither a hundred at once nor a restart in between is worth another try
+    pin.wrong = { ...pin.wrong, [id]: (pin.wrong?.[id] ?? 0) + 1 };
+    accounts.save(s);
+    const right = await samePin(house.pepper, pin, said), door = doorOf(s, word);
+    if (s.me.pin !== pin || !door) throw new Busy();
+    if (pin.off) return 0;
+    if (right) {
+      delete pin.wrong![id];
+      accounts.save(s);
+      return void keep.put(KEY, id, { ...door, pin: Date.now() } satisfies Door);
+    }
+    const left = Math.max(0, MOST_WRONG - wrongs(pin));
+    if (!left) {
+      pin.off = true;
+      accounts.say(s, "Your PIN is off. It was wrong five times. Show your key and pick a new one.");
+      accounts.news(s, { title: "Your PIN is off", body: "It was wrong five times. Not you? Log out everywhere else.", to: "/app", stays: true });
+      accounts.save(s);
+    }
+    return left;
+  }
+  /** The first one, or another. Whoever asks for this has just seen their passkey. */
+  async function setPin(s: Member, word: string, said: string) {
+    accounts.hear(s);
+    if (!isPin(said)) throw new No("Six numbers.");
+    if (tooEasy(said)) throw new No(TOO_EASY);
+    const had = !!s.me.pin, made = await writtenPin(house.pepper, said), door = doorOf(s, word), at = Date.now();
+    if (!door) throw new Busy();
+    s.me.pin = { ...made, at };
+    accounts.save(s);
+    keep.put(KEY, named(KEY, word), { ...door, pin: at } satisfies Door);
+    if (!had) return;
+    accounts.say(s, "You have a new PIN.");
+    accounts.news(s, { title: "You have a new PIN", body: "Not you? Log out everywhere else.", to: "/app/you" });
+  }
   /** The passkey that was shown in this browser. The next thing to approve is for that one. */
   const keyIn = (s: Member, word?: string): Passkey => { const by = doorOf(s, word)?.by; return keysOf(s).find((k) => k.credentialId === by) ?? s.passkey; };
   /** They showed it, so from here on money can go from this browser. */
@@ -430,7 +489,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   }
 
   /** A browser with only a login may do a little a minute, and leaves the rest of what we take from one account to the others. */
-  const looks = often(15, 60_000), tries = often(10, 60_000);
+  const looks = often(15, 60_000), tries = often(10, 60_000), pins = often(10, 60_000);
   const cries = often(3, DAY);
   /** Every passkey is gone. Whoever logged in says so, and everybody who can still get in hears it. */
   function lose(s: Member) {
@@ -439,14 +498,14 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     if (!s.account.dailyLimit) throw new No("Your daily limit is $0, so nothing can go without your key.");
     if (cries(s.id)) throw new Busy();
     s.me.lost = { until: Date.now() + LOST_DAYS * DAY };
-    accounts.say(s, `You said your key is lost. In ${LOST_DAYS} days a login is enough to send up to ${usd(s.account.dailyLimit)} a day. If that wasn't you, stop it.`);
+    accounts.say(s, `You said your key is lost. In ${LOST_DAYS} days a login is enough to send up to ${usd(s.account.dailyLimit)} a day.${pinOf(s) === "on" ? " Your PIN still works." : ""} If that wasn't you, stop it.`);
     accounts.news(s, { title: "Did you lose your key?", body: "If not, open Pocketpenny and stop it.", to: "/app", stays: true });
   }
   /** One was shown, or somebody who can still get in says that it was not them. */
   function found(s: Member) {
     if (!s.me.lost) return;
     delete s.me.lost;
-    accounts.say(s, "Your key isn't lost anymore. Nothing goes without it.");
+    accounts.say(s, "Your key isn't lost anymore. A login alone sends nothing.");
   }
 
   /** Lets somebody back in on any device that has their passkey. If we ever lose our list, the network still knows whose account it is. */
@@ -651,14 +710,14 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     asks: asks.forThem(s), asking: asks.byThem(s), ...(ask ? { asked: asks.shown(ask, s) } : {}),
     jar: { cents: s.account.jar, roundUp: !!s.account.roundUp }, repeats: repeats.view(s),
     me: {
-      name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), logins: (s.me.logins ?? []).map(bare), keys: keysOf(s).map((k) => ({ id: k.credentialId, at: k.at ?? 0 })), ...(s.me.lost ? { lost: s.me.lost.until } : {}), practised: !!s.me.practised,
+      name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), logins: (s.me.logins ?? []).map(bare), keys: keysOf(s).map((k) => ({ id: k.credentialId, at: k.at ?? 0 })), ...(pinOf(s) ? { pin: pinOf(s) } : {}), ...(s.me.lost ? { lost: s.me.lost.until } : {}), practised: !!s.me.practised,
       posts: postsFrom(s)?.name, canPost: canPost(s)?.name, postsUpTo: postsUpTo(s), ...(postsFrom(s) && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
       people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...(f.given ? { given: f.given } : {}), ...foundBy(them, f.handle) }] : []; }),
     },
   });
 
   return {
-    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, heard, unlocked, mayPay, unlock, looks, keysOf, keyIn, addKey, lose, found, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
+    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, heard, unlocked, mayPay, trusted, pinOf, tryPin, setPin, unlock, looks, keysOf, keyIn, addKey, lose, found, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
     pay, meetAsker, jar, callBack, posts, postsMost, sawWhy, sawPosts, practice, add, out, look, fetch, rounds, view, names, asks, repeats,
   };
 }

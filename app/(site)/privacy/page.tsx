@@ -12,6 +12,7 @@ const PARTS: Part[] = [
     "The usernames you connect, and the number each app has for you. With email, that is your email address.",
     "What you write to Penny, and what you paid, asked for and wrote down about it.",
     "Your voice notes. They are locked, and played to nobody but you.",
+    "Your PIN, scrambled so that nobody can read it, us included.",
     "If you text Penny, your phone number, locked. If you turn on notifications, where to send them.",
   ] },
   { h: "What we never get", says: [

@@ -16,7 +16,7 @@ const faqs = (on: string[]): Row[] => [
   { q: "How little can I send?", a: "A penny. A hundred of them make a dollar.", act: "jump", mouth: "smile" },
   { q: "Is it real money?", a: REAL ? `Yes, ${EUROS ? "dollars and euros" : "dollars"}. Start small.` : "Not yet. You get $20 of practice money to try everything with.", act: REAL ? "cheer" : "shrug", mouth: REAL ? "grin" : "flat" },
   { q: "Who can move my money?", a: "You. We only pass on what you say yes to, and only up to the daily limit you set. That is locked into the account itself.", act: "stand", mouth: "smirk" },
-  { q: "What if I lose my phone?", a: "Log in on another one. You see your money right away, and your key moves it. Key gone too? After 3 days, logging in is enough to send up to your daily limit.", act: "jump", mouth: "oh" },
+  { q: "What if I lose my phone?", a: "Log in on another one. You see your money right away, and your PIN sends it, up to your daily limit. Anything bigger takes your key.", act: "jump", mouth: "oh" },
   { q: "Who sees what I send?", a: "Nobody but you gets your voice notes. Your browser turns them into words, and some browsers do that online. The person you pay sees the short note you send. The amount goes on a public record under a number, without your name.", act: "carry", mouth: "flat" },
 ];
 

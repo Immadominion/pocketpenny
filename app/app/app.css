@@ -850,6 +850,72 @@
 .field:focus-visible {
   box-shadow: inset 0 0 0 1.5px rgb(10 10 10 / 0.7);
 }
+/* six numbers that nobody reads over your shoulder. What is typed goes in the field that lies on top of the dots */
+.pin {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  height: 60px;
+  border-radius: 18px;
+  background: #f0f0f2;
+}
+.pin i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgb(10 10 10 / 0.16);
+  transition: background-color 0.12s ease-out;
+}
+.pin i[data-on="true"] {
+  background: #0a0a0a;
+}
+.pin input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border-radius: inherit;
+  background: none;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+  text-align: center;
+  outline: none;
+  -webkit-text-security: disc;
+}
+.pin input::selection {
+  background: none;
+}
+/* a phone gets keys of ours, where a thumb is */
+.pin-pad {
+  display: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+}
+@media (pointer: coarse) {
+  .pin-pad {
+    display: grid;
+  }
+}
+.pin-key {
+  display: grid;
+  place-items: center;
+  height: 58px;
+  border-radius: 18px;
+  background: #f0f0f2;
+  font-family: "Rubik", "Satoshi", sans-serif;
+  font-size: 26px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pin-key:active:not(:disabled) {
+  background: #e4e4e7;
+}
 /* an envelope with their coin for a seal */
 .env {
   --w: min(420px, 84vw, 54dvh);

@@ -23,7 +23,7 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
    From the top: the @, and one button. How it goes, in four rooms you scroll through sideways.
    The apps as stickers, with a line that says which of them work today. That line is the server's to say, never typed in.
    "What was that $14 for?" Your own card, which you can make right there. The limit. Three promises to try. Questions. The @ again, and this time you write on it.
-   You log in first, with an account you have. Then your card, then Face ID.
+   You log in first, with an account you have. Then your card, then Face ID, then a PIN.
 2. **`/claim#…`** an envelope with your name on it. Prove the name, it opens.
 3. **`/pay#…`** a paper slip with somebody's coin looking over it: who asks, how much, what for. One button pays it.
 4. **`/app`** Home, People, History, and You. One frame, three places, and sheets for the rest.
@@ -55,9 +55,13 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
 ## Logging in, and the key
 
 - **Log in first**, on any device: Google, X, Discord, GitHub, a code by email. The same screen for somebody new and somebody back. "Been here before? Use Touch ID" goes straight in.
-- **A login is for looking and for being paid.** The first time something would leave, "Show it's you" comes up, once per device. Connecting another account, linking a chat and adding a key ask again if the last time was more than ten minutes ago.
+- **A login is for looking and for being paid.** Your PIN sends money, up to your daily limit, on every device you are logged in on.
+- **The PIN** is six numbers, picked right after the card, typed twice. After you held the button it comes up if the last time here was more than ten minutes ago, and then the payment goes on by itself. On a device that has only logged in, it comes up once before the first payment is read back. A computer takes it from the keyboard, a phone has keys of ours.
+- **Wrong five times** and it is off, on every device. Home and You say so, a notification too. "New PIN" there, or "Forgot it?" under the dots: show your key, pick another.
+- **No PIN yet?** The first payment asks for one, and for your key before that.
+- **The key** is for what is bigger: above the limit, the limit itself, taking money out, a new PIN, and whatever lets something in. "Show it's you" comes up, and for the last two again if the last time was more than ten minutes ago.
 - **One key per device.** Under You, in "Your key": it says whether this device has one, and adds it. Five at most.
-- **Lost all of them:** "I lost my key" on that same sheet. Three days later logging in is enough for what a yes can do, up to the daily limit. Everybody who can get in sees it on Home and gets a notification, and any of them can press Stop it.
+- **Lost all of them:** your PIN still pays, up to the daily limit. Lost that too: "I lost my key" on that same sheet. Three days later logging in is enough for what a yes can do, up to the daily limit. Everybody who can get in sees it on Home and gets a notification, and any of them can press Stop it.
 - What you log in with cannot run out and the last one cannot be taken off. What you are paid by runs out after 30 days without a login, because usernames change hands.
 
 ## Connecting your accounts
@@ -91,7 +95,7 @@ until Joel opens it (`PENNYWISE_OPEN=yes`).
 
 ## First time in
 
-The real Home, dimmed, with one thing lit at a time and an arrow at it: log in, your card (name, coin, sky, Face ID), then money, then
+The real Home, dimmed, with one thing lit at a time and an arrow at it: log in, your card (name, coin, sky, Face ID), your PIN, then money, then
 the box you pay from. Doing the thing moves the light. "Skip" is always there.
 
 ## Names
@@ -125,7 +129,7 @@ email: { google: boolean, code: boolean }   // which of email's two ways are on
 apps: AppId[]                       // where a username can be claimed today
 unlocked: boolean                   // the key was shown in this browser
 doors: AppId[]                      // where somebody can log in today
-me: { …, handles: Handle[], logins: Handle[], keys: { id, at }[], lost?: number /* when logging in becomes enough */, look: Look, people: { id, name, look: Look, handle?: Handle, given?: true }[] }   // given: they picked that name, and cannot be paid by it yet
+me: { …, handles: Handle[], logins: Handle[], pin?: "on" | "off", keys: { id, at }[], lost?: number /* when logging in becomes enough */, look: Look, people: { id, name, look: Look, handle?: Handle, given?: true }[] }   // given: they picked that name, and cannot be paid by it yet
 waiting: { id, needs, legs: { name, cents, eurCents?, coin?, note?, out?: string, person?: string, look?: Look, to?: Handle }[] } | null
 held: { id, to: Handle, cents, note?, at, until, code, told?: true }[]   // set aside, newest first
 // money lines
@@ -139,7 +143,11 @@ guest: { invited, from?, spent?, closed?, soon?: true, open: boolean, apps: AppI
          claim?: { from: string, look: Look, by?: Handle, cents, note?, to: Handle, state: "waiting" | "gone" },   // of the link it came with
          waiting?: { from: string, look: Look, by?: Handle, cents, note? }[] }                     // everything for the proved username
 
-// 428 to anything a login is not enough for: { question, keys }. The page shows a key, sends "unlock", and asks again
+// 428 to anything a login is not enough for. The page gets what is missing, and asks again. Which is which: lib/accounts/gate.ts
+//   { error: "key", question, keys, pin? }   it shows a key and sends "unlock". pin: the key is for picking one
+//   { error: "pin", pin: "type" | "pick" }   it sends "pin", or "new pin"
+{ do: "pin", pin }          // → { left } when it was wrong: how many tries there still are
+{ do: "new pin", pin }      // the key was shown here in the last ten minutes. Without a pin it only says what is missing
 { do: "unlock", credentialId, answer }   { do: "open" }          // "open" does nothing but ask for the key
 { do: "add key", credentialId, publicKey, answer? } // → { prove, credentialId } the first time: what a key they have signs
 { do: "lost" }   { do: "not lost" }

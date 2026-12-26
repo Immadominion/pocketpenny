@@ -41,6 +41,8 @@ export function handleText(account: Account, people: Person[], text: string, now
   return newPayment(account, r, people, now);
 }
 
+/** Whether these words let a payment go that is waiting. */
+export const isYes = (text: string, people: Person[]) => read(text, people).answer === "yes";
 export const FORWARDED = "I don't act on forwarded texts. Tell me yourself.";
 /** Something that is not a text of their own, like a forward or a picture. It never touches a payment. */
 export const handleOther = (account: Account, line: string): Outcome => aside(account, line);

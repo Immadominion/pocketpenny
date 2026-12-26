@@ -237,7 +237,7 @@ Until now it could send, receive and keep. A bank app does more, so we went thro
 
 ## 15. Logging in, 26 December
 
-**What a login may do.** Look, be paid, and say that a key was lost. The list is in `app/api/account/route.ts`, and everything that is not on it asks for the key. So something new is shut until somebody opens it.
+**What a login may do.** Look, be paid, and say that a key was lost. The list is in `lib/accounts/gate.ts`, and everything that is not on it asks for the PIN or the key. So something new is shut until somebody opens it.
 
 **A login goes by the number the other app has for a person**, never by the username. Usernames change hands. An email address stands for itself, unless the account was made with Google. Then a code in the mail does not open it, because a company gives an old address to the next person. Gmail never does, so there both work.
 
@@ -249,9 +249,23 @@ Until now it could send, receive and keep. A bank app does more, so we went thro
 
 **A second key is a rule of its own on the account**, with all the rights of the first. An old key signs it in, and which rule it is gets written down, because an approval has to name its rule. If our file is lost, only the first key finds the account by itself.
 
-**Every key lost.** Our server's key can already move up to the daily limit on a yes. So after 3 days without anybody stopping it, a login counts as a yes, and as nothing else: the list is in `app/api/account/route.ts` too. It cannot make a payment repeat, take off a login, turn on posts, or turn off who hears it. Nothing was added on the network for this, and nobody can go past the limit, us included. The price: a stolen login, plus an owner who misses the warnings for 3 days, is worth up to the limit a day. With the limit at $0 there is no such way, for them or for the owner.
+**Every key lost.** Our server's key can already move up to the daily limit on a yes. So after 3 days without anybody stopping it, a login counts as a yes, and as nothing else: the list is in `lib/accounts/gate.ts` too. It cannot make a payment repeat, take off a login, turn on posts, or turn off who hears it. Nothing was added on the network for this, and nobody can go past the limit, us included. The price: a stolen login, plus an owner who misses the warnings for 3 days, is worth up to the limit a day. With the limit at $0 there is no such way, for them or for the owner.
 
 **The warning has to arrive, and stopping it has to work.** Each browser hears all the news for itself, so a stolen login cannot collect it before the owner's phone does. A browser with only a login may ask for little a minute, and showing the key or stopping the three days never waits for that. Any use of a key ends the three days: a payment, a new limit, a new key, signing out everywhere.
+
+**A PIN for every day, the key for the rest.** Joel: a fingerprint is not the key to your money at a bank, a PIN is. So a payment up to the daily limit takes a login and six numbers, on any device. This gives our server nothing new: its key could always move that much on a yes, and the network holds it to the limit. What changed is what the server wants to see before it calls something a yes. Before, that was a key shown in that browser once, however long ago. Now it is the PIN from the last ten minutes, so an open laptop pays nobody.
+
+**What takes the PIN from the last ten minutes is what sends money away.** Getting a payment ready, asking, naming a friend and the jar go on where the key was shown or the PIN was right before. Otherwise it would come up while somebody is still typing, and not after the button. In a browser that has only a login, it comes before the payment is read back: a stolen login could swap the payment that waits, and the owner might say yes to it in a chat. A payment that repeats takes the key and the PIN.
+
+**What stays with the key:** above the limit, the limit itself, taking money out, other keys and logins, chats, posts, repeats, logging the others out, and a new PIN.
+
+**Five wrong ones and the PIN is off**, counted for the account, in our file, and before we look at it. So neither many at once nor a restart is worth another guess. The right one takes off only what was wrong in that same browser. Somebody with a stolen login has five guesses in all, however often the owner pays in between, at one in a million each. What they can do is turn it off. The owner hears it, shows the key and picks another, and the key has a count of its own that they cannot use up.
+
+**What we keep of a PIN** is made slowly, about a tenth of a second and 32 MB for each try, with salt of its own and something from `PENNYWISE_SEED`. A million numbers are quickly tried, so our file alone must not be enough to try them. Change the seed and nobody's PIN works anymore. The easiest ones are refused: all the same, up or down, pairs and triples.
+
+**Every key lost and the PIN known:** it goes on paying up to the limit, at once. Nobody has to say that the key is lost for that. The 3 days are for whoever has lost both.
+
+**Chats and posts take no PIN.** Typed in a chat it would stay there to be read. Linking one takes the key.
 
 **The one way a login pays by itself is a post on X.** Joel wants that on from the start, at $20 a day at most. So whoever gets into somebody's X can post as them, up to that. Their own page turns it off or lowers it, and both ask for the key.
 

@@ -2,21 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { hasKey, showPasskey } from "@/lib/app/face";
-import type { Need } from "@/lib/app/usePennywise";
+import type { KeyNeed } from "@/lib/app/usePennywise";
 import { usd } from "@/lib/money";
 import { useAble, useFaceWord } from "./Enter";
 import { useMine } from "./Provider";
 import { Sheet } from "./Sheet";
 import { Why, Words } from "./Sheets";
-import { FingerprintIcon } from "./icons";
+import { FingerprintIcon, LockIcon } from "./icons";
 
 /** "Tuesday 29 December, 14:05", where they are. */
 const when = (at: number) => new Date(at).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
-/** Logging in is for looking. Before anything leaves, or something new gets in, this comes up once. */
+/** What picking a PIN takes first. */
+const FOR_PIN = { none: "Then pick a PIN to pay with.", on: "Then pick a new PIN.", off: "Your PIN was wrong five times, so it's off. Show your key, then pick a new one." };
+/** Before anything big leaves, or something new gets in, this comes up. */
 export function KeySheet() {
-  const { need, view, act } = useMine(), word = useFaceWord(), able = useAble();
-  const [last, setLast] = useState<Need | null>(null), [busy, setBusy] = useState(false), [why, setWhy] = useState<string | null>(null), [lost, setLost] = useState(false);
+  const { need: any, view, me, act } = useMine(), need = any?.error === "key" ? any : null, word = useFaceWord(), able = useAble();
+  const [last, setLast] = useState<KeyNeed | null>(null), [busy, setBusy] = useState(false), [why, setWhy] = useState<string | null>(null), [lost, setLost] = useState(false);
   useEffect(() => { if (need) { setLast(need); setWhy(null); setLost(false); } }, [need]);
   const close = () => need?.done(null);
   const show = async () => {
@@ -29,39 +31,56 @@ export function KeySheet() {
   // what they were about to do is over, and this goes instead of it
   const gone = async () => { close(); await new Promise((r) => setTimeout(r)); await act({ do: "lost" }); };
   if (!last) return null;
+  // the page may not have heard yet that it is off
+  const pays = me.pin === "on" && last.pin !== "off";
   return lost ? (
     <Sheet open={!!need} onClose={close} title="Lost your key?">
-      <Words>In 3 days, logging in will be enough to send up to {usd(view.dailyLimit)} a day. We tell your other devices, and any of them can stop it.</Words>
+      <Words>{pays ? `Your PIN still pays, up to ${usd(view.dailyLimit)} a day. Forgot that too? Then in 3 days logging in is enough.` : `In 3 days, logging in will be enough to send up to ${usd(view.dailyLimit)} a day.`} We tell your other devices, and any of them can stop it.</Words>
       <Words>Bigger payments and taking money out never work again without the key. So send what you have to a new account of yours, bit by bit.</Words>
       <div className="mt-7 grid gap-2.5">
-        <button type="button" onClick={() => void gone()} className="btn w-full">It&apos;s gone, start the 3 days</button>
+        <button type="button" onClick={() => void gone()} className="btn w-full">{pays ? "Both are gone, start the 3 days" : "It's gone, start the 3 days"}</button>
         <button type="button" onClick={() => setLost(false)} className="btn w-full" data-kind="soft">Back</button>
       </div>
     </Sheet>
   ) : (
     <Sheet open={!!need} onClose={close} title="Show it's you">
-      <Words>{!able ? "This browser can't use your key. Open this page in Safari or Chrome." : view.unlocked ? "Once more for this one." : "Just once on this device. Logging in shows your money, and your key moves it."}</Words>
+      <Words>{!able ? "This browser can't use your key. Open this page in Safari or Chrome." : last.pin ? FOR_PIN[last.pin] : view.unlocked ? "Once more for this one." : "This one takes your key."}</Words>
       <Why>{why}</Why>
       {able && <>
         <button type="button" disabled={busy} onClick={() => void show()} className="btn w-full"><FingerprintIcon className="h-6 w-6" />{busy ? "Waiting" : `Use ${word}`}</button>
         <p className="mt-3 text-[14px] leading-snug text-ink/60">Is your key on your phone? Press it anyway, then pick your phone.</p>
       </>}
-      {!view.unlocked && !view.me.lost && <button type="button" onClick={() => setLost(true)} className="quiet mt-1">I lost my key</button>}
+      {(!view.unlocked || last.pin) && !me.lost && <button type="button" onClick={() => setLost(true)} className="quiet mt-1">I lost my key</button>}
     </Sheet>
   );
 }
 
-/** Somebody said that every key is gone. Everybody who can get in sees it, and can stop it. */
-export function LostNews() {
-  const { me, view, act } = useMine();
-  if (!me.lost) return null;
-  const over = me.lost <= Date.now();
+/** The PIN was wrong too often, or somebody said that every key is gone. Everybody who can get in sees it, and can do something about it. */
+export function KeyNews() {
+  const { me } = useMine();
+  return <>{me.pin === "off" && <PinOff />}{me.lost && <Lost at={me.lost} />}</>;
+}
+function PinOff() {
+  const { act } = useMine();
+  return (
+    <section aria-label="Your PIN" className="enter flex flex-wrap items-center gap-x-3.5 gap-y-3 px-3">
+      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-mist text-ink/70"><LockIcon className="h-6 w-6" /></span>
+      <span className="min-w-0 flex-1 basis-[220px]">
+        <span className="block text-[18px] font-bold leading-snug tracking-[-0.01em]">Your PIN is off</span>
+        <span className="block text-pretty text-[16px] leading-snug text-ink/60">It was wrong five times. Not you? Log out everywhere else, under You.</span>
+      </span>
+      <button type="button" onClick={() => void act({ do: "new pin" })} className="btn shrink-0" data-size="s">New PIN</button>
+    </section>
+  );
+}
+function Lost({ at }: { at: number }) {
+  const { view, act } = useMine(), over = at <= Date.now();
   return (
     <section aria-label="Your key" className="enter flex flex-wrap items-center gap-x-3.5 gap-y-3 px-3">
       <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-mist text-ink/70"><FingerprintIcon className="h-6 w-6" /></span>
       <span className="min-w-0 flex-1 basis-[220px]">
         <span className="block text-[18px] font-bold leading-snug tracking-[-0.01em]">{over ? "You're in without your key" : "Did you lose your key?"}</span>
-        <span className="block text-pretty text-[16px] leading-snug text-ink/60">{over ? `You can send up to ${usd(view.dailyLimit)} a day. Move what you have to a new account of yours.` : `From ${when(me.lost)}, logging in is enough to send up to ${usd(view.dailyLimit)} a day. If that wasn't you, stop it.`}</span>
+        <span className="block text-pretty text-[16px] leading-snug text-ink/60">{over ? `You can send up to ${usd(view.dailyLimit)} a day. Move what you have to a new account of yours.` : `From ${when(at)}, logging in is enough to send up to ${usd(view.dailyLimit)} a day. If that wasn't you, stop it.`}</span>
       </span>
       <button type="button" onClick={() => void act({ do: "not lost" })} className="btn shrink-0" data-size="s" data-kind={over ? "soft" : undefined}>{over ? "I found it" : "Stop it"}</button>
     </section>

@@ -1,10 +1,10 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { Asking } from "@/lib/app/ask";
 import type { Draft } from "@/lib/app/draft";
-import { usePennywise, type Pennywise } from "@/lib/app/usePennywise";
+import { pinNext, usePennywise, type Pennywise } from "@/lib/app/usePennywise";
 
 export type SheetName = "add" | "out" | "invite" | "telegram" | "imessage" | "ask" | "link" | "jar" | "repeats";
 /** What is lit for somebody who has just come in. */
@@ -34,7 +34,15 @@ export function PennywiseProvider({ children }: { children: ReactNode }) {
   const askNext = useCallback((a: Asking) => { setAsking(a); open("ask"); }, []);
   // whoever signs in next starts from a clean screen
   useEffect(() => { if (p.guest) { open(null); setNext(null); } }, [p.guest]);
-  const all = useMemo(() => ({ ...p, sheet, open, lit, light, next, payNext, asking, askNext }), [p, sheet, lit, light, next, payNext, asking, askNext]);
+  // right after their card comes the PIN, and the light waits for that. A link to pay somebody goes to Home first
+  const [picking, setPicking] = useState(false), { act } = p, noPin = signedIn && !p.view!.me.pin && path !== "/pay";
+  useLayoutEffect(() => {
+    if (!noPin || !pinNext.is()) return;
+    setPicking(true);
+    const t = window.setTimeout(() => { pinNext.done(); void act({ do: "new pin" }).then(() => setPicking(false)); });
+    return () => clearTimeout(t);
+  }, [noPin, act]);
+  const all = useMemo(() => ({ ...p, sheet, open, lit: picking ? null : lit, light, next, payNext, asking, askNext }), [p, sheet, lit, picking, light, next, payNext, asking, askNext]);
   return <Here.Provider value={all}>{children}</Here.Provider>;
 }
 export function useHere() {

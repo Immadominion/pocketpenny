@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { carriedCard } from "@/lib/app/carried";
 import { canUseFace, makePasskey, showPasskey } from "@/lib/app/face";
 import { faceWord } from "@/lib/app/face-word";
-import { forget, invitation, keepAll } from "@/lib/app/usePennywise";
+import { forget, invitation, keepAll, pinNext } from "@/lib/app/usePennywise";
 import { nameTrouble, tidyName } from "@/lib/brain/names";
 import { APPS, appOf, handleOf, isMasked, shown, type AppId, type Handle } from "@/lib/handles";
 import { lookOf, type Look } from "@/lib/looks";
@@ -86,7 +86,9 @@ export function MakeCard({ onIn, calm }: { onIn(): void; /** there is something 
       const first = await act({ do: "question", ...key });
       if (!first?.question) return;
       const { answer } = await showPasskey(first.question, key.credentialId);
+      pinNext.set();
       if (await act({ do: "come in", from: invitation() ?? undefined, name: tidy, look: mine, ...key, slip: first.slip, answer }, undefined, setWhy)) { forget(); onIn(); }
+      else pinNext.done();
     } catch { setProblem("That didn't finish. Try once more."); }
     finally { setBusy(false); }
   };

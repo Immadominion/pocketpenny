@@ -1,12 +1,14 @@
 /* The one door the app talks to. Nobody has a chat before they have an account, and
    the cookie holds a word that lets this browser in.
 
-   After a login a browser may look and be paid. For anything else their passkey is shown
-   there first, once. What would let something new in takes it again. */
+   After a login a browser may look and be paid. A yes takes their PIN there, from a moment ago.
+   For anything else their passkey is shown first, once. What would let something new in
+   takes it again. Which is which is in lib/accounts/gate.ts. */
 
 import { NextResponse, type NextRequest } from "next/server";
 import { isBusy, type Member } from "@/lib/accounts/accounts";
-import { asker, fromHere, heldBy, hold, LATELY, tooMany } from "@/lib/accounts/browser";
+import { asker, fromHere, heldBy, hold, tooMany } from "@/lib/accounts/browser";
+import { gate } from "@/lib/accounts/gate";
 import { accounts, beginBy, members, voices } from "@/lib/accounts/live";
 import { isNo, type Guest } from "@/lib/accounts/members";
 import { No } from "@/lib/accounts/no";
@@ -18,6 +20,7 @@ import { imessageNumber } from "@/lib/imessage/live";
 import { EUROS, REAL } from "@/lib/mode";
 import type { FaceAnswer } from "@/lib/pay/send";
 import { push } from "@/lib/push/live";
+import { isPin } from "@/lib/pin";
 import { SITE_URL } from "@/lib/site";
 import { telegramName } from "@/lib/telegram/live";
 import { disconnectPenny, pennyOnX, xName } from "@/lib/x/live";
@@ -103,13 +106,6 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** What a login is enough for. Nothing here leaves, and nothing new gets in. */
-const JUST_LOOKING = new Set(["come in", "sign in", "question", "unlock", "lost", "not lost", "sign out", "add", "my link", "meet", "no", "saw why", "saw posts"]);
-/** What lets something else in: another login, another chat. For those the passkey was shown this short a time ago. A code in the mail takes a moment longer. */
-/** What a yes is for. With every key lost and the days over, a login is enough for these. Nothing that goes on by itself is one, or that shuts somebody out. */
-const A_YES = new Set(["text", "yes", "pay", "say", "jar", "call back", "stop repeating", "ask", "ask off", "accept", "call", "practice money"]);
-const NOW = 10 * 60_000, LETS_IN: Record<string, number> = { prove: NOW, link: NOW, "take on": NOW, "penny on": NOW, code: LATELY };
-
 /** What somebody may ask before we know who they are. */
 async function atTheDoor(req: NextRequest, body: Body) {
   const m = members(), origin = req.headers.get("origin")!;
@@ -175,14 +171,12 @@ const centsOf = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 &&
 /** Everything a person can do with their own account. */
 async function inside(req: NextRequest, s: Member, body: Body) {
   const a = accounts(), m = members(), id = str(body.id, 60), key = heldBy(req)!, what = str(body.do, 40) ?? "";
-  // signing out everywhere also stops who hears it when something is wrong, so a login alone cannot
-  // words cannot make a payment repeat, but one that does may be waiting for its yes
-  const goesOn = !!body.every || !!s.account.draft?.legs.some((l) => l.every);
-  const may = body.everywhere !== true && (JUST_LOOKING.has(what) || (A_YES.has(what) && !goesOn && m.mayPay(s, key)));
-  if (!may && !m.unlocked(s, key, body.everywhere === true ? NOW : Object.hasOwn(LETS_IN, what) ? LETS_IN[what] : undefined))
-    return NextResponse.json({ error: "key", question: m.ask(), keys: m.keysOf(s).map((k) => k.credentialId) }, { status: 428, headers: HEADERS });
-  // but never what stops somebody
-  if (what !== "unlock" && what !== "not lost" && !m.mayPay(s, key) && m.looks(s.id)) return no(429, "busy");
+  const { takes, forPin, goes } = gate(a, m, s, key, body);
+  const first = (error: "key" | "pin", more: object) => NextResponse.json({ error, ...more }, { status: 428, headers: HEADERS });
+  if (takes === "key") return first("key", { question: m.ask(), keys: m.keysOf(s).map((k) => k.credentialId), ...(forPin ? { pin: m.pinOf(s) ?? "none" } : {}) });
+  if (takes) return first("pin", { pin: takes });
+  // but never what stops somebody. A PIN has a count of its own
+  if (what !== "unlock" && what !== "not lost" && what !== "pin" && !m.trusted(s, key) && m.looks(s.id)) return no(429, "busy");
   redeemed(req, s);
   const done = (extra?: object) => answer(req, s, extra);
   switch (what) {
@@ -195,6 +189,16 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       redeemed(req, s);
       return done();
     }
+    case "pin": {
+      if (!isPin(body.pin)) break;
+      const left = await m.tryPin(s, key, body.pin);
+      return done(left == null ? undefined : { left });
+    }
+    // their key was shown just now. Without a PIN in it, the page only wants to know that
+    case "new pin":
+      if (body.pin == null) return first("pin", { pin: "pick" });
+      await m.setPin(s, key, str(body.pin, 20) ?? "");
+      return done();
     // nothing but showing it, for what does not come by this door
     case "open": return done();
     case "add key": {
@@ -209,7 +213,8 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     case "text": {
       const words = str(body.text, 300)?.trim();
       if (!words) return no(400, "empty");
-      await a.text(s, words, (draftId) => draftId === body.seen, { key: str(body.key, 40) });
+      // a payment that got ready only just now was not on their screen, and nobody typed a PIN for it
+      await a.text(s, words, (draftId) => goes && draftId === body.seen, { key: str(body.key, 40) });
       return done();
     }
     case "pay": {

@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
   if (!fromHere(req)) return no(403, "not from here");
   const s = members().byKey(heldBy(req)), type = soundOf(req.headers.get("content-type"));
   if (!s) return no(410, "gone");
-  if (!members().mayPay(s, heldBy(req))) return no(403, "key");
+  if (!members().trusted(s, heldBy(req))) return no(403, "key");
   if (!type) return no(415, "not a sound");
   const sound = await smallBytes(req, MOST_SOUND);
   if (!sound) return no(413, "too long");

@@ -10,7 +10,8 @@ import { LimitDial } from "@/components/LimitDial";
 import { CardEditor } from "./Card";
 import { Connect, Part } from "./Connect";
 import { useFaceWord } from "./Enter";
-import { Keys, LostNews } from "./Key";
+import { KeyNews, Keys } from "./Key";
+import { PinRow } from "./Pin";
 import { useHere, useMine } from "./Provider";
 import { COINS, Either } from "./Sheets";
 import { PlusIcon } from "./icons";
@@ -40,10 +41,11 @@ function Mine() {
         <p role="alert" className="px-7 pt-3 text-[15px] font-medium text-[#B3372B]">{why}</p>
       </div>
       <div className="grid gap-11">
-        <LostNews />
+        <KeyNews />
         <Connect />
-        <Part title="Your key" words="Logging in shows your money. Your key moves it, and it never leaves your devices."><Keys /></Part>
-        <Part title={`When to ask for ${word}`} words="Up to this much a day, holding the button is enough. Past it, it has to be you.">
+        <Part title="Your PIN" words="Logging in shows your money. Your PIN sends it."><PinRow /></Part>
+        <Part title="Your key" words="For big payments, taking money out, and a new PIN. It never leaves your devices."><Keys /></Part>
+        <Part title={`When to ask for ${word}`} words="Up to this much a day, your PIN is enough. Past it, you show your key.">
           <div className="max-w-[420px]"><LimitDial value={daily} onChange={setShown} /></div>
           {limit != null && limit * 100 !== view.dailyLimit && (
             <div className="enter mt-4 flex gap-2">

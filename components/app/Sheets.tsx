@@ -12,6 +12,7 @@ import { AppMark } from "./AppMark";
 import { AskSheet, LinkSheet } from "./AskSheet";
 import { JarSheet, RepeatsSheet } from "./JarSheet";
 import { KeySheet } from "./Key";
+import { PinSheet } from "./Pin";
 import { useMine } from "./Provider";
 import { Sheet } from "./Sheet";
 
@@ -196,4 +197,4 @@ function ChatSheet() {
   );
 }
 
-export const Sheets = () => <><AddSheet /><OutSheet /><InviteSheet /><AcceptSheet /><ChatSheet /><AskSheet /><LinkSheet /><JarSheet /><RepeatsSheet /><KeySheet /></>;
+export const Sheets = () => <><AddSheet /><OutSheet /><InviteSheet /><AcceptSheet /><ChatSheet /><AskSheet /><LinkSheet /><JarSheet /><RepeatsSheet /><KeySheet /><PinSheet /></>;

@@ -22,8 +22,9 @@ const PARTS: Part[] = [
   ] },
   { h: "Your login and your key", says: [
     "Whoever can log in with an account you connected can see your money. So look after those accounts.",
-    "Moving money takes your passkey, once on each device. We never have it, and we can't make you a new one.",
-    "If you say every passkey is lost, then 3 days later logging in is enough to send up to your daily limit. We tell your devices when that starts, and any of them can stop it. Anything above the limit, and taking money out, needs a passkey for good.",
+    "Sending up to your daily limit takes your PIN. Tell it to nobody: we never ask you for it. After five wrong tries it is off, until you show your passkey and pick a new one.",
+    "Anything bigger takes your passkey, and so does changing your PIN, your limit or how you log in. We never have it, and we can't make you a new one.",
+    "With every passkey lost, your PIN still works up to your daily limit. If you say that they are lost, then 3 days later logging in is enough to send up to your daily limit. We tell your devices when that starts, and any of them can stop it. Anything above the limit, and taking money out, needs a passkey for good.",
   ] },
   { h: "Start small", says: ["This is new, and nobody from outside has checked it yet. Things can break. Put in only what you could stand to lose."] },
   { h: "What we ask of you", says: [

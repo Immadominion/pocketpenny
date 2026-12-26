@@ -7,7 +7,7 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import {
-  change, fillIn, forSomebody, handleButton, holdFor, handleOther, handleText, letGo, newAccount, readBack, receive, sendApart, settle, settled, takeBack, today, tooMuch,
+  change, fillIn, forSomebody, handleButton, holdFor, handleOther, handleText, isYes, letGo, newAccount, readBack, receive, sendApart, settle, settled, takeBack, today, tooMuch,
   putBy, type Account, type Every, type Held, type Leg, type Outcome, type Sent,
 } from "../brain/brain.ts";
 import { fitting } from "../brain/names.ts";
@@ -22,6 +22,7 @@ import type { Challenge, FaceAnswer, Order, Result, Tell } from "../pay/send.ts"
 import type { Key } from "../pay/signing.ts";
 import type { Person } from "../people.ts";
 import { createCodes } from "./link.ts";
+import type { Pin } from "./pin.ts";
 
 export type Line =
   | {
@@ -116,6 +117,8 @@ export type Me = {
   logins?: Login[];
   /** more passkeys of theirs, for devices that the first one is not on */
   keys?: Passkey[];
+  /** the numbers they pay with, or rather what is left of them */
+  pin?: Pin;
   /** They say that every passkey of theirs is gone. From then on a login is enough for what a plain yes can do, unless one is shown before. */
   lost?: { until: number };
   /** until they pick one, it follows from their name */
@@ -333,6 +336,11 @@ export function createAccounts(money: Money, keep: Keep) {
       return void say(s, `${NO_LINE} Nothing has left your account.`, via);
     act(s, o, via);
   }
+
+  /** Whether a payment waits that a yes lets go, and nothing more is needed for it. */
+  const waitsForYes = (s: Member) => s.account.draft?.needs === "yes";
+  /** Whether a text would let it go. */
+  const saysYes = (s: Member, words: string) => waitsForYes(s) && isYes(words, peopleOf(s));
 
   /** A picture, a forward, an edit: it is said so, and a waiting payment keeps waiting. */
   function other(s: Member, line: string, via?: Via) {
@@ -740,7 +748,7 @@ export function createAccounts(money: Money, keep: Keep) {
   }
 
   return {
-    find, all: () => [...all.values()], enroll, peopleOf, walletOf, save, touch, add, say, reply, hear, text, other, button, pay, cannotSend, give, giveLater, befriend, handOver, giveBack, sweep, told, sendAgain, jar, roundUp, news, faceAsk, faceSend, limit,
+    find, all: () => [...all.values()], enroll, peopleOf, walletOf, save, touch, add, say, reply, hear, text, waitsForYes, saysYes, other, button, pay, cannotSend, give, giveLater, befriend, handOver, giveBack, sweep, told, sendAgain, jar, roundUp, news, faceAsk, faceSend, limit,
     moving, view, linkCode, codeFor, link, unlink, cutOff, linkedTo,
     /** Gets today's rate ready before anyone asks. */
     warmUp: () => void money.market(),

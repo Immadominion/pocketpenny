@@ -36,6 +36,9 @@ const derive = (label: string) => createHmac("sha256", (seed ??= readSeed())).up
 /** Stands for something we need to recognise again but not to know, like a visitor's address or a code. */
 export const nameless = (what: string) => derive(`nameless ${what}`).toString("base64url").slice(0, 22);
 
+/** Goes into every PIN before it is written down, so our file alone is not enough to try them all. */
+export const pepper = (what: string): Uint8Array => createHmac("sha256", derive("pin")).update(what).digest();
+
 /** For the little we have to know again and nobody else should read, like where to send an answer. */
 export function sealed(what: string): string {
   const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", derive("sealed"), iv);
