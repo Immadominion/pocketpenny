@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { APPS, appOf, inWords, shown, type AppId } from "@/lib/handles";
+import { usd } from "@/lib/money";
+import { Slide } from "@/components/LimitDial";
 import { AppMark } from "./AppMark";
 import { Prove } from "./Enter";
 import { useMine } from "./Provider";
@@ -37,7 +39,7 @@ export function Connect() {
   const chats = ([["telegram", view.telegram], ["imessage", view.imessage]] as const).flatMap(([app, to]) => (to ? [app] : []));
   const not = APPS.filter((a) => !on.includes(a) && !chats.some((c) => c === a.id));
   // the page is drawn after it has loaded, so the browser has nothing to go to yet
-  useEffect(() => { const at = window.location.hash.slice(1); if (at === "connect" || at === "penny") document.getElementById(at)?.scrollIntoView(); }, []);
+  useEffect(() => { const at = window.location.hash.slice(1); if (["connect", "chats", "penny"].includes(at)) document.getElementById(at)?.scrollIntoView(); }, []);
   return (
     <>
       <Part id="connect" title="Connect your accounts" words="Money sent to any of these comes to you.">
@@ -63,7 +65,7 @@ export function Connect() {
         )}
       </Part>
       {(chats.length > 0 || view.x) && (
-        <Part title="Pay from your chats" words="Text Penny who, and how much. It's the same money.">
+        <Part id="chats" title="Pay from your chats" words="Text Penny who, and how much. It's the same money.">
           <ul className="max-w-[460px]">
             {chats.map((app) => {
               const here = view.linkedIn === app, { label } = appOf(app)!;
@@ -78,16 +80,33 @@ export function Connect() {
   );
 }
 
-/** A post that pays. Theirs has to be connected first, because it only counts from there. */
+/** A post that pays. It is on as soon as theirs is connected, and only counts from there. */
 function Posts({ penny, onConnect }: { penny: string; onConnect(): void }) {
-  const { me, act } = useMine(), mine = me.handles.some((h) => h.app === "x"), on = me.posts;
+  const { view, me, act } = useMine(), mine = me.handles.some((h) => h.app === "x"), on = me.posts;
+  // how far it goes is their limit for everything, which is further down on this page
+  const [to, setTo] = useState<number | null>(null), upTo = to ?? me.postsUpTo / 100, most = Math.floor(view.dailyLimit / 100);
+  // one thing at a time goes to the server, so whatever they pick meanwhile goes right after it
+  const next = useRef<number | null>(null), saving = useRef(false);
+  const keep = async (v: number) => {
+    next.current = v;
+    if (saving.current) return;
+    saving.current = true;
+    while (next.current !== null) {
+      const n: number = next.current;
+      await act({ do: "posts up to", cents: n * 100 });
+      if (next.current === n) next.current = null;
+      setTo((now) => (now === n ? null : now));
+    }
+    saving.current = false;
+  };
   const write = `https://x.com/intent/post?${new URLSearchParams({ text: `@${penny} send $5 to @` })}`;
   return (
     <>
-      <App app="x" title="X" words={on ? "Up to $20 a day" : "Pay with a post"}>
+      <App app="x" title="X" words={on ? `Up to ${usd(upTo * 100)} a day` : "Pay with a post"}>
         {mine ? <button type="button" role="switch" aria-checked={on} aria-label="Pay with a post on X" onClick={() => void act({ do: "posts", on: !on })} className="grid h-11 shrink-0 place-items-center"><span className="switch" data-on={on}><i /></span></button>
           : <Press label="Connect X" onClick={onConnect}>Connect</Press>}
       </App>
+      {on && most > 5 && <div className="ml-14"><Slide value={upTo} least={5} most={most} label="How much posts can send, in dollars" onChange={setTo} onDone={(v) => void keep(v)} /></div>}
       {on && (
         <div className="post enter">
           <p><b>@{penny}</b> send $5 to <b>@theirname</b> for lunch</p>
@@ -98,19 +117,26 @@ function Posts({ penny, onConnect }: { penny: string; onConnect(): void }) {
     </>
   );
 }
-/** Penny answers a post where everybody can read it, so why it paid nobody is only said here. */
-export function Unpaid({ why }: { why: string }) {
+/** Something about their posts on X, until they have seen it. */
+const News = ({ title, saw, children }: { title: string; saw: "saw why" | "saw posts"; children: ReactNode }) => {
   const { act } = useMine();
   return (
-    <section aria-label="Your post on X" className="enter flex items-center gap-3.5 px-3">
+    <section aria-label={title} className="enter flex items-center gap-3.5 px-3">
       <AppMark app="x" size={48} />
       <span className="min-w-0 flex-1">
-        <span className="block text-[18px] font-bold leading-snug tracking-[-0.01em]">Your post paid nobody</span>
-        <span className="block text-pretty text-[16px] leading-snug text-ink/60">{why}</span>
+        <span className="block text-[18px] font-bold leading-snug tracking-[-0.01em]">{title}</span>
+        <span className="block text-pretty text-[16px] leading-snug text-ink/60">{children}</span>
       </span>
-      <Press label="Got it" onClick={() => void act({ do: "saw why" })}>Got it</Press>
+      <Press label="Got it" onClick={() => void act({ do: saw })}>Got it</Press>
     </section>
   );
+};
+/** Penny answers a post where everybody can read it, so why it paid nobody is only said here. And paying with one comes on by itself, so that is said too. */
+export function PostNews() {
+  const { view, me } = useMine();
+  if (me.unpaid) return <News title="Your post paid nobody" saw="saw why">{me.unpaid}</News>;
+  if (!view.x || !me.newPosts) return null;
+  return <News title="You can pay with a post" saw="saw posts">&ldquo;@{view.x} send $5 to @them&rdquo;. Up to {usd(me.postsUpTo)} a day. <Link href="/app/you#chats" className="font-semibold text-ink underline underline-offset-2">Change that</Link></News>;
 }
 /** Her own account on X. Only whoever opened Pennywise sees this. */
 function Penny({ name, lost }: { name?: string; lost?: true }) {

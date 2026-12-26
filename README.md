@@ -28,7 +28,7 @@ To see all of it without a second person, made-up people do it, with somebody tr
 
 ```bash
 npm run people    # a little over three minutes. Needs the build, and prints what held and what did not
-npm test          # 473 tests: what it understands, limits, repeats, bad networks, restarts
+npm test          # 474 tests: what it understands, limits, repeats, bad networks, restarts
 ```
 
 The contracts have tests of their own (`cd contracts && cargo test`). The market contract also has some that run it against a copy of the real network (`cd contracts/market-fork && cargo test`).
@@ -52,7 +52,7 @@ The first run fetches five font files from Fontshare, because their licence does
 - **Say what it was for.** After a payment you can hold a button and talk. The words, the sound and a label hang on your side of the payment, and only you can see or hear them. History adds them up and gives you a file for your books.
 - **Dollars become euros inside the payment**, in one transaction or not at all. On the real network `contracts/market` trades them on an open market and refuses a rate more than 1% under the public one.
 - **The same account in a chat.** A code from the app puts Telegram or iMessage on it, and "send maya 20 for dinner" works there too. In a Telegram group, reply to somebody with `/pay 10`.
-- **A post that pays.** "@heypennywise send $5 to @leo" on X. The post is the order and the yes in one, so it is read far more strictly than a chat, it only counts from the X account its owner connected and turned this on for, and posts can send $20 a day at most. Penny answers under it, and never says there how much somebody has.
+- **A post that pays.** "@heypocketpenny send $5 to @leo" on X. The post is the order and the yes in one, so it is read far more strictly than a chat, it only counts from the X account its owner connected, and posts can send $20 a day until they pick another amount or turn it off. Penny answers under it, and never says there how much somebody has.
 
 Texts are read by plain code in `lib/brain`. No model is involved. "actually make it 30", "yes but only 10", "send dad and sam 10 each" and "how much do i have left" all work.
 

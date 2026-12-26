@@ -1,4 +1,4 @@
-/* Penny on X. Somebody posts "@heypennywise send $5 to @leo", and that post is the order
+/* Penny on X. Somebody posts "@heypocketpenny send $5 to @leo", and that post is the order
    and the yes in one. So:
    - it only counts from the account on X that somebody showed us is theirs, after they
      turned this on in the app, and only up to a little a day;
@@ -8,7 +8,7 @@
      not go, is said in their own app and never where others can read it;
    - whoever says stop is never answered again. */
 
-import type { Accounts, Member } from "../accounts/accounts.ts";
+import { postsUpTo, type Accounts, type Member } from "../accounts/accounts.ts";
 import { often } from "../accounts/often.ts";
 import type { Usernames } from "../accounts/usernames.ts";
 import { cleanNote } from "../brain/read.ts";
@@ -19,8 +19,6 @@ import { usd, type Cents } from "../money.ts";
 import { Lost, XSaid, type Api } from "./api.ts";
 import { postIn, readPost, type Order, type Post, type Who } from "./order.ts";
 
-/** What posts may send in a day, inside the limit everybody has. */
-export const POSTS_A_DAY: Cents = 2_000;
 const DAY = 86_400_000, MINUTE = 60_000;
 /** An order is for now. After this long they have to say it again. */
 const FRESH = 15 * MINUTE;
@@ -116,8 +114,8 @@ export function createBot({ accounts, names, api, keep, me, renamed, on = () => 
     if (!handle) return nope("I can't read that username.");
     const them = await names.whose(handle);
     if (them === s) return nope("That's you.");
-    const room = POSTS_A_DAY - byPosts(s, now());
-    if (cents > room) return nope(room > 0 ? `Posts can send ${usd(POSTS_A_DAY)} a day, and you have ${usd(room)} of that left.` : `Posts can send ${usd(POSTS_A_DAY)} a day, and that's gone for today.`);
+    const most = postsUpTo(s), room = most - byPosts(s, now());
+    if (cents > room) return nope(`Your posts can send ${usd(most)} a day, and ${room > 0 ? `you have ${usd(room)} of that left` : "that's gone for today"}. You can change that on your page.`);
 
     // before anything is learned about whoever has that name
     const cannot = accounts.cannotSend(s, cents);

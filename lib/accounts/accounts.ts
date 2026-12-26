@@ -120,8 +120,14 @@ export type Me = {
   /** how many people they brought in, and how many of those by a link that asks for money */
   brought?: number;
   byLink?: number;
-  /** They can pay with a post on X. This is what X calls the account of theirs that may, and no other. */
+  /** They can pay with a post on X, from the moment they showed us one. This is what X calls the account of theirs that may, and no other. */
   posts?: string;
+  /** That came on by itself, and they have not said "Got it" yet. */
+  newPosts?: true;
+  /** they turned that off, so showing us another X does not turn it on */
+  noPosts?: true;
+  /** what posts may send in a day, once they picked something else than POSTS_A_DAY */
+  postsUpTo?: Cents;
   /** Why their last post paid nobody. Only they are told, here, until they have seen it. */
   unpaid?: { why: string; at: number };
 };
@@ -169,6 +175,9 @@ const SHOWN = 200, SHOWN_MONEY = 400;
 export const MOST_FRIENDS = 50;
 /** the most a plain yes may ever send in a day. The account itself refuses more */
 export const MOST_A_DAY: Cents = 5_000;
+/** What posts on X may send in a day, until somebody picks something else. Never more than their limit for everything. */
+export const POSTS_A_DAY: Cents = 2_000;
+export const postsUpTo = (s: Member): Cents => Math.min(s.me.postsUpTo ?? POSTS_A_DAY, s.account.dailyLimit);
 /** a yes from before a restart still counts for this long, if nothing was signed yet */
 const WARM = 5 * 60_000;
 const NO_LINE = "I can't get through right now.";

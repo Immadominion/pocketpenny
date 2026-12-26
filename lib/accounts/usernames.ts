@@ -98,6 +98,8 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     const before = has(p);
     if (before && before !== s) forget(before, p);
     s.me.handles = [...rest, { ...p, at: p.at ?? Date.now() }];
+    // they can pay with a post right away, from the first X they show us
+    if (p.app === "x" && p.uid && !s.me.posts && !s.me.noPosts) { s.me.posts = p.uid; s.me.newPosts = true; }
     accounts.touch(s);
     // a ticket is good for a while, and the name may be somebody else's by now. Where the app can be asked, it is, before any money goes
     if (asks.has(p.app)) void pickUp(s); else collect(s, [p]);

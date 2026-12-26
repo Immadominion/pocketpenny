@@ -7,7 +7,7 @@ import { inMemory, type Keep } from "../keep.ts";
 import { createApi, Lost, passIn, XSaid, type Api, type Pass } from "./api.ts";
 import { byPosts, createBot, idAt, type Bot } from "./bot.ts";
 
-const PENNY = { id: "1", name: "heypennywise" }, ADA = { id: "20", name: "ada_test" }, LEO = { id: "30", name: "leo_test" }, BO = { id: "40", name: "bo_test" };
+const PENNY = { id: "1", name: "heypocketpenny" }, ADA = { id: "20", name: "ada_test" }, LEO = { id: "30", name: "leo_test" }, BO = { id: "40", name: "bo_test" };
 type Somebody = typeof ADA;
 type World = { p: P; bot: Bot; said: { to: string; text: string; once: string; without: string[] }[]; feed: object[]; api: Api; asked: string[] };
 function world(p = pretend({ open: true, apps: ["x"], most: 60 }), api: Partial<Api> = {}): World {
@@ -29,18 +29,18 @@ const posted = (by: Somebody, text: string, more: Record<string, unknown> = {}, 
 };
 async function sees(w: World, ...posts: object[]) { w.feed.push(...posts); await w.bot.look(); await tick(); await done(w.p, ...w.p.accounts.all()); await tick(); await w.bot.said(); }
 const isOnX = (p: P, s: Member, who: Somebody) => assert.equal(p.m.names.take(s, { app: "x", name: who.name, uid: who.id }), undefined);
-/** Ada has $100 and may pay with a post. */
+/** Ada has $100 and showed us her X, so she can pay with a post. */
 async function ada(w: World, on = true) {
   const s = await rich(w.p, "Ada");
   isOnX(w.p, s, ADA);
-  if (on) w.p.m.posts(s, true);
+  if (!on) w.p.m.posts(s, false);
   return s;
 }
 
 test("a post pays somebody who is here, once, and says so under it", async () => {
   const w = world(), a = await ada(w), leo = comes(w.p, "Leo");
   isOnX(w.p, leo, LEO);
-  const one = posted(ADA, "@heypennywise send $5 to @leo_test for lunch");
+  const one = posted(ADA, "@heypocketpenny send $5 to @leo_test for lunch");
   await sees(w, one);
   await sees(w);
   assert.deepEqual(w.p.orders.map((o) => o.cents), [500]);
@@ -57,7 +57,7 @@ test("a post pays somebody who is here, once, and says so under it", async () =>
 
 test("somebody who is not here yet has a week to come for it", async () => {
   const w = world(), a = await ada(w);
-  await sees(w, posted(ADA, "@heypennywise send @leo_test $5"));
+  await sees(w, posted(ADA, "@heypocketpenny send @leo_test $5"));
   assert.deepEqual([w.p.orders.length, a.account.balance, a.account.held.length, a.account.held[0].to], [0, 9_500, 1, { app: "x", name: "leo_test" }]);
   assert.match(w.said[0].text, /sign in with X/);
   const leo = comes(w.p, "Leo", { ticket: w.p.m.names.ticket({ app: "x", name: "leo_test", uid: LEO.id }) });
@@ -66,61 +66,81 @@ test("somebody who is not here yet has a week to come for it", async () => {
   assert.equal(last(a), "Leo has your $5.");
 });
 
-test("only whoever turned it on, and only from the account on X they showed us", async () => {
-  const w = world(), a = await ada(w, false);
+test("it is on once they show us an X, only from that one, and off stays off", async () => {
+  const w = world(), a = await ada(w);
+  assert.deepEqual([w.p.m.view(a).me.posts, w.p.m.view(a).me.newPosts], [true, true], "it came on by itself, so they hear that");
+  w.p.m.sawPosts(a);
+  assert.deepEqual([w.p.m.view(a).me.posts, w.p.m.view(a).me.newPosts], [true, undefined]);
+  w.p.m.posts(a, false);
   assert.throws(() => w.p.m.posts(comes(w.p, "Cy"), true), refused(/Connect your X/));
-  await sees(w, posted(ADA, "@heypennywise send $5 to @leo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny send $5 to @leo_test"));
   assert.match(w.said[0].text, /is off/);
-  await sees(w, posted(BO, "@heypennywise send $5 to @leo_test"), posted(BO, "@heypennywise send $6 to @leo_test"));
+  await sees(w, posted(BO, "@heypocketpenny send $5 to @leo_test"), posted(BO, "@heypocketpenny send $6 to @leo_test"));
   assert.match(w.said[1].text, /need a Pennywise/);
   assert.equal(w.said.length, 2, "a stranger hears it once a day");
+  // off is off, whichever they show us after that
+  w.p.m.names.leave(a, { app: "x", name: "ada_test" });
+  isOnX(w.p, a, ADA);
+  assert.equal(w.p.m.view(a).me.posts, false);
   w.p.m.posts(a, true);
   assert.equal(w.p.m.view(a).me.posts, true);
-  w.p.m.names.leave(a, { app: "x", name: "ada_test" });
   isOnX(w.p, a, BO);
-  assert.equal(w.p.m.view(a).me.posts, false, "another account does not come with it");
-  await sees(w, posted(BO, "@heypennywise send $5 to @leo_test"));
-  isOnX(w.p, a, ADA);
-  assert.equal(w.p.m.view(a).me.posts, false, "and neither does the same one, once it was taken off");
+  await sees(w, posted(BO, "@heypocketpenny send $5 to @leo_test"));
+  assert.match(w.said[2].text, /off for this X/, "a second one does not pay");
+  // turned on by nobody, it follows the X they have
+  w.p.m.names.leave(a, { app: "x", name: "ada_test" });
+  assert.equal(w.p.m.view(a).me.posts, false);
   assert.deepEqual([w.p.orders.length, a.account.held.length, a.account.balance], [0, 0, 10_000]);
 });
 
 test("an edit never pays again, but it can make an order right", async () => {
-  const w = world(), a = await ada(w), one = posted(ADA, "@heypennywise send $5 to @leo_test");
+  const w = world(), a = await ada(w), one = posted(ADA, "@heypocketpenny send $5 to @leo_test");
   await sees(w, one);
-  const edited = posted(ADA, "@heypennywise send $9 to @leo_test");
+  const edited = posted(ADA, "@heypocketpenny send $9 to @leo_test");
   await sees(w, { ...edited, edit_history_tweet_ids: [one.id, edited.id] });
   assert.deepEqual([a.account.held.length, a.account.balance, w.said.length], [1, 9_500, 1]);
-  const wrong = posted(ADA, "@heypennywise send 3 to @bo_test"), right = posted(ADA, "@heypennywise send $3 to @bo_test"), again = posted(ADA, "@heypennywise send $4 to @bo_test");
+  const wrong = posted(ADA, "@heypocketpenny send 3 to @bo_test"), right = posted(ADA, "@heypocketpenny send $3 to @bo_test"), again = posted(ADA, "@heypocketpenny send $4 to @bo_test");
   await sees(w, wrong);
   assert.match(w.said[1].text, /How much/);
   await sees(w, { ...right, edit_history_tweet_ids: [wrong.id, right.id] });
   await sees(w, { ...again, edit_history_tweet_ids: [wrong.id, right.id, again.id] });
   assert.deepEqual(a.account.held.map((h) => h.cents), [500, 300]);
-  await sees(w, posted(ADA, "@heypennywise send $2 to @bo_test", { edit_history_tweet_ids: undefined }));
+  await sees(w, posted(ADA, "@heypocketpenny send $2 to @bo_test", { edit_history_tweet_ids: undefined }));
   assert.equal(a.account.held.length, 2, "X does not say what it was before, so it pays nobody");
+});
+
+test("they pick how much posts can send, and their limit for everything still counts", async () => {
+  const w = world(), a = await ada(w);
+  assert.equal(w.p.m.view(a).me.postsUpTo, 2_000);
+  w.p.m.postsMost(a, 500);
+  await sees(w, posted(ADA, "@heypocketpenny send $6 to @leo_test"));
+  assert.match(w.p.m.view(a).me.unpaid!, /^Your posts can send \$5 a day, and you have \$5 of that left\. You can change that/);
+  w.p.m.postsMost(a, 3_000);
+  await sees(w, posted(ADA, "@heypocketpenny send $25 to @leo_test"));
+  assert.deepEqual(a.account.held.map((h) => h.cents), [2_500]);
+  for (const [said, is] of [[9_999_999, a.account.dailyLimit], [0, 100], [-5, 100]]) { w.p.m.postsMost(a, said); assert.equal(w.p.m.view(a).me.postsUpTo, is); }
 });
 
 test("twenty dollars a day, and why it did not go is only for them", async () => {
   const w = world(), a = await ada(w);
-  await sees(w, posted(ADA, "@heypennywise send $15 to @leo_test"), posted(ADA, "@heypennywise send $6 to @bo_test"), posted(ADA, "@heypennywise send $5 to @bo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny send $15 to @leo_test"), posted(ADA, "@heypocketpenny send $6 to @bo_test"), posted(ADA, "@heypocketpenny send $5 to @bo_test"));
   assert.deepEqual([a.account.held.map((h) => h.cents), byPosts(a)], [[1_500, 500], 2_000]);
-  assert.ok(a.lines.some((l) => l.kind === "text" && l.text === "Your post on X paid nobody. Posts can send $20 a day, and you have $5 of that left."));
+  assert.ok(a.lines.some((l) => l.kind === "text" && l.text === "Your post on X paid nobody. Your posts can send $20 a day, and you have $5 of that left. You can change that on your page."));
   assert.equal(w.said[1].text, "That one didn't go. Your Pennywise says why.");
   assert.equal(w.p.m.view(a).me.unpaid, undefined, "the one after it went, so that is over");
-  await sees(w, posted(ADA, "@heypennywise send a penny to @leo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny send a penny to @leo_test"));
   assert.match(last(a), /gone for today/);
   assert.match(w.p.m.view(a).me.unpaid!, /gone for today/);
   w.p.m.sawWhy(a);
   assert.equal(w.p.m.view(a).me.unpaid, undefined);
   a.account = { ...a.account, balance: 100, held: [] };
-  await sees(w, posted(ADA, "@heypennywise send $2 to @leo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny send $2 to @leo_test"));
   assert.equal(last(a), "Your post on X paid nobody. You have $1.");
   assert.ok(w.said.every((s) => !/20|\$1\b|left/.test(s.text)));
 });
 
 test("what is old is not paid, and what is very old is not even answered", async () => {
-  const w = world(), a = await ada(w), text = "@heypennywise send $5 to @leo_test", ago = (minutes: number) => Date.now() - minutes * 60_000;
+  const w = world(), a = await ada(w), text = "@heypocketpenny send $5 to @leo_test", ago = (minutes: number) => Date.now() - minutes * 60_000;
   w.p.keep.put("x 1", "after", { id: idAt(ago(600)) });
   await sees(w, posted(ADA, text, {}, ago(500)), posted(ADA, text, {}, ago(20)), posted(ADA, text, {}, ago(1)));
   assert.equal(w.said.length, 2);
@@ -130,16 +150,16 @@ test("what is old is not paid, and what is very old is not even answered", async
 
 test("whoever says stop is left alone, until they say start", async () => {
   const w = world(), a = await ada(w);
-  await sees(w, posted(ADA, "@heypennywise stop"), posted(ADA, "@heypennywise send $5 to @leo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny stop"), posted(ADA, "@heypocketpenny send $5 to @leo_test"));
   assert.deepEqual([w.said.length, a.account.held.length], [0, 1], "it still does as they say");
-  await sees(w, posted(ADA, "@heypennywise start"), posted(ADA, "@heypennywise send $5 to @leo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny start"), posted(ADA, "@heypocketpenny send $5 to @leo_test"));
   assert.equal(w.said.length, 1);
 });
 
 test("a username goes with whoever has it now, by X's own word", async () => {
   const w = world(), a = await ada(w), old = comes(w.p, "Old");
   assert.equal(w.p.m.names.take(old, { app: "x", name: "leo_test", uid: "31" }), undefined);
-  await sees(w, posted(ADA, "@heypennywise send $5 to @leo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny send $5 to @leo_test"));
   assert.deepEqual([old.account.balance, a.account.held.length, old.me.handles], [0, 1, []], "it waits for the one who has it");
   // Penny goes by what X calls her today
   await sees(w, posted(ADA, "@pennynow send $5 to @leo_test", { entities: { mentions: [{ id: "1", username: "pennynow" }, { id: "30", username: "leo_test" }] } }));
@@ -151,7 +171,7 @@ test("a restart in the middle: it is carried on, answered once, and never paid t
   const first = pretend({ open: true, apps: ["x"], most: 60, keep, net, money: { sendOnYes: () => new Promise(() => {}) } }), w = world(first), a = await ada(w), leo = comes(first, "Leo");
   isOnX(first, leo, LEO);
   await tick();
-  const one = posted(ADA, "@heypennywise send $5 to @leo_test"), two = posted(ADA, "@heypennywise send $2 to @leo_test");
+  const one = posted(ADA, "@heypocketpenny send $5 to @leo_test"), two = posted(ADA, "@heypocketpenny send $2 to @leo_test");
   w.feed.push(one);
   await w.bot.look();
   await tick(5);
@@ -171,7 +191,7 @@ test("a restart in the middle: it is carried on, answered once, and never paid t
 });
 
 test("a restart just after it was set aside: it is still waiting, and nobody is told to post it again", async () => {
-  const keep = inMemory(), first = pretend({ open: true, apps: ["x"], most: 60, keep }), w = world(first), a = await ada(w), one = posted(ADA, "@heypennywise send $5 to @leo_test");
+  const keep = inMemory(), first = pretend({ open: true, apps: ["x"], most: 60, keep }), w = world(first), a = await ada(w), one = posted(ADA, "@heypocketpenny send $5 to @leo_test");
   await sees(w, one);
   const note = keep.get<object>("x 1 post", one.id)!;
   // the power went before that was written down
@@ -186,17 +206,17 @@ test("a restart just after it was set aside: it is still waiting, and nobody is 
 test("a payment that did not go is said so, and nothing is read back in the app", async () => {
   const p = pretend({ open: true, apps: ["x"], most: 60, money: { sendOnYes: async () => ({ status: "failed", why: "refused" }) } }), w = world(p), a = await ada(w), leo = comes(p, "Leo");
   isOnX(p, leo, LEO);
-  await sees(w, posted(ADA, "@heypennywise send $5 to @leo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny send $5 to @leo_test"));
   assert.match(w.said[0].text, /nothing left your account/);
   assert.deepEqual([a.account.balance, a.account.draft, byPosts(a)], [10_000, null, 0]);
 });
 
 test("it reads no more in a day than we want to pay for, and looks back a minute", async () => {
   const w = world();
-  await sees(w, ...Array.from({ length: 299 }, () => posted(BO, "@heypennywise hello")));
-  await sees(w, posted(BO, "@heypennywise hello"));
+  await sees(w, ...Array.from({ length: 299 }, () => posted(BO, "@heypocketpenny hello")));
+  await sees(w, posted(BO, "@heypocketpenny hello"));
   const { length } = w.asked;
-  await sees(w, posted(BO, "@heypennywise hello"));
+  await sees(w, posted(BO, "@heypocketpenny hello"));
   assert.equal(w.asked.length, length, "not asked anymore");
   assert.ok(BigInt(w.asked[1]) < BigInt((w.feed[298] as { id: string }).id));
   assert.equal(w.said.length, 0);
@@ -205,24 +225,23 @@ test("it reads no more in a day than we want to pay for, and looks back a minute
 test("X says no to an answer: the payment stands, and it is not tried again", async () => {
   let tries = 0;
   const w = world(undefined, { reply: async () => { tries++; throw new XSaid(403, "reply: 403"); } }), a = await ada(w);
-  await sees(w, posted(ADA, "@heypennywise send $5 to @leo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny send $5 to @leo_test"));
   await sees(w);
   assert.deepEqual([tries, a.account.held.length], [1, 1]);
 });
 
 test("signing out everywhere ends it, whoever turned it on", async () => {
-  const w = world(), a = await ada(w, false);
+  const w = world(), a = await rich(w.p, "Ada");
   // somebody at her open browser puts their own X on it
   isOnX(w.p, a, BO);
-  w.p.m.posts(a, true);
   assert.equal(a.me.posts, BO.id);
   w.p.m.signOut(a, w.p.m.letIn(a), true);
-  await sees(w, posted(BO, "@heypennywise send $20 to @leo_test"));
+  await sees(w, posted(BO, "@heypocketpenny send $20 to @leo_test"));
   assert.deepEqual([a.me.posts, a.account.held.length, a.account.balance], [undefined, 0, 10_000]);
 });
 
 test("what an edit took back is not paid, even when X shows both", async () => {
-  const w = world(), a = await ada(w), one = posted(ADA, "@heypennywise send $5 to @leo_test"), two = posted(ADA, "never mind"), both = { edit_history_tweet_ids: [one.id, two.id] };
+  const w = world(), a = await ada(w), one = posted(ADA, "@heypocketpenny send $5 to @leo_test"), two = posted(ADA, "never mind"), both = { edit_history_tweet_ids: [one.id, two.id] };
   await sees(w, { ...one, ...both }, { ...two, ...both });
   assert.deepEqual([a.account.held.length, w.said.length], [0, 0]);
 });
@@ -231,8 +250,7 @@ test("somebody with nothing cannot look up who is here", async () => {
   const w = world(), leo = comes(w.p, "Leonard"), a = comes(w.p, "Ada");
   isOnX(w.p, leo, LEO);
   isOnX(w.p, a, ADA);
-  w.p.m.posts(a, true);
-  await sees(w, posted(ADA, "@heypennywise send $5 to @leo_test"), posted(ADA, "@heypennywise send $5 to @bo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny send $5 to @leo_test"), posted(ADA, "@heypocketpenny send $5 to @bo_test"));
   assert.ok(!a.me.friends.some((f) => f.chat === leo.id));
   assert.equal(w.said[0].text, w.said[1].text, "here or not, it sounds the same");
 });
@@ -240,11 +258,11 @@ test("somebody with nothing cannot look up who is here", async () => {
 test("Penny connected again in the middle: one post, one payment, one answer, and the old one begins nothing more", async () => {
   const p = pretend({ open: true, apps: ["x"], most: 60 }), old = world(p), a = await ada(old), leo = comes(p, "Leo");
   isOnX(p, leo, LEO);
-  const next = world(p), one = posted(ADA, "@heypennywise send $15 to @leo_test");
+  const next = world(p), one = posted(ADA, "@heypocketpenny send $15 to @leo_test");
   await sees(old, one);
   await sees(next, one);
   assert.deepEqual([p.orders.map((o) => o.cents), old.said.length + next.said.length, a.me.unpaid], [[1_500], 1, undefined]);
-  const off = createBot({ accounts: p.accounts, names: p.m.names, api: { ...old.api, mentions: async () => ({ posts: [posted(ADA, "@heypennywise send $1 to @leo_test")], people: new Map([[ADA.id, ADA.name]]) }) }, keep: p.keep, me: PENNY, on: () => false });
+  const off = createBot({ accounts: p.accounts, names: p.m.names, api: { ...old.api, mentions: async () => ({ posts: [posted(ADA, "@heypocketpenny send $1 to @leo_test")], people: new Map([[ADA.id, ADA.name]]) }) }, keep: p.keep, me: PENNY, on: () => false });
   await off.look();
   await tick();
   assert.equal(p.orders.length, 1);
@@ -252,7 +270,7 @@ test("Penny connected again in the middle: one post, one payment, one answer, an
 
 test("a username that changes hands while money waits takes nothing along", async () => {
   const w = world(), a = await ada(w);
-  await sees(w, posted(ADA, "@heypennywise send $5 to @leo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny send $5 to @leo_test"));
   const other = comes(w.p, "Other", { ticket: w.p.m.names.ticket({ app: "x", name: "leo_test", uid: "99" }) });
   await done(w.p, a, other);
   assert.deepEqual([other.account.balance, a.account.held.length], [0, 1]);
@@ -264,7 +282,7 @@ test("a username that changes hands while money waits takes nothing along", asyn
 test("everybody can read it, so practice money is called that", async () => {
   const w = world();
   await ada(w);
-  await sees(w, posted(ADA, "@heypennywise send $5 to @leo_test"));
+  await sees(w, posted(ADA, "@heypocketpenny send $5 to @leo_test"));
   assert.match(w.said[0].text, /\$5 of practice money/);
 });
 

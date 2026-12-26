@@ -233,7 +233,12 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       return done();
     case "round up": a.roundUp(s, body.on === true); return done();
     case "posts": m.posts(s, body.on === true); return done();
+    case "posts up to":
+      if (!Number.isSafeInteger(body.cents)) break;
+      m.postsMost(s, body.cents as number);
+      return done();
     case "saw why": m.sawWhy(s); return done();
+    case "saw posts": m.sawPosts(s); return done();
     // only whoever opened Pennywise gave Penny her account on X
     case "penny off": if (s.me.first) { a.hear(s); disconnectPenny(); } return done();
 
