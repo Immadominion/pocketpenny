@@ -323,7 +323,7 @@ try {
   check(last5.left === 0 && over.left === 0 && ada.view.me.pin === "off" && /PIN is off/.test(ada.last), "after five it is off, and Ada hears it. Now not even the right one works", ada.last);
 
   check((await thief.ask({ do: "text", text: "how much do i have" })).status === 200, "with her key lost for three days, a login is enough for a yes");
-  const more3 = [{ do: "pay", to: { person: thief.view.me.people[0].id }, cents: 5, every: "month" }, { do: "take off", app: "email", name: ada.address }, { do: "swap", cents: 1 }, { do: "sign out", everywhere: true }, { do: "limit", cents: 5_000 }, { do: "take out", cents: 1, coin: "USD", to: "G" },
+  const more3 = [{ do: "pay", to: { person: thief.view.me.people[0].id }, cents: 5, every: "month" }, { do: "take off", app: "email", name: ada.address }, { do: "sign out", everywhere: true }, { do: "limit", cents: 5_000 }, { do: "take out", cents: 1, coin: "USD", to: "G" },
     { do: "posts", on: true }, { do: "posts up to", cents: 5_000 }, { do: "round up", on: true }, { do: "coin", coin: "EUR" }, { do: "prove", app: "email", name: thief.address }, { do: "code", code: "000000" }, { do: "link" }, { do: "unlink" }, { do: "take on" }, { do: "open" }, { do: "new pin", pin: "902745" }, { do: "add key", ...thief.passkey }, { do: "invite", name: "Me" }];
   const kept = await Promise.all(more3.map((b) => thief.ask(b)));
   check(kept.every((x) => x.status === 428), "and for nothing else", kept.map((x, i) => `${more3[i].do} ${x.status}`).join(", "));
@@ -341,6 +341,7 @@ try {
   await ada.must({ do: "sign in", credentialId: ada.passkey.credentialId, answer: ada.signs(q) });
   check(ada.view.balance === 1_900, "Ada does");
   check(!ada.view.me.lost && (await thief.ask({ do: "text", text: "hello" })).status === 428, "and with her key shown again, a login is only for looking");
+  check((await thief.ask({ do: "swap", cents: 1 })).status === 428, "and swaps nothing of hers");
   await ada.text("send ben 1");
   const { id: waits } = ada.view.waiting, shutPin = [await ada.ask({ do: "yes", id: waits }), await thief.ask({ do: "yes", id: waits })];
   check(shutPin[0].pin === "pick" && shutPin[1].error === "key" && shutPin[1].pin === "off", "with her PIN off nothing goes on a yes: she picks another, and they would need her key for it", JSON.stringify(shutPin.map((x) => [x.error, x.pin])));
