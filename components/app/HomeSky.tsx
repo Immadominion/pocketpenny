@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { helloAt } from "@/components/sky/skies";
 import { REAL } from "@/lib/mode";
-import { eur } from "@/lib/money";
+import { eur, usd } from "@/lib/money";
 import { Amount, useCount } from "./Money";
 import { useHere } from "./Provider";
 import { Tip } from "./Tip";
-import { ArrowDownIcon, HandCoinsIcon, PlusIcon, QrIcon } from "./icons";
+import { ArrowDownIcon, HandCoinsIcon, PlusIcon, QrIcon, SwapIcon } from "./icons";
 
 /** What you have, up in the sky. When there is more of it, it falls out of there. */
 export function HomeSky() {
@@ -38,13 +38,14 @@ export function HomeSky() {
       {rain > 0 && <span key={rain} aria-hidden className="pointer-events-none absolute inset-0">{Array.from({ length: 12 }, (_, i) => <img key={i} src="/things/coin.webp" alt="" className="drop" style={{ left: `${8 + ((i * 37) % 84)}%`, "--d": `${(i % 6) * 0.09}s`, "--t": `${0.8 + (i % 4) * 0.14}s`, "--r": `${(i % 2 ? 1 : -1) * (180 + i * 40)}deg` } as CSSProperties} />)}</span>}
       <p className="min-h-[27px] text-[18px] font-bold">{view?.me.name ? `${helloAt(new Date().getHours())}, ${view.me.name}` : ""}</p>
       <h1 className="mt-1"><span className="sr-only">You have </span><Amount cents={shown} always className="text-[clamp(76px,11.5vw,148px)]" /></h1>
-      <p className="mt-1 min-h-[24px] text-[16px] font-medium opacity-80">{[euros > 0 && `and ${eur(euros)}`, !REAL && "practice money"].filter(Boolean).join(", ")}</p>
+      {view?.swap && <button type="button" onClick={() => open("swap")} className="btn mb-1 mt-1.5 !min-h-[44px] !px-4 !text-[15px]" data-kind="soft">{view.swap.much} XLM<SwapIcon className="h-4 w-4" />{usd(view.swap.cents)}</button>}
+      <p className={`mt-1 text-[16px] font-medium opacity-80 ${view?.swap ? "" : "min-h-[24px]"}`}>{[euros > 0 && `and ${eur(euros)}`, !REAL && "practice money"].filter(Boolean).join(", ")}</p>
       {plain ? <div className="acts">
-        {acts.map(([label, Icon, go, main]) => <button key={label} type="button" onClick={go} className="act"><span className="btn" data-kind={main ? undefined : "soft"}><Icon className="h-6 w-6" /></span>{label}</button>)}
+        {acts.map(([label, Icon, go, main]) => <button key={label} type="button" onClick={go} className="act"><span className="btn" data-kind={main ? undefined : "soft"}><Icon className="h-6 w-6" /></span><span className="act-word">{label}</span></button>)}
       </div> : <div className="mt-4 flex gap-2.5">
         <span className={lit === "money" ? "lit" : ""}>
           <button type="button" disabled={!view || busy || coming} onClick={add} className="btn">{coming || busy ? <><span className="typing" aria-hidden><i /><i /><i /></span>$20 on its way</> : free ? "Take $20 to try" : <><PlusIcon />Add money</>}</button>
-          {lit === "money" && !coming && !busy && ["below", "right"].map((side) => <Tip key={side} side={side as "below"} onSkip={() => light(null)} className={side === "below" ? "md:!hidden" : "!hidden w-[290px] !top-[-14px] text-left md:!flex"} more={REAL ? "A few dollars is plenty to start." : "It isn't real, so nothing can go wrong."}>{REAL ? "Put some money in" : "Have some practice money"}</Tip>)}
+          {lit === "money" && !coming && !busy && ["below", "right"].map((side) => <Tip key={side} side={side as "below"} onSkip={() => light(null)} className={side === "below" ? "lg:hidden" : "max-lg:hidden"} more={REAL ? "A few dollars is plenty to start." : "It isn't real, so nothing can go wrong."}>{REAL ? "Put some money in" : "Have some practice money"}</Tip>)}
         </span>
       </div>}
     </div>

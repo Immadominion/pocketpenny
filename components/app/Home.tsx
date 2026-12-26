@@ -11,23 +11,13 @@ import { Crew } from "./Crew";
 import { KeyNews } from "./Key";
 import { Pots } from "./Pots";
 import { PayBox, within, type PayBoxHandle } from "./PayBox";
-import { useHere, useMine } from "./Provider";
+import { useMine } from "./Provider";
 import { AskedRow, AskingRow, HeldRow, LinkRow, MoneyRow } from "./Rows";
 import { Tip } from "./Tip";
 
 /* One page. What you have is in the sky, everybody you know stands on the box you
    pay from, and what happened is underneath. */
 export default function Home() {
-  const { view } = useHere();
-  // somebody who is not in yet sees the same page, with nothing in it
-  return view ? <Mine /> : (
-    <div className="ledge home-ledge" inert>
-      <Crew people={[]} onPick={() => {}} onNew={() => {}} />
-      <div className="box flex h-[84px] items-center px-7 text-[20px] font-medium text-ink/40 sm:text-[24px]">Who are we paying?</div>
-    </div>
-  );
-}
-function Mine() {
   const { view, me, lit, light, next, payNext } = useMine();
   const box = useRef<PayBoxHandle>(null);
   const [picked, setPicked] = useState<string>();

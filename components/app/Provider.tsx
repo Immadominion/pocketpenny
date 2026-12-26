@@ -1,12 +1,12 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Asking } from "@/lib/app/ask";
 import type { Draft } from "@/lib/app/draft";
 import { pinNext, usePennywise, type Pennywise } from "@/lib/app/usePennywise";
 
-export type SheetName = "add" | "out" | "invite" | "telegram" | "imessage" | "ask" | "link" | "jar" | "repeats";
+export type SheetName = "add" | "swap" | "out" | "invite" | "telegram" | "imessage" | "ask" | "link" | "jar" | "repeats";
 /** What is lit for somebody who has just come in. */
 export type Lit = "money" | "pay";
 type More = {
@@ -42,7 +42,16 @@ export function PennywiseProvider({ children }: { children: ReactNode }) {
     const t = window.setTimeout(() => { pinNext.done(); void act({ do: "new pin" }).then(() => setPicking(false)); });
     return () => clearTimeout(t);
   }, [noPin, act]);
-  const all = useMemo(() => ({ ...p, sheet, open, lit: picking ? null : lit, light, next, payNext, asking, askNext }), [p, sheet, lit, picking, light, next, payNext, asking, askNext]);
+  // money of another kind came in. That comes up by itself, once for each amount, and by a link. It never pushes away what they are doing
+  const swap = p.view?.swap?.much, told = useRef<string>(undefined), busy = picking || !!p.view?.waiting || (!!sheet && sheet !== "add"), [linked, setLinked] = useState(0);
+  useEffect(() => {
+    const look = () => { if (window.location.hash !== "#swap") return; window.history.replaceState(null, "", window.location.pathname); told.current = undefined; setLinked((n) => n + 1); };
+    look();
+    window.addEventListener("hashchange", look);
+    return () => window.removeEventListener("hashchange", look);
+  }, [path]);
+  useEffect(() => { if (swap && path === "/app" && !busy && told.current !== swap) { told.current = swap; open("swap"); } }, [swap, path, busy, linked]);
+  const all = useMemo(() => ({ ...p, sheet, open, lit: picking || swap ? null : lit, light, next, payNext, asking, askNext }), [p, sheet, lit, picking, swap, light, next, payNext, asking, askNext]);
   return <Here.Provider value={all}>{children}</Here.Provider>;
 }
 export function useHere() {

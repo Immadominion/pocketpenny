@@ -46,7 +46,7 @@ function Slip() {
           {!ask ? (
             <>
               <h1 className="mt-[8vh] max-w-[14ch] text-balance font-display text-[44px] font-semibold leading-[1] tracking-[-0.03em] sm:text-[60px]">This link has run out</h1>
-              <p className="mt-4 max-w-[34ch] text-[18px] leading-snug opacity-80">Ask them for a new one.</p>
+              <p className="mt-4 max-w-[34ch] text-[18px] leading-snug on-wall">Ask them for a new one.</p>
               {home}
             </>
           ) : (

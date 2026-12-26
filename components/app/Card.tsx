@@ -61,7 +61,7 @@ export function CardEditor({ look, onLook, name, onName, onNameDone, autoFocus, 
               return (
                 <Pick key={s} on={look.sky === s} label={s === "clock" ? "The sky outside" : p.label} onClick={() => pick({ sky: s })} wide>
                   <span className="relative block h-9 w-[52px] overflow-hidden rounded-[11px]" style={{ background: s === "clock" ? "conic-gradient(from 200deg, #8ECDF1 0 28%, #FFC583 0 46%, #80548F 0 58%, #152150 0 84%, #F0D7C0 0)" : `linear-gradient(${p.sky.join(",")})` }}>
-                    {s !== "clock" && <span className="absolute inset-x-0 bottom-0 h-5 bg-cover bg-bottom" style={{ backgroundImage: `url(${p.land})`, filter: p.night ? "brightness(.45) saturate(1.4) hue-rotate(20deg)" : undefined }} />}
+                    {s !== "clock" && <img src={`/wall/${p.wall}-s.webp`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-bottom" />}
                   </span>
                 </Pick>
               );

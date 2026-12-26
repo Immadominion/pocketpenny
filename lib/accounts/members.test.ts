@@ -286,7 +286,7 @@ test("cents all day are not sent, because each payment costs a fee", async () =>
 test("money left at a door over and over is not carried in every time", async (t) => {
   let now = Date.now(), times = 0;
   t.mock.method(Date, "now", () => now);
-  const p = pretend({ house: { carryIn: async () => { times++; return 100; } } }), { ada } = await two(p);
+  const p = pretend({ house: { carryIn: async () => { times++; return { cents: 100, own: 0 }; } } }), { ada } = await two(p);
   await p.m.add(ada);
   for (let i = 0; i < 100; i++) { now += 5_000; await p.m.fetch(ada); }
   assert.equal(times, 20);
@@ -294,6 +294,66 @@ test("money left at a door over and over is not carried in every time", async (t
   await p.m.fetch(ada);
   await p.m.fetch(ada);
   assert.equal(times, 21, "the rest waits for an hour, not for a day");
+});
+
+test("XLM at somebody's door waits for them to swap it, and they hear of it once", async (t) => {
+  let now = Date.now(), own = 173_400_000, price = 10, dollars = 0;
+  t.mock.method(Date, "now", () => now);
+  const p = pretend({ house: {
+    carryIn: async () => { const cents = dollars; dollars = 0; return { cents, own }; },
+    worth: async (n) => Math.floor((n / 10_000_000) * price),
+    swapAt: async (_, seen) => { const get = Math.floor((own / 10_000_000) * price); if (get < seen * 0.99) return undefined; own = 0; dollars = get; return get; },
+  } }), { ada } = await two(p), heard: { title: string; letter?: true; to?: string }[] = [];
+  p.accounts.whenNews((s, n) => { if (s === ada) heard.push(n); });
+  await p.m.add(ada);
+  const round = async (ms = 5_000) => { now += ms; await p.m.fetch(ada); };
+  await round(); await round();
+  assert.deepEqual(p.m.view(ada).swap, { much: "17.34", cents: 173 });
+  assert.deepEqual(heard.map((n) => [n.title, n.letter, n.to]), [["17.34 XLM came in", true, "/app#swap"]]);
+  // more of it is news again
+  own = 200_000_000;
+  await round();
+  assert.equal(heard.length, 2);
+  // the price fell since they looked
+  price = 9;
+  await assert.rejects(p.m.swap(ada, 200), (e: Error) => /price just moved/.test(e.message));
+  assert.equal(p.m.view(ada).swap?.cents, 180);
+  await p.m.swap(ada, 180);
+  assert.equal(p.m.view(ada).swap, undefined);
+  await assert.rejects(p.m.swap(ada, 180), (e: Error) => /nothing left/.test(e.message));
+  await round();
+  assert.equal(ada.me.heardOf, undefined, "the next one is told again");
+  // not worth a word
+  own = 1_000_000;
+  await round();
+  assert.equal(p.m.view(ada).swap, undefined);
+  assert.equal(heard.length, 2);
+});
+test("a server that still shows what was swapped a moment ago is not news, and no price is no reason to miss dollars", async (t) => {
+  let now = Date.now(), broken = false, looks = 0;
+  t.mock.method(Date, "now", () => now);
+  const p = pretend({ house: {
+    carryIn: async () => ({ cents: 0, own: 100_000_000 }), worth: async () => { if (broken) throw new Error("no answer"); return 100; }, swapAt: async () => 100,
+    holds: async () => { looks++; return { dollars: 1_000, euros: 0 }; },
+  } }), { ada } = await two(p);
+  await p.m.add(ada);
+  now += 60_000; await p.m.fetch(ada);
+  await p.m.swap(ada, 100);
+  now += 15_000; await p.m.fetch(ada);
+  assert.equal(p.m.view(ada).swap, undefined);
+  now += 60_000; await p.m.fetch(ada);
+  assert.equal(p.m.view(ada).swap?.cents, 100, "it is there after all");
+  broken = true; const was = looks;
+  t.mock.method(console, "warn", () => {});
+  now += 60_000; await p.m.fetch(ada);
+  assert.equal(looks, was + 1);
+});
+test("they can ask to hear of a way to add money that is not there yet", async () => {
+  const p = pretend(), { ada } = await two(p);
+  p.m.want(ada, "card", true); p.m.want(ada, "bank", true); p.m.want(ada, "card", true);
+  assert.deepEqual(p.m.view(ada).me.wants, ["bank", "card"]);
+  p.m.want(ada, "bank", false);
+  assert.deepEqual(p.m.view(ada).me.wants, ["card"]);
 });
 
 test("one person brings in five, and the one who opened Pocketpenny as many as there is room for", async () => {
@@ -344,7 +404,7 @@ test("the daily limit changes on the network first, up or down, and only by pass
 
 test("our file is lost: signing in finds their limit and their door again, and money at it comes in", async () => {
   const mine = phone("mine"), carried: string[] = [];
-  const p = pretend({ house: { ownerOf: async () => ({ verifier: "V", publicKey: mine.raw }), doorFor: async (salt) => `G ${salt}`, limitOf: async () => 1_500, carryIn: async (o) => { carried.push(o.account); return 0; } } });
+  const p = pretend({ house: { ownerOf: async () => ({ verifier: "V", publicKey: mine.raw }), doorFor: async (salt) => `G ${salt}`, limitOf: async () => 1_500, carryIn: async (o) => { carried.push(o.account); return { cents: 0, own: 0 }; } } });
   const ada = await p.m.signIn(mine.credentialId, HERE, mine.signs(p.m.ask()));
   assert.deepEqual([ada.me.door, ada.account.dailyLimit], ["G salt mine", 1_500]);
   await tick();

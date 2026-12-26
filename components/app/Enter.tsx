@@ -45,7 +45,7 @@ export function ComeIn({ onIn, onNot, calm, title, leave, at }: { onIn(): void; 
 }
 /** Whoever has an account already may have picked the wrong way in. */
 export const NotYou = ({ login, onNot }: { login: Handle; onNot(): void }) => (
-  <p className="flex flex-wrap items-center justify-center gap-x-2 px-3 text-center text-[15px] leading-snug">
+  <p className="not-you flex flex-wrap items-center justify-center gap-x-2 px-4 text-center text-[15px] leading-snug">
     <span className="opacity-80">Logged in as {shown(login)}.</span>
     <button type="button" onClick={onNot} className="press min-h-[44px] font-bold underline underline-offset-4">Log in another way</button>
   </p>

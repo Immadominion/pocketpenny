@@ -52,20 +52,20 @@ function Envelope() {
             <>
               <AppMark app={offered.app} size={92} className="mt-[8vh]" />
               <h1 className="mt-6 max-w-[16ch] text-balance break-words font-display text-[40px] font-semibold leading-[1] tracking-[-0.03em] sm:text-[56px]">Is {shown(offered)} yours?</h1>
-              <p className="mb-8 mt-4 max-w-[34ch] text-balance text-[18px] leading-snug opacity-80">Then money sent to it comes to your account, {view.me.name}. If not, just close this page.</p>
+              <p className="mb-8 mt-4 max-w-[34ch] text-balance text-[18px] leading-snug on-wall">Then money sent to it comes to your account, {view.me.name}. If not, just close this page.</p>
               {takeOn}
             </>
           ) : !shownOn || gone ? (
             <>
               <h1 className="mt-[8vh] max-w-[14ch] text-balance font-display text-[44px] font-semibold leading-[1] tracking-[-0.03em] sm:text-[60px]">{gone ? "This one is gone" : "Nothing is waiting here"}</h1>
-              <p className="mt-4 max-w-[34ch] text-[18px] leading-snug opacity-80">{gone ? "It was claimed, called back, or waited too long. Ask them to send it again." : "Open the whole link they sent you."}</p>
+              <p className="mt-4 max-w-[34ch] text-[18px] leading-snug on-wall">{gone ? "It was claimed, called back, or waited too long. Ask them to send it again." : "Open the whole link they sent you."}</p>
               <a href="/app" className="btn mt-8">Open {SITE_NAME}</a>
             </>
           ) : (
             <>
               <div className="flex w-full flex-col items-center">
               <h1 className="max-w-[16ch] text-balance font-display text-[40px] font-semibold leading-[1] tracking-[-0.03em] sm:text-[56px]">{landed || mine ? "It's yours" : `${shownOn.from} sent you money`}</h1>
-              <p className="mt-3 min-h-[26px] text-[18px] opacity-80">{landed || mine ? `${usd(shownOn.cents)} is in your account.` : `For ${shown(shownOn.to)}${shownOn.to.app === "email" ? "" : ` on ${appOf(shownOn.to.app)!.label}`}, nobody else.`}</p>
+              <p className="mt-3 min-h-[26px] text-[18px] on-wall">{landed || mine ? `${usd(shownOn.cents)} is in your account.` : `For ${shown(shownOn.to)}${shownOn.to.app === "email" ? "" : ` on ${appOf(shownOn.to.app)!.label}`}, nobody else.`}</p>
               <div className={proved ? "pt-[34vw] sm:pt-[176px]" : "pt-10"}><div className="env winks" data-open={proved}>
                 <span className="env-back" />
                 <span className="env-letter flex flex-col items-center justify-start pt-[6%]">
@@ -81,13 +81,13 @@ function Envelope() {
               </div>
               <div className={making ? "mt-9 w-full max-w-[440px] shrink-0 lg:mt-0" : "mt-9 w-full"}>
                 {landed || mine ? <button type="button" className="btn enter" onClick={() => { startTour("pay"); router.push("/app"); }}>Go to your money</button>
-                  : view && takes ? <div className="grid justify-items-center gap-3">{takeOn}<p className="max-w-[36ch] text-[15px] leading-snug opacity-80">You&apos;re in as {view.me.name}. {shown(shownOn.to)} goes on this account, so only take it if it&apos;s yours.</p></div>
+                  : view && takes ? <div className="grid justify-items-center gap-3">{takeOn}<p className="max-w-[36ch] text-[15px] leading-snug on-wall">You&apos;re in as {view.me.name}. {shown(shownOn.to)} goes on this account, so only take it if it&apos;s yours.</p></div>
                   : view ? (
-                    <div className="grid justify-items-center gap-3"><Prove apps={view.apps} only={shownOn.to} /><p className="text-[15px] opacity-80">You&apos;re in as {view.me.name}. It comes to this account.</p></div>
+                    <div className="grid justify-items-center gap-3"><Prove apps={view.apps} only={shownOn.to} /><p className="text-[15px] on-wall">You&apos;re in as {view.me.name}. It comes to this account.</p></div>
                   ) : !proved ? (
                     <div className="grid justify-items-center gap-3">
                       <Prove apps={guest!.apps} only={shownOn.to} />
-                      <p className="text-[15px] opacity-80">{guest!.login ? `You logged in as ${shown(guest!.login)}. This one is for ${shown(shownOn.to)}.` : "That's how we know it's you."}</p>
+                      <p className="text-[15px] on-wall">{guest!.login ? `You logged in as ${shown(guest!.login)}. This one is for ${shown(shownOn.to)}.` : "That's how we know it's you."}</p>
                     </div>
                   ) : guest!.here ? <div className="grid justify-items-center"><LogIn title="You have an account. Log in to it." /></div>
                   : <div className="enter grid justify-items-center gap-4 text-left" style={{ transitionDelay: "0.9s" }}>{guest!.login && <p className="text-center font-display text-[24px] font-semibold tracking-[-0.02em]">Last thing. Who&apos;s it going to?</p>}<ComeIn calm title="Now log in, so you can always get back to it" onIn={() => setMine(true)} /></div>}

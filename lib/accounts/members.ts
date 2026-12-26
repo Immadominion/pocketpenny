@@ -28,7 +28,7 @@ import { tidyLook, type Look } from "../looks.ts";
 import { eur, usd, type Cents } from "../money.ts";
 import { written, type Key } from "../pay/signing.ts";
 import type { FaceAnswer, Change } from "../pay/send.ts";
-import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, postsFrom, postsUpTo, type Accounts, type Me, type Member, type Passkey } from "./accounts.ts";
+import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, postsFrom, postsUpTo, WAYS, type Accounts, type Me, type Member, type Passkey, type Way } from "./accounts.ts";
 import { createAsks } from "./asks.ts";
 import { No } from "./no.ts";
 import { often } from "./often.ts";
@@ -54,7 +54,12 @@ export type House = {
   openDoor(salt: string): Promise<string>;
   /** the one they have already, if they have one */
   doorFor(salt: string): Promise<string | undefined>;
-  carryIn(o: { account: string; salt: string }): Promise<Cents>;
+  /** what was carried in, and how much of the network's own coin still lies there */
+  carryIn(o: { account: string; salt: string }): Promise<{ cents: Cents; own: number }>;
+  /** what that comes to in dollars right now */
+  worth(own: number): Promise<Cents>;
+  /** Swaps it for dollars at the same address. Undefined when they would get less than they saw. */
+  swapAt(o: { salt: string }, seen: Cents): Promise<Cents | undefined>;
   mayGo(account: string, to: string, coin?: "EUR"): Promise<"yes" | "not yet" | "never" | "memo">;
   /** the daily limit as the network has it, and another one for their passkey to approve */
   limitOf(account: string): Promise<Cents>;
@@ -101,6 +106,12 @@ const OPEN_INVITES = 10;
 const BRINGS = 5;
 /** Anybody can leave money at a door, and carrying it in costs us a fee. After this many in a day, the rest waits for an hour. */
 const CARRIES = 20;
+/** Less than this is not worth a swap, or a word about it. */
+const LEAST_SWAP: Cents = 5;
+/** How long a price is shown before we ask again. */
+const PRICE_FOR = 30_000;
+/** So much of the network's own coin, the way people write it. Never more than there is. */
+const coins = (own: number) => (own < 10_000_000 ? Math.floor(own / 1_000) / 10_000 : Math.floor(own / 100_000) / 100).toLocaleString("en-US", { maximumFractionDigits: 4 });
 /** a server may be a few ledgers behind, so right after a payment nobody is asked what is there */
 const SETTLES = 15_000;
 /** Each payment lands rounded down to a cent, so what the network has runs a little ahead. That is no news. */
@@ -651,8 +662,56 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   async function fetch(s: Member, every?: number) {
     await names.pickUp(s);
     const now = Date.now(), lately = (carried.get(s.id) ?? []).filter((t) => now - t < DAY);
-    if (s.me.door && s.wallet && (lately.length < CARRIES || now - lately.at(-1)! > DAY / 24) && (await house.carryIn(s.wallet))) carried.set(s.id, [...lately, now]);
+    if (s.me.door && s.wallet && (lately.length < CARRIES || now - lately.at(-1)! > DAY / 24)) {
+      const { cents, own } = await house.carryIn(s.wallet);
+      if (cents) carried.set(s.id, [...lately, now]);
+      // no price is no reason not to look for dollars
+      if (!swapping.has(s.id)) await price(s, own).catch((e) => console.warn(`pocketpenny: asking for a price: ${(e as Error).message}`));
+    }
     await look(s, every);
+  }
+
+  /** The network's own coin at somebody's door, and what it was worth when we last asked. Only dollars can be spent here, so it waits for them to swap it. */
+  const lying = new Map<string, { own: number; cents: Cents; at: number }>(), swapping = new Set<string>(), tooManySwaps = often(10, DAY / 24);
+  /** what they just swapped: one of the two servers may still show it for a moment */
+  const gone = new Map<string, { own: number; until: number }>();
+  const toSwap = (s: Member) => { const l = lying.get(s.id); return l && l.cents >= LEAST_SWAP ? l : undefined; };
+  async function price(s: Member, own: number) {
+    const was = lying.get(s.id), now = Date.now();
+    if (!own) { lying.delete(s.id); if (s.me.heardOf) { delete s.me.heardOf; accounts.touch(s); } return; }
+    if (gone.get(s.id)?.own === own && now < gone.get(s.id)!.until) return;
+    if (was?.own === own && now - was.at < PRICE_FOR) return;
+    lying.set(s.id, { own, cents: await house.worth(own), at: now });
+    if (!toSwap(s) || own <= (s.me.heardOf ?? 0)) return;
+    s.me.heardOf = own;
+    accounts.touch(s);
+    accounts.news(s, { title: `${coins(own)} XLM came in`, body: "Swap it to dollars and it's yours to spend.", to: "/app#swap", letter: true });
+  }
+  /** They saw what they would get, and said yes. It lands at their door as dollars, and comes in from there like any other. */
+  async function swap(s: Member, seen: Cents) {
+    accounts.hear(s);
+    if (!s.wallet || !toSwap(s)) throw new No("There's nothing left to swap.");
+    if (swapping.has(s.id)) throw new Busy();
+    if (tooManySwaps(s.id)) throw new No("That's a lot of swaps. Try again in an hour.");
+    swapping.add(s.id);
+    try {
+      const got = await house.swapAt(s.wallet, seen).catch((e) => { console.warn(`pocketpenny: swapping: ${(e as Error).message}`); throw new No("It didn't swap. Your XLM is still there, so try again."); });
+      if (got == null) {
+        const l = lying.get(s.id)!;
+        lying.set(s.id, { ...l, cents: await house.worth(l.own), at: Date.now() });
+        throw new No("The price just moved. Look again.");
+      }
+      gone.set(s.id, { own: lying.get(s.id)!.own, until: Date.now() + 60_000 });
+      lying.delete(s.id);
+      accounts.touch(s);
+    } finally { swapping.delete(s.id); }
+    await fetch(s, 0).catch((e) => console.warn(`pocketpenny: looking for money: ${(e as Error).message}`));
+  }
+  /** Whether they want to hear when another way to add money is there. */
+  function want(s: Member, way: Way, on: boolean) {
+    accounts.hear(s);
+    s.me.wants = WAYS.filter((w) => (w === way ? on : s.me.wants?.includes(w)));
+    accounts.touch(s);
   }
 
   /** The address money comes in by. */
@@ -708,9 +767,9 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   const view = (s: Member, claim?: string, ask?: string) => ({
     ...accounts.view(s), apps: names.apps(), doors: names.doors(), claim: names.claim(claim, handlesOf(s)),
     asks: asks.forThem(s), asking: asks.byThem(s), ...(ask ? { asked: asks.shown(ask, s) } : {}),
-    jar: { cents: s.account.jar, roundUp: !!s.account.roundUp }, repeats: repeats.view(s),
+    jar: { cents: s.account.jar, roundUp: !!s.account.roundUp }, repeats: repeats.view(s), ...(toSwap(s) ? { swap: { much: coins(toSwap(s)!.own), cents: toSwap(s)!.cents } } : {}),
     me: {
-      name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), logins: (s.me.logins ?? []).map(bare), keys: keysOf(s).map((k) => ({ id: k.credentialId, at: k.at ?? 0 })), ...(pinOf(s) ? { pin: pinOf(s) } : {}), ...(s.me.lost ? { lost: s.me.lost.until } : {}), practised: !!s.me.practised,
+      name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), logins: (s.me.logins ?? []).map(bare), keys: keysOf(s).map((k) => ({ id: k.credentialId, at: k.at ?? 0 })), ...(pinOf(s) ? { pin: pinOf(s) } : {}), ...(s.me.lost ? { lost: s.me.lost.until } : {}), practised: !!s.me.practised, wants: s.me.wants ?? [],
       posts: postsFrom(s)?.name, canPost: canPost(s)?.name, postsUpTo: postsUpTo(s), ...(postsFrom(s) && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
       people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...(f.given ? { given: f.given } : {}), ...foundBy(them, f.handle) }] : []; }),
     },
@@ -718,7 +777,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
 
   return {
     first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, heard, unlocked, mayPay, trusted, pinOf, tryPin, setPin, unlock, looks, keysOf, keyIn, addKey, lose, found, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
-    pay, meetAsker, jar, callBack, posts, postsMost, sawWhy, sawPosts, practice, add, out, look, fetch, rounds, view, names, asks, repeats,
+    pay, meetAsker, jar, callBack, posts, postsMost, sawWhy, sawPosts, practice, add, swap, want, out, look, fetch, rounds, view, names, asks, repeats,
   };
 }
 export type Members = ReturnType<typeof createMembers>;

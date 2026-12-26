@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isNo } from "../accounts/no.ts";
 import type { AppId, Handle } from "../handles.ts";
-import { byResend, createMail } from "./mail.ts";
+import { byResend, codeBy, createMail } from "./mail.ts";
 import { backAt, begin, DOORS, finish, keysOf } from "./signin.ts";
 
 const SITE = "https://pennywise.test", KEYS = { id: "our id", secret: "our secret" };
@@ -124,6 +124,6 @@ test("three mails an hour to one address, whoever asks, and ten from one asker",
 });
 test("mail that does not go out says so to them, and says no address to the log", async () => {
   const send = byResend("a key", "Pocketpenny <hello@pennywise.test>", (async () => new Response("leo@example.com is wrong", { status: 422 })) as unknown as typeof fetch);
-  await assert.rejects(send("leo@example.com", "123456"), (e: Error) => e.message === "status 422");
-  await assert.rejects(createMail(send).ask(leo, "a"), refused(/can't send mail/));
+  await assert.rejects(send("leo@example.com", "123456 is your code", "123456"), (e: Error) => e.message === "status 422");
+  await assert.rejects(createMail(codeBy(send)).ask(leo, "a"), refused(/can't send mail/));
 });

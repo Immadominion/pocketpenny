@@ -80,7 +80,7 @@ async function ask(body?: Body, watch = false): Promise<Answer | Stranger> {
     headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...Object.fromEntries(HEADERS.flatMap(([header, get]) => { const v = get(); return v ? [[header, v]] : []; })) },
     ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     // a face, or an address of their own, can take a while. Anything else is quick or lost.
-    signal: AbortSignal.timeout(body?.do.startsWith("face") || ["add", "limit", "add key"].includes(body?.do ?? "") ? 180_000 : 30_000),
+    signal: AbortSignal.timeout(body?.do.startsWith("face") || ["add", "swap", "limit", "add key"].includes(body?.do ?? "") ? 180_000 : 30_000),
   });
   if (res.status === 428) throw new Failed(428, undefined, await res.json());
   if (!res.ok) throw new Failed(res.status, res.status === 422 ? (await res.json()).error : undefined);
@@ -135,13 +135,16 @@ export function usePennywise() {
   }, [show, watching]);
 
   useEffect(() => {
-    void refresh();
-    const back = () => document.visibilityState === "visible" && void refresh();
+    // what came in while they were away is looked for behind the first answer, so they ask twice
+    let again = 0;
+    const look = () => { void refresh(); clearTimeout(again); again = window.setTimeout(() => void refresh(), 2_200); };
+    look();
+    const back = () => document.visibilityState === "visible" && look();
     // another invitation opened in this tab changes nothing but what is behind the #
     const another = () => void (window.location.hash.includes("=") && window.location.reload());
     document.addEventListener("visibilitychange", back);
     window.addEventListener("hashchange", another);
-    return () => { document.removeEventListener("visibilitychange", back); window.removeEventListener("hashchange", another); };
+    return () => { clearTimeout(again); document.removeEventListener("visibilitychange", back); window.removeEventListener("hashchange", another); };
   }, [refresh]);
 
   // while money is moving, the page could not reach us, or another phone is on this account, look again soon

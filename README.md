@@ -28,7 +28,7 @@ To see all of it without a second person, made-up people do it, with somebody tr
 
 ```bash
 npm run people    # about four minutes. Needs the build, and prints what held and what did not
-npm test          # 508 tests: what it understands, limits, repeats, bad networks, restarts
+npm test          # 511 tests: what it understands, limits, repeats, bad networks, restarts
 ```
 
 The contracts have tests of their own (`cd contracts && cargo test`). The market contract also has some that run it against a copy of the real network (`cd contracts/market-fork && cargo test`).
@@ -50,6 +50,7 @@ The first run fetches five font files from Fontshare, because their licence does
 - **A link of your own.** Anybody who opens it, or points a camera at its code, can pay you. Somebody new makes an account on the way and pays right after. Such a page never vouches for a name: it says "That's what they call themselves."
 - **Every week or every month.** "ada 20 for the wifi every month" goes now and then by itself, inside the daily limit the network keeps, until you stop it. A payment that cannot go says why.
 - **A penny jar.** Money you put by is out of what you can spend. "Keep the change" puts the rest of every dollar in there. It never leaves your account: the jar is a line in our file, not a place.
+- **Any coin that comes in gets used.** People pay in dollars here. If the network's own coin, XLM, lands in somebody's account, the app says so the next time they open it and what it is worth. One press swaps it on Stellar's open market, for what they were shown less 1% at the most, or nothing happens. Their dollars are there a few seconds later.
 - **Pennies.** One cent is the least you can send. "5 pennies", "5p" and "5¢" are all understood.
 - **It tells you when something comes**, if you want: a payment, somebody asking, a repeat that went or could not.
 - **Say what it was for.** After a payment you can hold a button and talk. The words, the sound and a label hang on your side of the payment, and only you can see or hear them. History adds them up and gives you a file for your books.
@@ -76,7 +77,7 @@ How the web app goes, screen by screen: `FLOW.md`. Why each part is the way it i
 
 The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. Nothing of ours has to be put up first, so it opens with 13 XLM. Everything but the euro market is the same as in practice. Paying somebody in euros is off until `NEXT_PUBLIC_EUROS=yes`, because that market costs about 18 XLM to put up.
 
-**On 25 December 2026 nobody had moved real money with it.** The market trade was tried on a copy of the real network's state and in a dry run on the real network. Nobody outside has checked the contracts.
+**It is online with real money since 26 December 2026.** That evening the first account was opened and the first $2 came in. Nobody has paid anybody with it yet. The market trade was tried on a copy of the real network's state and in a dry run on the real network. Nobody outside has checked the contracts.
 
 ## What is not done
 
@@ -84,9 +85,10 @@ The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. No
 - **Usernames on WhatsApp, Instagram, TikTok, Snapchat, iMessage and Messenger are shown and cannot be paid yet.** Each needs a way for its people to show that a username is theirs.
 - The Telegram bot answers in the real Telegram. **Claiming and paying there, groups included, were only tested against a pretend Telegram.**
 - **iMessage was only tested against a pretend Sendblue**, who would carry the texts.
-- **Paying with a post was only tested against a pretend X.** Penny has no account there yet. She cannot see posts of people whose account is protected.
+- **Paying with a post was only tested against a pretend X.** Penny has an account there, and it is not connected yet. She cannot see posts of people whose account is protected.
 - **Notifications were never sent to a real phone.** What goes into them, and who gets them, is tested in code. An iPhone only allows them for a site that is on its home screen.
-- There is no bank account behind it, no card and no local bank transfer. Each needs a company and a licensed partner. Money comes in and goes out as digital dollars.
+- **Bank transfer, card, Apple Pay and Google Pay are on the Add money page as "Coming soon", and nothing is behind them yet** but a button to be told. Each needs a company and a licensed partner. Today money comes in from a crypto wallet, and goes out to one.
+- **Swapping a coin was tested with money on the test network**, and on the real one only its price was read. Mail about a coin that came in is written, and goes out once the app has an address of its own to send from. Until then the app and its notifications say it.
 - **The PIN stops at our server.** The network knows the daily limit and not the PIN. Whoever breaks into our server gets past it, up to that limit for each person.
 - Whoever has your login can turn your PIN off with five wrong tries. They cannot pay. You need your key to pick another.
 - Passkeys were tested with keys made in code, not yet with a face on a phone. Voice notes were tested with a pretend microphone.
@@ -120,7 +122,7 @@ npm run check -- https://your-address
 
 ## Credits
 
-- **The people in the photos do not exist.** They, the pigeon, the hand and the keys are AI-generated, then cut out by us. The skies in the app are AI-generated too.
+- **The people in the photos do not exist.** They, the pigeon, the hand and the keys are AI-generated, then cut out by us. The painted walls in the app are AI-generated too, with our own coins as the model.
 - The coins with arms and legs, everything they wear and the blue line are drawn in code, here.
 - The small 3D things on labels are from Microsoft's [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), MIT.
 - The app marks are from [Simple Icons](https://simpleicons.org), CC0. The marks belong to their owners, and only show where a username is from. None of those companies has anything to do with Pocketpenny.

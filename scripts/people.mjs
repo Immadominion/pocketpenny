@@ -116,6 +116,7 @@ async function walletWith(dollars) {
   return {
     address: key.publicKey(),
     pay: (to, amount) => does(Operation.payment({ destination: to, asset: usd, amount: `${amount}` })),
+    give: (to, amount) => does(Operation.payment({ destination: to, asset: Asset.native(), amount: `${amount}` })),
     has: async (code) => Number((await horizon.loadAccount(key.publicKey())).balances.find((b) => b.asset_code === code)?.balance ?? 0),
   };
 }
@@ -413,6 +414,17 @@ try {
   await ada.pays(met.id, 1);
   await eve.until((x) => x.balance === 1_301, "a penny", 60);
   check(ada.view.balance === 1_494, "and one penny gets there", ada.view.balance);
+
+  const had = ada.view.balance;
+  await outside.give(door, 10);
+  const { swap } = await ada.until((x) => x.swap, "what lies at her door", 60);
+  check(swap.much === "10" && swap.cents > 0 && ada.view.balance === had, `10 XLM came in, worth $${swap.cents / 100}, and is not hers to spend yet`, JSON.stringify(swap));
+  check((await ada.ask({ do: "swap", cents: swap.cents * 2 })).status === 422, "it is never swapped for less than what she saw");
+  await ada.ask();
+  const worth = ada.view.swap.cents;
+  await ada.must({ do: "swap", cents: worth });
+  await ada.until((x) => x.balance > had, "her swapped dollars");
+  check(Math.abs(ada.view.balance - had - worth) <= worth * 0.02 && !ada.view.swap, "one press, and it is dollars", `${worth} ${ada.view.balance - had}`);
   const hers = ada.view.balance + ada.view.jar.cents;
 
   await stop();

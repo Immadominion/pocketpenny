@@ -205,24 +205,32 @@ export const priceEnds = async (): Promise<number> =>
   Number(await readContract(call(net.oracle, "expires", list([symbol("Other"), symbol("EUR")])))) * 1_000;
 
 export const exists = async (account: string) => (await horizonJson(`/accounts/${account}`)) != null;
-/** What an ordinary account holds of a coin, or of the network's own when none is named. Null when there is no such account. */
-export async function heldBy(account: string, coin?: { code: string; issuer: string }): Promise<bigint | null> {
-  const found = await horizonJson(`/accounts/${account}`);
-  if (!found) return null;
-  const b = found.balances.find((x: any) => (coin ? x.asset_code === coin.code && x.asset_issuer === coin.issuer : x.asset_type === "native"));
-  return b ? BigInt(b.balance.replace(".", "")) : 0n;
-}
 /** Whether an address only takes money with a note on it, as exchanges do for the one address all their customers share. */
 export async function needsMemo(account: string): Promise<boolean> {
   return !!(await horizonJson(`/accounts/${account}`))?.data?.["config.memo_required"];
 }
 /** What an ordinary account can spend of the network's own coin. Part of it is always held back, more for each address it stands in for. */
-export async function spendable(account: string): Promise<bigint> {
-  const found = await horizonJson(`/accounts/${account}`);
+export const spendable = async (account: string): Promise<bigint> => freeOf(await horizonJson(`/accounts/${account}`));
+function freeOf(found: any): bigint {
   if (!found) return 0n;
   const native = BigInt(found.balances.find((x: any) => x.asset_type === "native").balance.replace(".", ""));
   const held = BigInt(2 + found.subentry_count + (found.num_sponsoring ?? 0) - (found.num_sponsored ?? 0)) * 5_000_000n;
   return native > held ? native - held : 0n;
+}
+/** What is at an ordinary address, in one look: dollars, and what it can spend of the network's own coin. */
+export async function lyingAt(account: string): Promise<{ dollars: bigint; own: bigint }> {
+  const found = await horizonJson(`/accounts/${account}`), usdc = found?.balances.find((x: any) => x.asset_code === net.dollar.code && x.asset_issuer === net.dollar.issuer);
+  return { dollars: usdc ? BigInt(usdc.balance.replace(".", "")) : 0n, own: freeOf(found) };
+}
+/** Seven places after the point, the way the network writes amounts. */
+export const written7 = (u: bigint) => `${u / 10_000_000n}.${(u % 10_000_000n).toString().padStart(7, "0")}`;
+/** The most dollars the open market gives for that much of the network's own coin right now, and the way there. */
+export async function dollarsFor(own: bigint): Promise<{ dollars: bigint; path: Asset[] }> {
+  const q = new URLSearchParams({ source_asset_type: "native", source_amount: written7(own), destination_assets: `${net.dollar.code}:${net.dollar.issuer}` });
+  const ways = ((await horizonJson(`/paths/strict-send?${q}`))?._embedded.records ?? []).map((r: any) => ({
+    dollars: BigInt(r.destination_amount.replace(".", "")), path: r.path.map((a: any) => (a.asset_type === "native" ? Asset.native() : new Asset(a.asset_code, a.asset_issuer))),
+  }));
+  return ways.reduce((best: any, w: any) => (w.dollars > best.dollars ? w : best), { dollars: 0n, path: [] });
 }
 export type Up = { contract: string } | { code: Uint8Array };
 const keyOf = (what: Up) => ("contract" in what

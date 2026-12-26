@@ -6,7 +6,7 @@
    takes it again. Which is which is in lib/accounts/gate.ts. */
 
 import { NextResponse, type NextRequest } from "next/server";
-import { isBusy, type Member } from "@/lib/accounts/accounts";
+import { isBusy, WAYS, type Member } from "@/lib/accounts/accounts";
 import { asker, fromHere, heldBy, hold, tooMany } from "@/lib/accounts/browser";
 import { gate } from "@/lib/accounts/gate";
 import { accounts, beginBy, members, voices } from "@/lib/accounts/live";
@@ -257,6 +257,18 @@ async function inside(req: NextRequest, s: Member, body: Body) {
 
     // ---------- money in and out ----------
     case "add": return done({ add: await m.add(s) });
+    case "swap": {
+      const seen = centsOf(body.cents);
+      if (!seen) break;
+      await m.swap(s, seen);
+      return done();
+    }
+    case "want": {
+      const way = WAYS.find((w) => w === body.way);
+      if (!way) break;
+      m.want(s, way, body.on === true);
+      return done();
+    }
     case "take out": {
       const to = str(body.to, 80)?.trim(), cents = centsOf(body.cents);
       if (!to || !cents) break;

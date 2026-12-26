@@ -8,6 +8,7 @@ import { nameTrouble, tidyName } from "@/lib/brain/names";
 import { eur, eurExact, usd, usdExact } from "@/lib/money";
 import { REAL } from "@/lib/mode";
 import { SITE_NAME } from "@/lib/site";
+import { AddSheet, SwapSheet } from "./AddSheet";
 import { AppMark } from "./AppMark";
 import { AskSheet, LinkSheet } from "./AskSheet";
 import { JarSheet, RepeatsSheet } from "./JarSheet";
@@ -35,35 +36,6 @@ export function Either<T extends string>({ label, all, value, onPick }: { label:
   );
 }
 export const COINS = [["USD", "Dollars"], ["EUR", "Euros"]] as const;
-
-/** Where money comes in. The one place that has to say which money, because any other kind is lost there. */
-function AddSheet() {
-  const { sheet, open: show, view, act, setWatching } = useMine();
-  const open = sheet === "add", onClose = () => show(null);
-  const [at, setAt] = useState<string | null>(null), [why, setWhy] = useState<string | null>(null), [since, setSince] = useState(0);
-  const { done, copy } = useCopy();
-  useEffect(() => {
-    setWatching(open);
-    if (!open) return;
-    setWhy(null);
-    setSince(view.lines.at(-1)?.id ?? 0);
-    let gone = false;
-    void act({ do: "add" }, undefined, setWhy).then((a) => { if (!gone && a?.add) setAt(a.add.address); });
-    return () => { gone = true; };
-    // only when it opens: what is on the screen then is what is old
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-  const came = view.lines.findLast((l): l is MoneyLine => l.kind === "money" && !!l.outside && l.id > since);
-  return (
-    <Sheet open={open} onClose={onClose} art="coin" title={came ? `${came.eurCents != null ? eur(came.eurCents) : usd(came.cents)} is in` : "Add money"}>
-      <Words>{REAL ? "Send USDC on Stellar to this address. Any other coin or network is lost. Try a dollar first."
-        : "This is practice, so never send money of your own here. Get free test dollars at faucet.circle.com: choose USDC and Stellar Testnet, and paste this address."}</Words>
-      <p className="mt-5 min-h-[88px] select-all rounded-[20px] bg-mist px-5 py-4 font-mono text-[15px] font-medium leading-relaxed [word-break:break-all]">{at ?? <span className="typing text-ink/40"><i /><i /><i /></span>}</p>
-      <p aria-live="polite" className="min-h-[52px] py-3.5 text-[15px] font-medium leading-snug text-ink/60">{why ?? (at && !came ? "It takes about a minute to show up here." : "")}</p>
-      <button type="button" className="btn w-full" disabled={!at} onClick={() => (came ? onClose() : copy(at!))}>{came ? "Done" : done ? "Copied" : "Copy address"}</button>
-    </Sheet>
-  );
-}
 
 /** Their own money, to an address of their own. It is read back in the box, and only a passkey sends it. */
 function OutSheet() {
@@ -197,4 +169,4 @@ function ChatSheet() {
   );
 }
 
-export const Sheets = () => <><AddSheet /><OutSheet /><InviteSheet /><AcceptSheet /><ChatSheet /><AskSheet /><LinkSheet /><JarSheet /><RepeatsSheet /><KeySheet /><PinSheet /></>;
+export const Sheets = () => <><AddSheet /><SwapSheet /><OutSheet /><InviteSheet /><AcceptSheet /><ChatSheet /><AskSheet /><LinkSheet /><JarSheet /><RepeatsSheet /><KeySheet /><PinSheet /></>;

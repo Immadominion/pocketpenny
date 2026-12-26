@@ -31,7 +31,6 @@
 
 /* ---------- a place, and its weather ---------- */
 .sky {
-  --cloud: clamp(90px, 13vw, 210px);
   position: relative;
   color: #0a0a0a;
   isolation: isolate;
@@ -46,91 +45,32 @@
   overflow: hidden;
   border-radius: inherit;
 }
-.sky-land {
+/* a painted wall is all of it: the sky, the land, and who lives there */
+.wall {
   position: absolute;
-  inset: auto 0 0;
-  /* never lower than the picture, which would cut its top off */
-  height: max(190px, 21.6vw);
-  background-position: 50% 100%;
-  background-size: cover;
-  background-repeat: no-repeat;
-  -webkit-mask-size: cover;
-  mask-size: cover;
-  -webkit-mask-position: 50% 100%;
-  mask-position: 50% 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: 50% 100%;
+  user-select: none;
 }
-.sky-night {
-  mix-blend-mode: multiply;
-  opacity: 0.86;
+/* only the roofs of it, so nobody's hat is cut off */
+.scene[data-low="true"] .wall {
+  object-position: 50% 36%;
 }
-.sky-cloud {
-  position: absolute;
-  left: 0;
-  animation: cross linear infinite;
-}
-@keyframes cross {
-  from {
-    transform: translateX(-60%);
+/* a phone sees a third of it: the one where somebody is */
+@media (max-width: 719px) {
+  .scene:not([data-low="true"]) .wall {
+    object-position: 13% 100%;
   }
-  to {
-    transform: translateX(105vw);
+  .scene[data-low="true"] .wall {
+    left: auto;
+    right: 0;
+    width: 172%;
+    object-position: 50% 92%;
   }
-}
-.sky-sun {
-  position: absolute;
-  width: clamp(120px, 15vw, 230px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--sun) 0 34%, color-mix(in srgb, var(--sun) 36%, transparent) 35% 52%, color-mix(in srgb, var(--sun) 14%, transparent) 53% 70%, transparent 71%);
-  transform: translate(-50%, -50%);
-}
-.sky-moon {
-  position: absolute;
-  right: 13%;
-  top: 15%;
-  width: clamp(38px, 4.6vw, 66px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  box-shadow: inset 0.8em -0.25em 0 0 #ffeecb;
-  font-size: clamp(13px, 1.5vw, 21px);
-  transform: rotate(150deg);
-}
-/* a card stands beside the envelope, with its title where the moon would be */
-@media (min-width: 1024px) {
-  .scene:has(main[data-beside]) :is(.sky-moon, .sky-sun) { opacity: 0; }
-}
-.sky-bow {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: min(1180px, 118%);
-  aspect-ratio: 2;
-  border-radius: 999px 999px 0 0;
-  opacity: 0.55;
-  transform: translateX(-50%);
-  background: radial-gradient(100% 200% at 50% 100%, transparent 41.5%, #cdbfe6 42% 43.2%, #bcd8f0 43.6% 44.8%, #c4e6d2 45.2% 46.4%, #f5edc4 46.8% 48%, #f8cfc4 48.4% 49.6%, transparent 50%);
-  -webkit-mask-image: linear-gradient(#000 45%, transparent 88%);
-  mask-image: linear-gradient(#000 45%, transparent 88%);
-}
-/* on a card it is a picture, so nothing moves */
-.sky[data-small="true"] {
-  --cloud: 54px;
-}
-.sky[data-small="true"] .sky-cloud {
-  left: var(--x);
-  animation: none;
-}
-.sky[data-small="true"] .sky-land {
-  height: 62%;
-}
-.sky[data-small="true"] .sky-sun {
-  width: 74px;
-}
-.sky[data-small="true"] .sky-moon {
-  width: 26px;
-  font-size: 9px;
 }
 
 /* ---------- the page ---------- */
@@ -153,10 +93,6 @@
 .scene[data-low="true"] {
   height: 286px;
 }
-/* only the tops of it, so what is low is the page and not the picture */
-.scene[data-low="true"] .sky-land {
-  bottom: calc(176px - max(190px, 21.6vw));
-}
 .nav {
   position: relative;
   z-index: 30;
@@ -169,7 +105,6 @@
   margin: 0 auto;
   padding: max(8px, env(safe-area-inset-top)) 20px 0;
 }
-.nav[data-lit],
 .home-ledge:has(.lit) {
   z-index: auto;
 }
@@ -200,8 +135,27 @@
 .sky[data-ink="light"] .nav-link[aria-current="page"] {
   background: rgb(255 255 255 / 0.18);
 }
+/* the moon can be right behind their name */
+.nav-you {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 6px 0 16px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.5);
+  font-size: 16px;
+  font-weight: 700;
+}
+.sky[data-ink="light"] .nav-you {
+  background: rgb(16 22 56 / 0.62);
+}
 /* under a thumb on a phone */
 @media (max-width: 719px) {
+  .nav-you {
+    padding: 0;
+    background: none !important;
+  }
   .app {
     padding-bottom: calc(84px + env(safe-area-inset-bottom));
   }
@@ -589,16 +543,45 @@
 .lit:not(.absolute, .fixed) {
   position: relative;
 }
+/* it has no size of its own: the point of the arrow is at its corner */
 .tip {
+  position: absolute;
+  z-index: 51;
+  width: 0;
+  height: 0;
+  color: #fff;
+}
+.tip[data-side="below"] {
+  left: 50%;
+  top: calc(100% + 9px);
+}
+.tip[data-side="right"] {
+  left: calc(100% + 9px);
+  top: 50%;
+}
+.tip-words {
   position: absolute;
   /* clear of the tabs at the bottom of a phone */
   scroll-margin: 20px 20px 104px;
-  z-index: 51;
-  width: max-content;
-  max-width: min(300px, calc(100vw - 48px));
-  color: #fff;
+}
+.tip[data-side="below"] .tip-words {
+  top: 76px;
+  width: min(300px, calc(100vw - 48px));
+  transform: translateX(-50%);
+  text-align: center;
+}
+.tip[data-side="right"] .tip-words {
+  left: 86px;
+  top: -48px;
+  width: 250px;
+  text-align: left;
+}
+.tip[data-side="right"] .tip-words button {
+  margin-left: -12px;
 }
 .tip-arrow {
+  position: absolute;
+  max-width: none;
   animation: nod 1.5s ease-in-out infinite;
 }
 @keyframes nod {
@@ -764,10 +747,6 @@
   .box {
     transition: none;
   }
-  .sky-cloud {
-    left: var(--x);
-  }
-  .sky-cloud,
   .typing i,
   .rec,
   .tip-arrow,
@@ -1049,6 +1028,47 @@
   padding: 0;
   border-radius: 22px;
 }
+/* somebody can be painted right behind the words */
+.on-wall {
+  width: fit-content;
+  margin-inline: auto;
+  padding: 3px 13px 5px;
+  border-radius: 17px;
+  background: rgb(255 255 255 / 0.62);
+}
+.on-wall:empty {
+  background: none;
+}
+.sky[data-ink="light"] .on-wall {
+  background: rgb(16 22 56 / 0.55);
+}
+.act-word {
+  padding: 1px 9px 2px;
+  white-space: nowrap;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.62);
+}
+@media (max-width: 719px) {
+  .acts {
+    gap: 4px;
+  }
+  .act {
+    font-size: 14px;
+  }
+  .act-word {
+    padding: 0 6px 1px;
+  }
+}
+.sky[data-ink="light"] .act-word {
+  background: rgb(16 22 56 / 0.55);
+}
+/* at night, and when everything else is dimmed, the dark one would hide */
+.lit > .btn:not([data-kind]),
+.sky[data-ink="light"] .act .btn:not([data-kind]) {
+  --lift: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 -2px 0 rgb(141 84 0 / 0.35) inset, 0 6px 14px -6px rgb(10 10 10 / 0.6);
+  background: linear-gradient(#ffd354, #ffbf1f);
+  color: #141210;
+}
 .act:active .btn {
   transform: scale(0.95);
 }
@@ -1174,5 +1194,193 @@
   .jar-coin,
   .switch i {
     transition: none;
+  }
+}
+
+/* ---------- the street outside, before they are in ---------- */
+.street {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  justify-items: end;
+  min-height: 100dvh;
+  padding: 24px clamp(16px, calc(27vw - 220px), 25vw) 24px 16px;
+  background: #f3bf3a;
+  color: #0a0a0a;
+  -webkit-tap-highlight-color: transparent;
+}
+/* only the painting itself is there, so nothing is laid out around it */
+.street > picture,
+.swap > picture {
+  display: contents;
+}
+.street source,
+.swap source {
+  display: none;
+}
+.street-wall {
+  position: fixed;
+  z-index: -1;
+  /* the bar of a phone's browser comes and goes, and the wall stays put */
+  height: 100lvh;
+  object-position: 40% 50%;
+}
+.street-card {
+  width: min(440px, 100%);
+}
+@media (max-aspect-ratio: 1/1), (max-width: 719px) {
+  .street {
+    align-items: end;
+    justify-items: center;
+    padding: 34dvh 12px max(12px, env(safe-area-inset-bottom));
+  }
+  .street-wall {
+    object-position: 50% 0;
+  }
+}
+/* something somebody stuck on it */
+.slap {
+  border: 3px solid #141210;
+  background: #fff;
+  box-shadow: 3px 4px 0 #141210;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.page-name {
+  margin-bottom: 24px;
+  padding: 7px 18px 10px;
+  border-radius: 20px;
+  color: #0a0a0a;
+  font-size: 40px;
+  line-height: 1;
+  transform: rotate(-1.5deg);
+}
+@media (min-width: 720px) {
+  .page-name {
+    margin-bottom: 32px;
+    padding: 10px 24px 14px;
+    border-radius: 24px;
+    font-size: 58px;
+  }
+}
+.street-name {
+  position: absolute;
+  left: 20px;
+  top: max(20px, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 50px;
+  padding: 0 16px 0 9px;
+  border-radius: 18px;
+  font-size: 21px;
+  rotate: -2deg;
+}
+.street-said {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto -16px;
+  padding: 7px 18px 9px;
+  border-radius: 18px;
+  font-size: 27px;
+  line-height: 1.08;
+  text-align: center;
+  rotate: -2.5deg;
+}
+.street .not-you {
+  width: fit-content;
+  margin: 10px auto 0;
+  border-radius: 20px;
+  background: #fff;
+}
+
+/* ---------- ways for money to come in ---------- */
+.way {
+  display: flex;
+  width: 100%;
+  border-radius: 26px;
+  text-align: left;
+}
+.way-now {
+  align-items: center;
+  gap: 15px;
+  padding: 15px;
+  background: linear-gradient(#3b3d44, #1d1e22);
+  color: #fff;
+}
+.way-mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 18px;
+  background: #ffc42e;
+  color: #141210;
+}
+.way-soon {
+  flex-direction: column;
+  gap: 3px;
+  padding: 13px 16px 15px;
+  background: #f4f5f8;
+}
+.way-soon[aria-pressed="true"] {
+  background: #ffefc4;
+}
+
+/* ---------- one kind of money for another ---------- */
+.swap {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  height: 172px;
+  padding: 14px;
+  overflow: hidden;
+  border-radius: 27px;
+  background: #c3e6f6;
+}
+/* the quiet middle of a long street, so there is somewhere to run */
+.swap-wall {
+  z-index: -1;
+  right: auto;
+  width: 250%;
+  left: -78%;
+  object-position: 50% 100%;
+}
+.swap[data-going="true"] .swap-wall {
+  animation: run-by 5s linear infinite alternate;
+}
+@keyframes run-by {
+  to {
+    transform: translateX(-26%);
+  }
+}
+.swap-who {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+}
+.swap-coin {
+  position: relative;
+  padding: 5px 12px 6px;
+  border: 3px solid #141210;
+  border-radius: 14px;
+  background: #fff;
+  font-weight: 700;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.swap-coin[data-got] {
+  background: #ffc42e;
+}
+@media (prefers-reduced-motion: reduce) {
+  .swap[data-going="true"] .swap-wall {
+    animation: none;
   }
 }

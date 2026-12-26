@@ -1,14 +1,15 @@
 import { keep } from "../keep.ts";
 import { REAL } from "../mode.ts";
-import { DAILY_LIMIT, addressFor, almostOpen, builtOn, carryIn, doorFor, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, roomInTheHouse, saltFor } from "../pay/house.ts";
+import { DAILY_LIMIT, addressFor, almostOpen, builtOn, carryIn, doorFor, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, roomInTheHouse, saltFor, swapAt, worth } from "../pay/house.ts";
 import { nameless, pepper, sealedBytes, unsealedBytes } from "../pay/keys.ts";
 import { practiceDollars } from "../pay/practice.ts";
 import { beginBy, beginning, begun, carryOn, challengeFor, keyFor, limitFor, limitOf, passkeyFrom, ruleOn, sendOnYes } from "../pay/send.ts";
 import { news, push } from "../push/live.ts";
 import { APP_URL, SITE_URL } from "../site.ts";
 import { createAccounts, type Accounts } from "./accounts.ts";
-import { signIns } from "../apps/live.ts";
+import { letters, signIns } from "../apps/live.ts";
 import { createMembers, type Members } from "./members.ts";
+import { often } from "./often.ts";
 import { createVoices, type Voices } from "./voice.ts";
 
 /** One for the whole process: the chats and the payments on their way all live in it. The first call picks up what a restart left behind. */
@@ -24,7 +25,7 @@ const AT_ONCE = 20_000;
 /** We pay a fee for each payment, a penny as much as a hundred dollars. This is far more than anybody sends to friends, and far less than it takes to empty the house. */
 const A_DAY = 50;
 export const members = () => (store.__members ??= createMembers(accounts(), {
-  room: roomInTheHouse, soon: almostOpen, holds, saltFor, addressFor, ownerOf, openDoor, doorFor, carryIn, mayGo, nameless, pepper,
+  room: roomInTheHouse, soon: almostOpen, holds, saltFor, addressFor, ownerOf, openDoor, doorFor, carryIn, worth, swapAt, mayGo, nameless, pepper,
   beginning: (account, until, passkey) => beginning(account, DAILY_LIMIT, until, passkeyFrom(passkey)),
   limitOf: (account) => limitOf({ account }), limitFor: (account, cents, passkey, rule) => limitFor({ account }, cents, passkeyFrom(passkey, rule)),
   keyFor: (account, more, passkey, rule) => keyFor({ account }, passkeyFrom(more), passkeyFrom(passkey, rule)), ruleOn: (account, more, after) => ruleOn({ account }, passkeyFrom(more), after),
@@ -43,6 +44,12 @@ export function start() {
   keep().put("mode", "contracts", { at: builtOn() });
   // for whoever asked to be told. What it says stays here until their own browser comes for it
   accounts().whenNews((s, n) => { if (push().has(s.id)) { news().tell(s.id, n); void push().knock(s.id); } });
+  // some of it is worth a letter, for whoever logs in with an address
+  const tooManyLetters = often(3, 86_400_000);
+  accounts().whenNews((s, n) => {
+    const to = n.letter && s.me.logins?.find((l) => l.app === "email")?.name, send = to ? letters() : undefined;
+    if (to && send && !tooManyLetters(s.id)) send(to, n.title, `${n.body ?? n.title}\n\n${SITE_URL}${n.to ?? APP_URL}`).catch((e) => console.warn(`pocketpenny: sending a letter: ${(e as Error).message}`));
+  });
   void openHouse().then(() => {
     m.rounds();
     if (!accounts().all().length) console.log(`pocketpenny: the first account is opened at ${SITE_URL}${APP_URL}#from=${m.first()}`);

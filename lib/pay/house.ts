@@ -17,7 +17,7 @@ import { MARKET, MARKET_AT, MARKET_SALT, DESK_SALT, VENUE, contractAddress, net,
 import { wayToEuros } from "./euros.ts";
 import { addr, call, i128, sha256, struct, u32, u64, type Key } from "./signing.ts";
 import { canReceive, readBegin } from "./send.ts";
-import { DOLLAR, EURO, Refused, balanceOf, carryOut, codeOf, daysAwake, exists, friendbot, giveBack, heldBy, helped, housekeep, isUp, keepAwake, needsMemo, network, openAccount, priceEnds, readContract, spendable, toCents, units, type Up } from "./stellar.ts";
+import { DOLLAR, EURO, Refused, balanceOf, carryOut, codeOf, daysAwake, dollarsFor, exists, friendbot, giveBack, helped, housekeep, isUp, keepAwake, lyingAt, needsMemo, network, openAccount, priceEnds, readContract, spendable, toCents, units, written7, type Up } from "./stellar.ts";
 
 /** Somebody's account, and what its address and its door grow from. */
 export type Wallet = { account: string; salt: string };
@@ -278,20 +278,39 @@ export async function doorFor(salt: string): Promise<string | undefined> {
 
 /** Each time costs the house a little, however much it is, so dust waits for more. How often it is done in a day has an end too. */
 export const LEAST_IN: Cents = 5;
-const carrying = new Map<string, Promise<Cents>>();
-/** Carries whatever is at a door to its owner's account, and says how much that was. All of it goes or none does,
+/** What was carried in, and what is left there of the network's own coin, in its smallest part. */
+export type Carried = { cents: Cents; own: number };
+const carrying = new Map<string, Promise<Carried>>();
+/** Carries whatever dollars are at a door to its owner's account, and says how much that was. All of it goes or none does,
     so doing it twice can only find an empty door. */
-export function carryIn({ account, salt }: Wallet): Promise<Cents> {
+export function carryIn({ account, salt }: Wallet): Promise<Carried> {
   const now = carrying.get(salt) ?? (async () => {
-    const door = doorOf(salt), held = (await heldBy(door.publicKey(), net.dollar)) ?? 0n;
-    if (toCents(held) < LEAST_IN) return 0;
+    const door = doorOf(salt), { dollars, own } = await lyingAt(door.publicKey()), left = Number(own);
+    if (toCents(dollars) < LEAST_IN) return { cents: 0, own: left };
     await withChannel((channel) => housekeep(channel, [
       Operation.invokeContractFunction({
-        contract: net.dollar.contract, function: "transfer", args: [addr(door.publicKey()), addr(account), i128(held)], source: door.publicKey(),
+        contract: net.dollar.contract, function: "transfer", args: [addr(door.publicKey()), addr(account), i128(dollars)], source: door.publicKey(),
       }),
     ], [door]));
-    return toCents(held);
+    return { cents: toCents(dollars), own: left };
   })().finally(() => carrying.delete(salt));
   carrying.set(salt, now);
   return now;
+}
+
+/** What the network's own coin comes to in dollars on the open market right now. */
+export const worth = async (own: number): Promise<Cents> => toCents((await dollarsFor(BigInt(own))).dollars);
+/** How far the price may slip between what they saw and what they get, in hundredths of a percent. */
+const SLIPS = 100n;
+/** Swaps all of the network's own coin at a door for dollars, which land at the same door. It gets them what they saw, and what the market
+    says right now, less one percent at the most, or nothing happens. Undefined: the price is not what they saw anymore. */
+export async function swapAt({ salt }: { salt: string }, seen: Cents): Promise<Cents | undefined> {
+  const door = doorOf(salt), at = door.publicKey(), { own } = await lyingAt(at), nearly = (u: bigint) => (u * (10_000n - SLIPS)) / 10_000n;
+  if (!own) return undefined;
+  const { dollars, path } = await dollarsFor(own);
+  if (!dollars || dollars < nearly(units(seen))) return undefined;
+  await withChannel((channel) => housekeep(channel, [
+    Operation.pathPaymentStrictSend({ sendAsset: Asset.native(), sendAmount: written7(own), destination: at, destAsset: DOLLAR, destMin: written7(nearly(dollars)), path, source: at }),
+  ], [door]));
+  return toCents(dollars);
 }

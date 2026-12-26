@@ -102,6 +102,10 @@ export type Proved = Handle & { uid?: string; /** when they showed it */ at?: nu
 /** An account in another app that opens this one, on any device. It is known by what that app calls it for good, and an address by itself. */
 export type Login = Handle & { uid?: string; at: number };
 
+/** Ways to add money that are on their way. */
+export const WAYS = ["bank", "card", "apple", "google"] as const;
+export type Way = (typeof WAYS)[number];
+
 export type Me = {
   /** what they told us to call them, and what friends hear */
   name: string;
@@ -127,6 +131,10 @@ export type Me = {
   practised?: number;
   /** the address money can come in by, once they asked for one */
   door?: string;
+  /** how much of the network's own coin at that address they have heard of */
+  heardOf?: number;
+  /** ways to add money that are not there yet, and that they want to hear of */
+  wants?: Way[];
   /** the one who opened Pocketpenny, who may bring in as many as there is room for */
   first?: true;
   /** how many people they brought in, and how many of those by a link that asks for money */
@@ -204,7 +212,7 @@ const WHY: Record<Why, string> = {
 };
 const KIND = "account";
 /** Something to tell somebody who is not looking. `to` is the page it is about. */
-export type News = { title: string; body?: string; to?: string; /** nothing that comes after may push it out */ stays?: true };
+export type News = { title: string; body?: string; to?: string; /** nothing that comes after may push it out */ stays?: true; /** worth a letter too, to whoever logs in with an address */ letter?: true };
 /** What a sound is filed under. */
 export const VOICE = "voice";
 export const voiceOf = (s: { id: string }, line: number) => `${s.id} ${line}`;

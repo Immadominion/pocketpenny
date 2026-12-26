@@ -45,11 +45,15 @@ export function createMail(send: (to: string, code: string) => Promise<void>) {
 }
 export type Mail = ReturnType<typeof createMail>;
 
+/** One letter to one address. */
+export type Send = (to: string, subject: string, text: string) => Promise<void>;
 /** Through Resend. An error only ever says the number, never the address. */
-export const byResend = (key: string, from: string, go: typeof fetch = fetch) => async (to: string, code: string) => {
+export const byResend = (key: string, from: string, go: typeof fetch = fetch): Send => async (to, subject, text) => {
   const res = await go("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(10_000), redirect: "error",
-    body: JSON.stringify({ from, to: [to], subject: `${code} is your Pocketpenny code`, text: `${code}\n\nType it where you asked for it. It works for ten minutes.\n\nIf that wasn't you, leave it. Nothing happens without it.` }),
+    body: JSON.stringify({ from, to: [to], subject, text }),
   }).catch(() => { throw new Error("no answer"); });
   if (!res.ok) throw new Error(`status ${res.status}`);
 };
+export const codeBy = (send: Send) => (to: string, code: string) =>
+  send(to, `${code} is your Pocketpenny code`, `${code}\n\nType it where you asked for it. It works for ten minutes.\n\nIf that wasn't you, leave it. Nothing happens without it.`);
