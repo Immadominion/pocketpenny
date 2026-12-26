@@ -179,7 +179,7 @@ async function inside(req: NextRequest, s: Member, body: Body) {
   // words cannot make a payment repeat, but one that does may be waiting for its yes
   const goesOn = !!body.every || !!s.account.draft?.legs.some((l) => l.every);
   const may = body.everywhere !== true && (JUST_LOOKING.has(what) || (A_YES.has(what) && !goesOn && m.mayPay(s, key)));
-  if (!may && !m.unlocked(s, key, Object.hasOwn(LETS_IN, what) ? LETS_IN[what] : undefined))
+  if (!may && !m.unlocked(s, key, body.everywhere === true ? NOW : Object.hasOwn(LETS_IN, what) ? LETS_IN[what] : undefined))
     return NextResponse.json({ error: "key", question: m.ask(), keys: m.keysOf(s).map((k) => k.credentialId) }, { status: 428, headers: HEADERS });
   // but never what stops somebody
   if (what !== "unlock" && what !== "not lost" && !m.mayPay(s, key) && m.looks(s.id)) return no(429, "busy");
@@ -318,9 +318,9 @@ async function inside(req: NextRequest, s: Member, body: Body) {
     case "link": return telegramName() || imessageNumber() ? done({ code: a.linkCode(s) }) : no(404, "in no chat app");
     case "unlink": a.unlink(s); return done();
     case "sign out": {
-      m.signOut(s, key, body.everywhere === true);
+      const anew = m.signOut(s, key, body.everywhere === true);
       // this browser stays, and so does what it hears: whoever they are throwing out may try to come back
-      if (body.everywhere === true) { push().dropAll(s.id, str(body.endpoint, 1_000)); return done(); }
+      if (body.everywhere === true) { push().dropAll(s.id, str(body.endpoint, 1_000)); return answer(req, s, {}, { key: anew }); }
       const res = answer(req, undefined);
       hold(req, res, "", null);
       return res;

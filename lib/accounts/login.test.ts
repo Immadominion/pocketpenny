@@ -55,8 +55,8 @@ test("the same login opens the same account on another device, for looking only 
   later(t, 2 * DAY);
   p.m.byKey(word);
   assert.deepEqual([p.m.unlocked(s, word), p.m.unlocked(s, word, DAY)], [true, false]);
-  p.m.signOut(s, word, true);
-  assert.deepEqual([p.m.byKey(word), p.m.byKey(first), logins(s)], [s, undefined, ["x leo_test"]], "this one stays, so somebody is left to hear what the others try");
+  const here = p.m.signOut(s, word, true);
+  assert.deepEqual([p.m.byKey(here), p.m.unlocked(s, here), p.m.byKey(word), p.m.byKey(first), logins(s)], [s, true, undefined, undefined, ["x leo_test"]], "this one stays, under a new word, so somebody is left to hear what the others try");
 });
 
 test("it goes by who the app says they are, never by the username", () => {
@@ -75,6 +75,8 @@ test("an address opens an account by itself, unless Google says it is another pe
   const s = comes(p, "Leo", { ticket: p.m.names.ticket(mail()) });
   assert.equal(p.m.names.logIn(mail("g1")), s, "a code first, then Google");
   assert.throws(() => p.m.names.logIn(mail()), refused(/Google for that address/), "at work the next person gets that address, and their code");
+  p.m.names.take(s, mail(), true);
+  assert.throws(() => p.m.names.logIn(mail()), refused(/Google for that address/), "not even once they showed it by a code themselves");
   assert.equal(p.m.names.logIn(mail("g2")), undefined);
   assert.equal(p.m.names.logIn({ app: "email", name: "leo.new@example.com", uid: "g1" }), s, "Google calls them the same, with another address");
   assert.equal(p.m.names.logIn(mail()), undefined, "the old one is not theirs anymore");

@@ -182,9 +182,12 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     return accounts.find(door.chat);
   }
   /** This browser. Or everything somebody could have got hold of: every other browser, every linked chat, codes for new ones, invitations, links, payments that go by themselves, and posts that pay. */
-  function signOut(s: Member, word: string, everywhere: boolean) {
-    if (!everywhere) return keep.drop(KEY, named(KEY, word));
-    for (const [id, door] of keep.all<Door>(KEY)) if (door.chat === s.id && id !== named(KEY, word)) keep.drop(KEY, id);
+  function signOut(s: Member, word: string, everywhere: boolean): string | undefined {
+    if (!everywhere) return void keep.drop(KEY, named(KEY, word));
+    // this one goes on under a new word, in case somebody has a copy of the old one
+    const here = doorOf(s, word), anew = here && randomBytes(32).toString("base64url");
+    for (const [id, door] of keep.all<Door>(KEY)) if (door.chat === s.id) keep.drop(KEY, id);
+    if (here) keep.put(KEY, named(KEY, anew!), here);
     for (const [id] of invitesOf(s)) keep.drop(INVITE, id);
     repeats.stopAll(s);
     asks.dropLinks(s);
@@ -195,6 +198,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     delete s.me.newPosts;
     s.me.handles = handlesOf(s).map(({ here: _, ...h }) => h);
     accounts.cutOff(s);
+    return anew;
   }
 
   const mayBring = (s: Member) => !!s.me.first || (s.me.brought ?? 0) < BRINGS;

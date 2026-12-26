@@ -40,7 +40,7 @@ export function KeySheet() {
     </Sheet>
   ) : (
     <Sheet open={!!need} onClose={close} title="Show it's you">
-      <Words>{!able ? "This browser can't use your key. Open this page in Safari or Chrome." : view.unlocked ? "Once more, because this lets something new in." : "Just once on this device. Logging in shows your money, and your key moves it."}</Words>
+      <Words>{!able ? "This browser can't use your key. Open this page in Safari or Chrome." : view.unlocked ? "Once more for this one." : "Just once on this device. Logging in shows your money, and your key moves it."}</Words>
       <Why>{why}</Why>
       {able && <>
         <button type="button" disabled={busy} onClick={() => void show()} className="btn w-full"><FingerprintIcon className="h-6 w-6" />{busy ? "Waiting" : `Use ${word}`}</button>

@@ -30,8 +30,8 @@ test("signing out everywhere else ends other browsers, linked chats and codes th
   const { code } = p.accounts.linkCode(ada);
   p.m.signOut(ada, here, false);
   assert.deepEqual([p.m.byKey(here), p.m.byKey(there), p.accounts.linkedTo(7)], [undefined, ada, ada], "only this one");
-  p.m.signOut(ada, there, true);
-  assert.deepEqual([p.m.byKey(there), p.m.byKey(far), p.accounts.linkedTo(7), p.accounts.link(code, 8, "again")], [ada, undefined, undefined, null]);
+  const still = p.m.signOut(ada, there, true);
+  assert.deepEqual([p.m.byKey(still), p.m.byKey(there), p.m.byKey(far), p.accounts.linkedTo(7), p.accounts.link(code, 8, "again")], [ada, undefined, undefined, undefined, null]);
 });
 
 test("two names that look the same are one name", () => {

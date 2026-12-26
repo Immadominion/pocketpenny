@@ -111,7 +111,9 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     if (rest.length >= MOST_HANDLES) return "That's as many usernames as I can keep.";
     const login = here && opens(p), whom = login ? loginOf(p) : undefined;
     if (whom && whom !== s) return `${inWords(p)} is on another account already.`;
-    if (login) s.me.logins = [...loginsOf(s).filter((l) => !sameLogin(l, p)), loginFrom(p)];
+    // one that Google vouched for stays as it is. A code would open it to whoever gets that address next
+    const better = !p.uid && loginsOf(s).some((l) => l.uid && l.app === p.app && l.name === p.name);
+    if (login && !better) s.me.logins = [...loginsOf(s).filter((l) => !sameLogin(l, p)), loginFrom(p)];
     const before = has(p);
     if (before && before !== s) forget(before, p);
     // shown again by a link, it is still the one they signed in to themselves
