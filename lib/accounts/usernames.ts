@@ -62,7 +62,7 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     // the app itself just said that they still have it, which is as good as showing it again
     if (same) { if (Date.now() - (same.at ?? 0) > STILL_NEWS) { same.at = Date.now(); accounts.touch(s); } return; }
     const free = now && !has(now);
-    s.me.handles = handlesOf(s).flatMap((h) => (h.app === app && h.uid === uid ? (free ? [{ ...now, uid, at: Date.now() }] : []) : [h]));
+    s.me.handles = handlesOf(s).flatMap((h) => (h.app === app && h.uid === uid ? (free ? [{ ...h, ...now, at: Date.now() }] : []) : [h]));
     accounts.touch(s);
     if (free) collect(s, [{ ...now, uid }]);
   }
@@ -98,7 +98,9 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     if (rest.length >= MOST_HANDLES) return "That's as many usernames as I can keep.";
     const before = has(p);
     if (before && before !== s) forget(before, p);
-    s.me.handles = [...rest, { ...p, at: p.at ?? Date.now() }];
+    // shown again by a link, it is still the one they signed in to themselves
+    const sure = here || (!!p.uid && handlesOf(s).some((h) => h.here && h.app === p.app && h.uid === p.uid));
+    s.me.handles = [...rest, { ...p, at: p.at ?? Date.now(), ...(sure ? { here: true as const } : {}) }];
     // they can pay with a post right away, from the first X they connect
     if (here && p.app === "x" && p.uid && !s.me.posts && !s.me.noPosts) { s.me.posts = p.uid; s.me.newPosts = true; }
     accounts.touch(s);

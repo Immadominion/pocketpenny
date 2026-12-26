@@ -73,7 +73,7 @@ export function Connect() {
               const here = view.linkedIn === app, { label } = appOf(app)!;
               return <li key={app}><App app={app} title={label} words={!here ? undefined : app === "telegram" ? `${view.linked}'s chat` : "Your number"}><Press label={`${here ? "Unlink" : "Link"} ${label}`} onClick={() => open(app)}>{here ? "Linked" : "Link"}</Press></App></li>;
             })}
-            {view.x && <li><Posts penny={view.x} onConnect={() => setAt("x")} /></li>}
+            {view.x && <li><Posts penny={view.x} /></li>}
           </ul>
         </Part>
       )}
@@ -83,8 +83,8 @@ export function Connect() {
 }
 
 /** A post that pays. It is on as soon as theirs is connected, and only counts from there. */
-function Posts({ penny, onConnect }: { penny: string; onConnect(): void }) {
-  const { view, me, act } = useMine(), mine = me.handles.some((h) => h.app === "x"), on = !!me.posts;
+function Posts({ penny }: { penny: string }) {
+  const { view, me, act } = useMine(), on = !!me.posts;
   // how far it goes is their limit for everything, which is further down on this page
   const [to, setTo] = useState<number | null>(null), upTo = to ?? me.postsUpTo / 100, most = Math.floor(view.dailyLimit / 100);
   // one thing at a time goes to the server, so whatever they pick meanwhile goes right after it
@@ -105,8 +105,8 @@ function Posts({ penny, onConnect }: { penny: string; onConnect(): void }) {
   return (
     <>
       <App app="x" title={me.posts ? `@${me.posts}` : "X"} words={on ? `Up to ${usd(upTo * 100)} a day` : "Pay with a post"}>
-        {mine ? <button type="button" role="switch" aria-checked={on} aria-label="Pay with a post on X" onClick={() => void act({ do: "posts", on: !on })} className="grid h-11 shrink-0 place-items-center"><span className="switch" data-on={on}><i /></span></button>
-          : <Press label="Connect X" onClick={onConnect}>Connect</Press>}
+        {me.canPost ? <button type="button" role="switch" aria-checked={on} aria-label="Pay with a post on X" onClick={() => void act({ do: "posts", on: !on })} className="grid h-11 shrink-0 place-items-center"><span className="switch" data-on={on}><i /></span></button>
+          : <Press label="Connect X to pay with a post" onClick={() => window.location.assign("/api/in/x?you")}>Connect</Press>}
       </App>
       {on && most > 5 && <div className="ml-14"><Slide value={upTo} least={5} most={most} label="How much posts can send, in dollars" onChange={setTo} onDone={(v) => void keep(v)} /></div>}
       {on && (

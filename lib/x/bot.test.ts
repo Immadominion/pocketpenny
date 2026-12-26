@@ -116,6 +116,19 @@ test("a link that puts somebody else's X on an account does not let it spend", a
   assert.deepEqual([a.me.handles?.length, a.me.posts], [1, undefined]);
   await sees(w, posted(BO, "@heypocketpenny send $5 to @leo_test"));
   assert.deepEqual([a.account.held.length, a.account.balance], [0, 10_000]);
+  // and the switch does not pick it either, with or without one of her own
+  assert.equal(w.p.m.view(a).me.canPost, undefined);
+  assert.throws(() => w.p.m.posts(a, true), refused(/Connect your X/));
+  isOnX(w.p, a, ADA);
+  w.p.m.posts(a, false);
+  w.p.m.posts(a, true);
+  assert.equal(w.p.m.view(a).me.posts, "ada_test");
+  // her own, with a new name or shown again by a link, is still her own
+  w.p.m.names.nowCalled("x", ADA.id, "ada_new");
+  w.p.m.names.redeem(a, w.p.m.names.ticket({ app: "x", name: "ada_new", uid: ADA.id }));
+  w.p.m.posts(a, true);
+  assert.equal(w.p.m.view(a).me.posts, "ada_new");
+  w.p.m.names.leave(a, { app: "x", name: "ada_new" });
   w.p.m.names.leave(a, { app: "x", name: BO.name });
   assert.equal(comes(w.p, "Cy", { ticket: theirs() }).me.posts, undefined);
   // the same from their own browser, where they signed in to X themselves

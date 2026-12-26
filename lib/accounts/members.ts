@@ -408,11 +408,13 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   }
   /** What the X is called that may, as long as it is on their account. */
   const postsFrom = (s: Member): { posts?: string } => { const h = s.me.posts ? handlesOf(s).find((x) => x.app === "x" && x.uid === s.me.posts) : undefined; return h ? { posts: h.name } : {}; };
+  /** The X of theirs that could: only one they signed in to themselves, from here. */
+  const canPost = (s: Member) => handlesOf(s).find((h) => h.app === "x" && h.uid && h.here);
   function noPosts(s: Member) { delete s.me.posts; delete s.me.newPosts; s.me.noPosts = true; }
   /** Whether a post on X may pay from here. It is on once they connect an X (`take`), and only for that one. */
   function posts(s: Member, on: boolean) {
     accounts.hear(s);
-    const mine = handlesOf(s).find((h) => h.app === "x" && h.uid);
+    const mine = canPost(s);
     if (on && !mine) throw new No("Connect your X first.");
     if (on) { s.me.posts = mine!.uid; delete s.me.noPosts; delete s.me.newPosts; } else noPosts(s);
     accounts.touch(s);
@@ -539,7 +541,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     jar: { cents: s.account.jar, roundUp: !!s.account.roundUp }, repeats: repeats.view(s),
     me: {
       name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), practised: !!s.me.practised,
-      ...postsFrom(s), postsUpTo: postsUpTo(s), ...(s.me.posts && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
+      ...postsFrom(s), ...(canPost(s) ? { canPost: true as const } : {}), postsUpTo: postsUpTo(s), ...(s.me.posts && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
       people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...(f.given ? { given: f.given } : {}), ...foundBy(them, f.handle) }] : []; }),
     },
   });

@@ -96,7 +96,7 @@ export type Money = {
 type Job = { pay: { id: string; line: number }[]; face: boolean; via?: Via; why?: Why; said?: boolean; /** the accounts it is going to */ into?: string[]; /** it was set aside, and somebody claimed it */ claimed?: true };
 export type Passkey = { credentialId: string; publicKey: string };
 /** A username somebody showed us they have. `uid` is what that app itself calls the person for good, because a username can pass to somebody else. */
-export type Proved = Handle & { uid?: string; /** when they showed it */ at?: number };
+export type Proved = Handle & { uid?: string; /** when they showed it */ at?: number; /** they signed in over there from the browser they are signed in on here. One that came by a link never pays with a post */ here?: true };
 
 export type Me = {
   /** what they told us to call them, and what friends hear */
