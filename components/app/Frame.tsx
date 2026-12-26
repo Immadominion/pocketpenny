@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Coin, PENNYWISE } from "@/components/coin/Coin";
+import { LAST_SKY } from "@/components/sky/FirstWall";
 import { Sky } from "@/components/sky/Sky";
 import { SITE_NAME } from "@/lib/site";
 import { HomeSky } from "./HomeSky";
@@ -24,6 +25,9 @@ function Inside({ children }: { children: ReactNode }) {
   const path = usePathname(), place = usePlace(view?.me.look.sky), home = path === "/app";
   // what went wrong stays long enough to read, and no longer
   useEffect(() => { if (!problem || problem === "No connection.") return; const t = window.setTimeout(() => setProblem(null), 6_000); return () => clearTimeout(t); }, [problem, setProblem]);
+  // so that the next time their wall is sent for before we know who is there
+  const sky = view?.me.look.sky, out = !!guest;
+  useEffect(() => { try { if (sky) localStorage.setItem(LAST_SKY, sky); else if (out) localStorage.removeItem(LAST_SKY); } catch {} }, [sky, out]);
   const me = view?.me, trouble = problem && <p role="status" className="enter fixed inset-x-0 bottom-[104px] z-[70] mx-auto w-fit max-w-[calc(100vw-32px)] rounded-full bg-night px-5 py-3 text-center text-[15px] font-medium text-white shadow-[0_12px_30px_-10px_rgb(10_10_10/0.6)] sm:bottom-8">{problem}</p>;
   if (guest) return <><Welcome guest={guest} />{trouble}</>;
   if (!place || !me) return <main className="app grid place-items-center"><h1 className="sr-only">{SITE_NAME}</h1>{problem ? <p className="text-[17px] font-medium text-ink/60">{problem}</p> : <Coin look={PENNYWISE} size={64} className="enter" />}</main>;

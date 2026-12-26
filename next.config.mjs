@@ -45,7 +45,7 @@ const nextConfig = {
     const KEEP = [{ key: "Cache-Control", value: "public, max-age=604800" }];
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
-      { source: "/:path(fonts/.*|apps/.*|land/.*|people/.*|things/.*)", headers: KEEP },
+      { source: "/:path(fonts/.*|apps/.*|wall/.*|people/.*|things/.*)", headers: KEEP },
     ];
   },
 };
