@@ -93,10 +93,13 @@ until Joel opens it (`PENNYWISE_OPEN=yes`).
 - **Penny jar:** put in, take out, or keep the change of everything you send. What is in it cannot be spent until it is taken out.
 - **On repeat:** "every week" or "every month" on a payment to a friend. The first one goes now. Each one has to fit in the daily limit, because nobody is there to show their face. One that cannot go says why and tries again. Ten at once.
 
+- **Add money:** crypto today, from a wallet. Bank transfer, card, Apple Pay and Google Pay say "Coming soon", and a tap says you want to hear.
+- **XLM came in:** the app opens by itself on what came and what it is worth. One press, and it is dollars.
+
 ## First time in
 
-The real Home, dimmed, with one thing lit at a time and an arrow at it: log in, your card (name, coin, sky, Face ID), your PIN, then money, then
-the box you pay from. Doing the thing moves the light. "Skip" is always there.
+Logging in is a page of its own: a street mural of everybody, and one card to press. The card (name, coin, sky, Face ID) is made on the same wall.
+Then the real Home, dimmed, with one thing lit at a time and an arrow at it: your PIN, then money, then the box you pay from. Doing the thing moves the light. "Skip" is always there.
 
 ## Names
 
@@ -111,7 +114,7 @@ The words are read by the browser, and the page says that some do it online. His
 
 ## Small things to find
 
-- The sky is the one outside: morning, noon, dusk, night. Stars at night answer to the pointer.
+- The wall is painted for the hour outside: morning, noon, dusk, night. Or pick one: dunes, beach, snow, rain. Stars at night answer to the pointer.
 - The coins look at the pointer, and blink when you leave them alone.
 - On the front page: the one inside the @ watches you. Push a payment past the line and somebody wakes up. Pull the key, and it goes back. Type at the end, and they all cheer.
 - Hold to send: the coin rolls along and lands.
