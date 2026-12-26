@@ -104,7 +104,7 @@ function Posts({ penny }: { penny: string }) {
   const write = `https://x.com/intent/post?${new URLSearchParams({ text: `@${penny} send $5 to @` })}`;
   return (
     <>
-      <App app="x" title={me.posts ? `@${me.posts}` : "X"} words={on ? `Up to ${usd(upTo * 100)} a day` : "Pay with a post"}>
+      <App app="x" title={me.canPost ? `@${me.posts ?? me.canPost}` : "X"} words={on ? `Up to ${usd(upTo * 100)} a day` : "Pay with a post"}>
         {me.canPost ? <button type="button" role="switch" aria-checked={on} aria-label="Pay with a post on X" onClick={() => void act({ do: "posts", on: !on })} className="grid h-11 shrink-0 place-items-center"><span className="switch" data-on={on}><i /></span></button>
           : <Press label="Connect X to pay with a post" onClick={() => window.location.assign("/api/in/x?you")}>Connect</Press>}
       </App>

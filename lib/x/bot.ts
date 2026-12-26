@@ -8,7 +8,7 @@
      not go, is said in their own app and never where others can read it;
    - whoever says stop is never answered again. */
 
-import { postsUpTo, type Accounts, type Member } from "../accounts/accounts.ts";
+import { postsFrom, postsUpTo, type Accounts, type Member } from "../accounts/accounts.ts";
 import { often } from "../accounts/often.ts";
 import type { Usernames } from "../accounts/usernames.ts";
 import { cleanNote } from "../brain/read.ts";
@@ -159,7 +159,7 @@ export function createBot({ accounts, names, api, keep, me, renamed, on = () => 
     const s = names.byUid("x", p.by.id), age = now() - p.at;
     if (age > OVER) return no();
     if (!s) return no(strangers(p.by.id, now()) ? undefined : "You need a Pocketpenny first. The link's in my bio.");
-    if (s.me.posts !== p.by.id) return no("Paying with a post is off for this X. Turn it on in your Pocketpenny first.");
+    if (postsFrom(s)?.uid !== p.by.id) return no("Paying with a post is off for this X. Turn it on in your Pocketpenny first.");
     if ("no" in r) return no({
       how: `I didn't get all of that, so I sent nothing. ${TRY}`, who: `Who gets it? ${TRY}`, amount: `How much, in dollars or pennies? ${TRY}`,
       us: "That's me. Pick somebody else.", you: "That's you. Pick somebody else.", nobody: `I can't find ${r.name} on X, so I sent nothing.`,

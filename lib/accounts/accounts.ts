@@ -177,6 +177,8 @@ export const MOST_FRIENDS = 50;
 export const MOST_A_DAY: Cents = 5_000;
 /** What posts on X may send in a day, until somebody picks something else. Never more than their limit for everything. */
 export const POSTS_A_DAY: Cents = 2_000;
+/** The X whose posts can pay from this account. Asked again for every post, so nothing written down earlier is enough. */
+export const postsFrom = (s: Member): Proved | undefined => handlesOf(s).find((h) => h.app === "x" && h.here && !!h.uid && h.uid === s.me.posts);
 export const postsUpTo = (s: Member): Cents => Math.min(s.me.postsUpTo ?? POSTS_A_DAY, s.account.dailyLimit);
 /** a yes from before a restart still counts for this long, if nothing was signed yet */
 const WARM = 5 * 60_000;

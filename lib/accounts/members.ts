@@ -21,7 +21,7 @@ import { tidyLook, type Look } from "../looks.ts";
 import { eur, usd, type Cents } from "../money.ts";
 import { written, type Key } from "../pay/signing.ts";
 import type { FaceAnswer, LimitChange } from "../pay/send.ts";
-import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, postsUpTo, type Accounts, type Me, type Member } from "./accounts.ts";
+import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, postsFrom, postsUpTo, type Accounts, type Me, type Member } from "./accounts.ts";
 import { createAsks } from "./asks.ts";
 import { No } from "./no.ts";
 import { often } from "./often.ts";
@@ -147,7 +147,10 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     for (const [id] of invitesOf(s)) keep.drop(INVITE, id);
     repeats.stopAll(s);
     asks.dropLinks(s);
-    noPosts(s);
+    // whoever sat here could have signed in to an X of their own, so each has to be shown again before it can pay
+    delete s.me.posts;
+    delete s.me.newPosts;
+    s.me.handles = handlesOf(s).map(({ here: _, ...h }) => h);
     accounts.cutOff(s);
   }
 
@@ -406,17 +409,15 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     accounts.hear(s);
     if (!accounts.giveBack(s, id)) throw new No("That one isn't waiting anymore.");
   }
-  /** What the X is called that may, as long as it is on their account. */
-  const postsFrom = (s: Member): { posts?: string } => { const h = s.me.posts ? handlesOf(s).find((x) => x.app === "x" && x.uid === s.me.posts) : undefined; return h ? { posts: h.name } : {}; };
   /** The X of theirs that could: only one they signed in to themselves, from here. */
   const canPost = (s: Member) => handlesOf(s).find((h) => h.app === "x" && h.uid && h.here);
-  function noPosts(s: Member) { delete s.me.posts; delete s.me.newPosts; s.me.noPosts = true; }
   /** Whether a post on X may pay from here. It is on once they connect an X (`take`), and only for that one. */
   function posts(s: Member, on: boolean) {
     accounts.hear(s);
     const mine = canPost(s);
     if (on && !mine) throw new No("Connect your X first.");
-    if (on) { s.me.posts = mine!.uid; delete s.me.noPosts; delete s.me.newPosts; } else noPosts(s);
+    delete s.me.newPosts;
+    if (on) { s.me.posts = mine!.uid; delete s.me.noPosts; } else { delete s.me.posts; s.me.noPosts = true; }
     accounts.touch(s);
   }
   /** Up to how much a day. More than their limit for everything takes their face, over there. */
@@ -541,7 +542,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     jar: { cents: s.account.jar, roundUp: !!s.account.roundUp }, repeats: repeats.view(s),
     me: {
       name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), practised: !!s.me.practised,
-      ...postsFrom(s), ...(canPost(s) ? { canPost: true as const } : {}), postsUpTo: postsUpTo(s), ...(s.me.posts && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
+      posts: postsFrom(s)?.name, canPost: canPost(s)?.name, postsUpTo: postsUpTo(s), ...(postsFrom(s) && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
       people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...(f.given ? { given: f.given } : {}), ...foundBy(them, f.handle) }] : []; }),
     },
   });

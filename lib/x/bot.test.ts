@@ -266,6 +266,14 @@ test("signing out everywhere ends it, whoever turned it on", async () => {
   w.p.m.signOut(a, w.p.m.letIn(a), true);
   await sees(w, posted(BO, "@heypocketpenny send $20 to @leo_test"));
   assert.deepEqual([a.me.posts, a.account.held.length, a.account.balance], [undefined, 0, 10_000]);
+  // that X is still in the list, but the switch does not take it up again. Hers does, once she signs in to it
+  assert.throws(() => w.p.m.posts(a, true), refused(/Connect your X/));
+  isOnX(w.p, a, ADA);
+  assert.equal(w.p.m.view(a).me.posts, "ada_test");
+  // whatever is written down, only an X that was shown from here pays
+  a.me.posts = BO.id;
+  await sees(w, posted(BO, "@heypocketpenny send $20 to @leo_test"));
+  assert.equal(a.account.held.length, 0);
 });
 
 test("what an edit took back is not paid, even when X shows both", async () => {
