@@ -97,7 +97,7 @@ function Balance() {
         <h2 className="money-much"><span className="sr-only">You have </span>{hidden ? <span className="amount"><Sign /><span aria-label="hidden" className="tracking-[0.04em]">••••</span></span> : <Amount cents={shown} />}</h2>
         <div className="flex min-h-[28px] flex-wrap items-center gap-x-3 gap-y-1.5 text-[16px] font-medium">
           {view.swap && <button type="button" data-swap onClick={() => open("swap")} className="chip press">{view.swap.much} XLM<SwapIcon className="h-4 w-4" /><P cents={view.swap.cents} /></button>}
-          <span className="tabular-nums">{!hidden && <b className="mr-3 font-bold">{usdExact(shown)}{euros > 0 && ` and ${eur(euros)}`}</b>}<span className="opacity-80">{REAL ? RATE : `${RATE}, practice money`}</span></span>
+          <span className="tabular-nums">{!hidden && <b className="mr-3 font-bold">{usdExact(shown)}{euros > 0 && ` and ${eur(euros)}`}</b>}<span className="opacity-80">{REAL ? RATE : <><span className="max-sm:hidden">{RATE}, </span>practice money</>}</span></span>
         </div>
         <Someone ref={body} look={me.look} size="var(--me)" className="money-me" />
       </Sky> : <div className="money-sky" />}

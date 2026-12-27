@@ -86,7 +86,7 @@ export function SendSheet() {
         : <MuchStep key={whoName(draft!.who!)} draft={draft!} busy={busy} why={why} setWhy={setWhy} onGo={readBack} onBack={(d) => { setWhy(null); setDraft({ ...d, who: undefined }); }} />)}
       {legs && (
         // one road for both, so the money that rolled across is still there when it lands
-        <div ref={stage} tabIndex={-1} className="pt-4 outline-none">
+        <div ref={stage} tabIndex={-1} className="pt-8 outline-none sm:pt-4">
           {check ? <ReadBack legs={legs} /> : <Went lines={lines!} legs={legs} held={view.held} />}
           <Trip mine={me.look} legs={legs} done={!check} road={road} />
           {check ? (
@@ -238,7 +238,7 @@ function ReadBack({ legs }: { legs: Leg[] }) {
   const who = l.to ? inWords(l.to) : l.out ? "your own wallet" : list(legs.map((x) => (same ? x.name : `${x.name} ${pennies(x.cents)}`)));
   return (
     <div className="enter px-8 text-center">
-      <Amount cents={l.coin ? l.eurCents! : total} euros={!!l.coin} className="text-[76px]" />
+      <Amount cents={l.coin ? l.eurCents! : total} euros={!!l.coin} className="text-[clamp(50px,15vw,76px)]" />
       <p className="mx-auto mt-2 max-w-[34ch] break-words text-[21px] font-bold leading-snug tracking-[-0.02em]">to {who}{l.note && !l.out ? ` for ${l.note}` : ""}</p>
       <p className="mx-auto mt-1.5 max-w-[42ch] text-balance text-[16px] leading-snug text-ink/60">
         {l.to ? `It stays in your account until they log in as ${shown(l.to)}. You can call it back any time before that.`
