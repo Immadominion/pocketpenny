@@ -94,13 +94,12 @@ npm test          # 554 tests
 ## How it works
 
 ```mermaid
-flowchart LR
-  You["The web app, a chat<br/>or a post on X"] --> Brain["Reads the words<br/>lib/brain"]
-  Brain --> Accounts["People, PINs, money that waits<br/>lib/accounts"]
-  Accounts --> Pay["The only part that knows Stellar<br/>lib/pay"]
-  Pay --> Yours["Your smart account<br/>owned by your passkey"]
-  Yours --> Limit{"Under the daily limit?"}
-  Limit -- yes --> Theirs["Their smart account"]
+flowchart TB
+  You["The app, a chat or a post on X"] --> Brain["Reads the words · lib/brain"]
+  Brain --> Accounts["People, PINs, money that waits · lib/accounts"]
+  Accounts --> Pay["The only part that knows Stellar · lib/pay"]
+  Pay --> Limit{"Under your<br/>daily limit?"}
+  Limit -- yes --> Theirs["From your smart account to theirs"]
   Limit -- no --> Face["Your face or finger"] --> Theirs
 ```
 
