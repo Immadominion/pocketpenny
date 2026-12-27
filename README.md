@@ -24,10 +24,10 @@ Open http://localhost:5210 in Chrome or Safari, on a computer or phone that has 
 
 Then send some to an email address, and open the link it gives you in another browser. On your own machine the six-number code for an email is printed in the terminal, so there is nothing to set up. Logging in with X, Discord, Google and the others is on once each has its two keys. `.env.example` says where they come from.
 
-To see all of it without a second person, made-up people do it, with somebody trying to break in:
+No Touch ID, Face ID or passkey at hand? Or no second person? Then made-up people do all of it for you, with somebody trying to break in:
 
 ```bash
-npm run people    # about five minutes. Needs the build, and prints what held and what did not
+npm run people    # about six minutes. Needs the build, and prints what held and what did not
 npm test          # 552 tests: what it understands, limits, repeats, bad networks, restarts
 ```
 
@@ -81,6 +81,29 @@ The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. No
 
 **It is online with real money since 26 December 2026.** That evening the first account was opened and [the first $2 came in](https://stellar.expert/explorer/public/tx/77596431c252bafc72fd8cd42595ec8fae1507fe297ad3c34b6d06201bd9313d). On 27 December [$1 of it went into savings](https://stellar.expert/explorer/public/tx/bfd010665862522f9ae4c5cde7db7ef6499f9a1973bd349d5acc3da54ea6eaee), on Blend, and the first post on X was paid by [Penny's answer to it](https://x.com/heypocketpenny/status/2137040374422278570): 10 pennies wait there for somebody who has not come in yet. So nobody has received money from somebody else with it yet. To look around, run the practice version above: the real one lets in who is invited, or who has money waiting. The market trade was tried on a copy of the real network's state and in a dry run on the real network. Nobody outside has checked the contracts.
 
+## Check it on the network
+
+On the real one:
+
+| What | Where |
+|---|---|
+| The first $2 came in, 26 December | [`77596431…313d`](https://stellar.expert/explorer/public/tx/77596431c252bafc72fd8cd42595ec8fae1507fe297ad3c34b6d06201bd9313d) |
+| $1 of it put into savings with a passkey, 27 December | [`bfd01066…eaee`](https://stellar.expert/explorer/public/tx/bfd010665862522f9ae4c5cde7db7ef6499f9a1973bd349d5acc3da54ea6eaee) |
+| The daily limit every account has, by OpenZeppelin | [`CDB2CVES…CY3UG`](https://stellar.expert/explorer/public/contract/CDB2CVES2QMAL73US4EEAM43B4V3MBEP4K6I2UM7XZ25O4GGQE5CY3UG) |
+| The passkey checker, by OpenZeppelin | [`CB7HENHJ…Q5YR`](https://stellar.expert/explorer/public/contract/CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR) |
+
+On the test network, from one run of `npm run people` on 25 December. Everybody in it is made up:
+
+| What | Where |
+|---|---|
+| $5 waited for a username on X, and went to whoever showed it was theirs, on a pretend X | [`b6361900…798a`](https://stellar.expert/explorer/testnet/tx/b636190008e64786b4a85a2f68c5262f7e60cd17ddf20c662722be62952b798a) |
+| "send ben 10 for dinner", then "yes". $10 leaves Ada, €9.33 reaches Ben | [`e3877346…dc95`](https://stellar.expert/explorer/testnet/tx/e3877346f8ae309e8be2c1d651d0cba1720ac67da20265ac94694b43a743dc95) |
+| $8 more, over Ada's limit for the day, approved with her passkey | [`5b840364…07a4`](https://stellar.expert/explorer/testnet/tx/5b840364839b58e165dd5cdf8bd1294337abe24873daa05e72b5ba2f1b2007a4) |
+| $3, with the server stopped in the middle. The next one finished it, once | [`9f2b0c2d…2d47`](https://stellar.expert/explorer/testnet/tx/9f2b0c2d6400464a78995f51b0df9b83a48ed742a3bf5ce5441ef2d16baa2d47) |
+| A yes that would pass $50 in a day, refused by the network. From the first prototype, 23 December | [`e2bc22f5…37f0`](https://stellar.expert/explorer/testnet/tx/e2bc22f5f0f9a3cd422ff924d550e38d3d35aba2ce4d7f0cde833d752a6837f0) |
+| Our own key tries to raise a limit. Refused. Same prototype | [`22bdeefe…64f1`](https://stellar.expert/explorer/testnet/tx/22bdeefe9a252050cb9b225a813ea387e12f2aba27d16f38eb8faf695dfb64f1) |
+| The contract that trades dollars for euros in those payments | [`CC57G2OF…SS2F`](https://stellar.expert/explorer/testnet/contract/CC57G2OFVLG7QDIIREMR24YI54HEAEZ6AJEYMHI2MTCGJQTWW3Z3SS2F) |
+
 ## What is not done
 
 - **Claiming was only tested against pretend sign-in pages and a pretend mailbox**, for X, Discord, GitHub, Google and email. Logging in with the real Google, and connecting a real X, work. Twitch and Reddit are written and were only tested in code.
@@ -95,7 +118,7 @@ The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. No
 - **Rounding up, saving every week and saving a share put money away by themselves. Making it earn does not**: that takes the key each time.
 - **The PIN stops at our server.** The network knows the daily limit and not the PIN. Whoever breaks into our server gets past it, up to that limit for each person.
 - Whoever has your login can turn your PIN off with five wrong tries. They cannot pay. You need your key to pick another.
-- Passkeys were tested with keys made in code, not yet with a face on a phone. Voice notes were tested with a pretend microphone.
+- Passkeys work with Touch ID on a Mac, and were otherwise tested with keys made in code, not yet with a face on a phone. Voice notes were tested with a pretend microphone.
 - In practice, euros are a coin of our own, sold by a desk of our own, because almost nobody sells euros on the test network.
 - Paying starts from dollars. Euros can be kept or taken out, not sent on.
 - For the seconds it takes to carry money in, it is at an address whose key our server has.

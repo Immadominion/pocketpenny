@@ -38,6 +38,7 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
+    "axios": "1.22.0",
     "postcss": "^8.5.35"
   },
   "type": "module"

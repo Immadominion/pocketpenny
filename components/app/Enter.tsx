@@ -164,7 +164,7 @@ export function Prove({ apps, only, now, at, door, leave, onDone }: { apps: AppI
         <>
           {ways?.google && !door && <Google busy={busy} onClick={() => void go("email")} />}
           {ways?.google && ways.code && !door && <p className="py-0.5 text-center text-[15px] opacity-80">or a code in your mail</p>}
-          {ways?.code && <><input className="field text-ink" type="email" inputMode="email" autoComplete="email" readOnly={!!known} aria-label="Your email address" placeholder="you@example.com" value={mail} onChange={(e) => { setMail(e.target.value); setWhy(null); }} />
+          {ways?.code && <><input autoFocus={now === "email" && (door || !ways.google)} className="field text-ink" type="email" inputMode="email" autoComplete="email" readOnly={!!known} aria-label="Your email address" placeholder="you@example.com" value={mail} onChange={(e) => { setMail(e.target.value); setWhy(null); }} />
           <button type="submit" disabled={busy || !mail} className="btn"><AppMark app="email" size={24} />{busy ? "Sending" : "Send me a code"}</button></>}
           {ways && !ways.google && !ways.code && <p className="text-center text-[16px]">Email isn&apos;t on yet.</p>}
         </>
