@@ -30,11 +30,12 @@ export function tooMany(req: NextRequest): boolean {
   const who = whoIsAsking(req.headers);
   return who ? known(who) : unknown("");
 }
-const newcomers = often(30, 86_400_000);
-/** Every account costs us something, so one address opens so many a day. A phone company can have a lot of people behind one. */
-export function tooManyNew(req: NextRequest): boolean {
-  const who = whoIsAsking(req.headers);
-  return !!who && newcomers(who);
+const newcomers = often(30, 86_400_000), strangers = often(100, 86_400_000);
+/** Every account costs us something, so one address opens so many a day. A phone company can have a lot of people behind one.
+    `full` only looks. `count` is for once an account was opened, so a try that went wrong takes nobody's place. */
+export function newHere(req: NextRequest) {
+  const who = whoIsAsking(req.headers), of = who ? newcomers : strangers;
+  return { full: of.full(who ?? ""), count: () => void of(who ?? "") };
 }
 export const asker = (req: NextRequest) => whoIsAsking(req.headers) ?? "";
 
