@@ -2,7 +2,7 @@
 
 If you know their @, you can pay them.
 
-You type "@jamie 20 for dinner", say yes, and the money waits for Jamie. Jamie does not need an account first. They log in with that same username, make a passkey with their face, and the money is theirs.
+You pick @jamie, type 2,000 pennies, which is $20, say yes, and the money waits for Jamie. Jamie does not need an account first. They log in with that same username, make a passkey with their face, and the money is theirs.
 
 It is a web app, for people who already have each other in a chat and never have each other's bank details.
 
@@ -13,10 +13,10 @@ Built for Stellar Hacks: Full Orbit.
 You need Node 22.18 or newer.
 
 ```bash
-npm install
-npm run build
-npm start
+npm install && npm run demo
 ```
+
+`demo` builds it and starts it. Later, `npm start` is enough.
 
 That is practice: real accounts and real transactions, on Stellar's test network, where money is free. No keys and no settings are needed. The first start takes about a minute, because it puts up the desk that sells practice euros.
 
@@ -27,8 +27,8 @@ Then send some to an email address, and open the link it gives you in another br
 To see all of it without a second person, made-up people do it, with somebody trying to break in:
 
 ```bash
-npm run people    # about four minutes. Needs the build, and prints what held and what did not
-npm test          # 511 tests: what it understands, limits, repeats, bad networks, restarts
+npm run people    # about five minutes. Needs the build, and prints what held and what did not
+npm test          # 552 tests: what it understands, limits, repeats, bad networks, restarts
 ```
 
 The contracts have tests of their own (`cd contracts && cargo test`). The market contract also has some that run it against a copy of the real network (`cd contracts/market-fork && cargo test`).
@@ -79,19 +79,19 @@ How the web app goes, screen by screen: `FLOW.md`. Why each part is the way it i
 
 The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. Nothing of ours has to be put up first, so it opens with 13 XLM. Everything but the euro market is the same as in practice. Paying somebody in euros is off until `NEXT_PUBLIC_EUROS=yes`, because that market costs about 18 XLM to put up.
 
-**It is online with real money since 26 December 2026.** That evening the first account was opened and the first $2 came in. Nobody has paid anybody with it yet. The market trade was tried on a copy of the real network's state and in a dry run on the real network. Nobody outside has checked the contracts.
+**It is online with real money since 26 December 2026.** That evening the first account was opened and [the first $2 came in](https://stellar.expert/explorer/public/tx/77596431c252bafc72fd8cd42595ec8fae1507fe297ad3c34b6d06201bd9313d). On 27 December [$1 of it went into savings](https://stellar.expert/explorer/public/tx/bfd010665862522f9ae4c5cde7db7ef6499f9a1973bd349d5acc3da54ea6eaee), on Blend, and the first post on X was paid by [Penny's answer to it](https://x.com/heypocketpenny/status/2137040374422278570): 10 pennies wait there for somebody who has not come in yet. So nobody has received money from somebody else with it yet. To look around, run the practice version above: the real one lets in who is invited, or who has money waiting. The market trade was tried on a copy of the real network's state and in a dry run on the real network. Nobody outside has checked the contracts.
 
 ## What is not done
 
-- **Claiming was only tested against pretend sign-in pages and a pretend mailbox**, for X, Discord, GitHub, Google and email. Twitch and Reddit are written and were only tested in code.
+- **Claiming was only tested against pretend sign-in pages and a pretend mailbox**, for X, Discord, GitHub, Google and email. Logging in with the real Google, and connecting a real X, work. Twitch and Reddit are written and were only tested in code.
 - **Usernames on WhatsApp, Instagram, TikTok, Snapchat, iMessage and Messenger are shown and cannot be paid yet.** Each needs a way for its people to show that a username is theirs.
 - The Telegram bot answers in the real Telegram. **Claiming and paying there, groups included, were only tested against a pretend Telegram.**
-- **iMessage was only tested against a pretend Sendblue**, who would carry the texts.
-- **Paying with a post was only tested against a pretend X.** Penny has an account there, and it is not connected yet. She cannot see posts of people whose account is protected.
+- **iMessage is connected to the real Sendblue**, who carries the texts. Paying there was only tested against a pretend one.
+- **Paying with a post works on the real X since 27 December**, for money that waits. Everything else about it was tested against a pretend X. She cannot see posts of people whose account is protected.
 - **Notifications were never sent to a real phone.** What goes into them, and who gets them, is tested in code. An iPhone only allows them for a site that is on its home screen.
 - **Bank transfer, card, Apple Pay and Google Pay are on the Add money page as "Coming soon", and nothing is behind them yet** but a button to be told. Each needs a company and a licensed partner. Today money comes in from a crypto wallet, and goes out to one.
 - **Swapping a coin was tested with money on the test network**, and on the real one only its price was read. Mail about a coin that came in is written, and goes out once the app has an address of its own to send from. Until then the app and its notifications say it.
-- **Earning was tested with money on the test network, against a pool of our own** that answers the way Blend does. On the real network a deposit and a withdrawal were only simulated. Somebody's dollars come back only as far as the pool has free ones: when nearly all of them are borrowed, they wait. The pool we use is the newer copy of the one that was audited.
+- **Earning was tested with money on the test network, against a pool of our own** that answers the way Blend does. On the real network one deposit was made. Taking it out again was only simulated. Somebody's dollars come back only as far as the pool has free ones: when nearly all of them are borrowed, they wait. The pool we use is the newer copy of the one that was audited.
 - **Rounding up, saving every week and saving a share put money away by themselves. Making it earn does not**: that takes the key each time.
 - **The PIN stops at our server.** The network knows the daily limit and not the PIN. Whoever breaks into our server gets past it, up to that limit for each person.
 - Whoever has your login can turn your PIN off with five wrong tries. They cannot pay. You need your key to pick another.
@@ -123,6 +123,10 @@ npm run check -- https://your-address
 - Nothing you see. The front page, the people on it, the web app, the chats, claiming, the payments and the contracts were made during the hackathon.
 - The first versions of the front page, in this history until 25 December, had a bridge and a van adapted from Plinth, a site by the same maker from July 2026. They are gone.
 - The account, the spending limit and the two key checkers are OpenZeppelin's, unchanged. The Stellar Development Foundation put them on the network for anybody to use, and we use those.
+
+## Licence
+
+The code is under the GNU AGPL, version 3: `LICENSE`. Use it, change it, run it, and share your changes the same way. The name Pocketpenny, Penny herself, the drawings and the photos are not part of that.
 
 ## Credits
 

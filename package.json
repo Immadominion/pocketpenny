@@ -1,6 +1,7 @@
 {
   "name": "pocketpenny",
   "private": true,
+  "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "description": "A contact you text to send money.",
   "scripts": {
@@ -9,6 +10,7 @@
     "dev": "next dev -p 5210",
     "prebuild": "node scripts/fonts.mjs --if-you-can",
     "build": "next build",
+    "demo": "npm run build && npm start",
     "start": "next start -p ${PORT:-5210}",
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-timeout=15000 'lib/**/*.test.ts'",

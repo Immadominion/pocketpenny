@@ -99,7 +99,7 @@ What that costs: the sender could take the money out in the meantime with their 
 
 ## 7. Limits
 
-At most $200 to one person at a time. A penny is the least, because Joel wants to try it with pennies. It costs us more than it carries, so there are at most 50 payments a day per person. 25 people (`PENNYWISE_MOST_PEOPLE`), and five invited by any one person except the first. Ten payments waiting for people at once, and all of them have to fit in the daily limit. After money has been carried in from a door 20 times in a day, the next waits for an hour. We pay the fees, so without these one member could send cents in circles until nobody's payment has a fee left.
+At most $200 to one person at a time. A penny is the least, because somebody who wants to try it should risk a cent. It costs us more than it carries, so there are at most 50 payments a day per person. 25 people (`PENNYWISE_MOST_PEOPLE`), and five invited by any one person except the first. Ten payments waiting for people at once, and all of them have to fit in the daily limit. After money has been carried in from a door 20 times in a day, the next waits for an hour. We pay the fees, so without these one member could send cents in circles until nobody's payment has a fee left.
 
 ## 8. What it costs to run
 
@@ -138,7 +138,7 @@ Two things it cannot tell apart or avoid: a forwarded iMessage looks typed, and 
 
 **A post on X** is the order and the yes in one, and everybody can read it. That makes it the riskiest way to pay, so it has the least room:
 
-- **On as soon as they connect an X**, because Joel wants it to work without looking for a switch, and only for that one. Home says so until they press "Got it". It only comes on when they signed in to X from this very browser. Somebody else can sign in to an X of their own and pass the link on, so a link asks "is this yours?" first, and an X that came by one never pays, not even with the switch. The switch says which X it listens to. What that costs: whoever gets into their X can post up to that amount a day. We go by the number X gives an account, not its name, because names change hands. Taking the account off ends it, and once they turned it off, it stays off.
+- **On as soon as they connect an X**, because nobody looks for a switch, and only for that one. Home says so until they press "Got it". It only comes on when they signed in to X from this very browser. Somebody else can sign in to an X of their own and pass the link on, so a link asks "is this yours?" first, and an X that came by one never pays, not even with the switch. The switch says which X it listens to. What that costs: whoever gets into their X can post up to that amount a day. We go by the number X gives an account, not its name, because names change hands. Taking the account off ends it, and once they turned it off, it stays off.
 - **$20 a day to start with.** They can pick another amount on the You page. It never goes past their limit for everything, which only their face can raise.
 - **All of it has to be understood.** It has to begin with our name and a word like "send", then one person and one amount with a dollar sign or a unit. "send 5", two people, "$5k", a question, "tomorrow", a second sentence: nothing is sent, and it asks again. What it was for is a few plain words: a number, a comma, or a word like "cancel", "if" or "next" in there, and nothing is sent. In a reply, X puts names in front that nobody typed, so only what they typed counts.
 - **Once per post, edits included.** A payment is named after the first version of a post. An edit can put a wrong order right, but never pay again. Only the newest version counts. If X does not say whether a post was edited, it pays nobody.
@@ -256,7 +256,7 @@ Until now it could send, receive and keep. A bank app does more, so we went thro
 
 **The warning has to arrive, and stopping it has to work.** Each browser hears all the news for itself, so a stolen login cannot collect it before the owner's phone does. A browser with only a login may ask for little a minute, and showing the key or stopping the three days never waits for that. Any use of a key ends the three days: a payment, a new limit, a new key, signing out everywhere.
 
-**A PIN for every day, the key for the rest.** Joel: a fingerprint is not the key to your money at a bank, a PIN is. So a payment up to the daily limit takes a login and six numbers, on any device. This gives our server nothing new: its key could always move that much on a yes, and the network holds it to the limit. What changed is what the server wants to see before it calls something a yes. Before, that was a key shown in that browser once, however long ago. Now it is the PIN from the last ten minutes, so an open laptop pays nobody.
+**A PIN for every day, the key for the rest.** At a bank a fingerprint is not the key to your money, a PIN is. So a payment up to the daily limit takes a login and six numbers, on any device. This gives our server nothing new: its key could always move that much on a yes, and the network holds it to the limit. What changed is what the server wants to see before it calls something a yes. Before, that was a key shown in that browser once, however long ago. Now it is the PIN from the last ten minutes, so an open laptop pays nobody.
 
 **What takes the PIN from the last ten minutes is what sends money away.** Getting a payment ready, asking, naming a friend and saving go on where the key was shown or the PIN was right before. Otherwise it would come up while somebody is still typing, and not after the button. In a browser that has only a login, it comes before the payment is read back: a stolen login could swap the payment that waits, and the owner might say yes to it in a chat. A payment that repeats takes the key and the PIN.
 
@@ -270,11 +270,11 @@ Until now it could send, receive and keep. A bank app does more, so we went thro
 
 **Chats and posts take no PIN.** Typed in a chat it would stay there to be read. Linking one takes the key.
 
-**The one way a login pays by itself is a post on X.** Joel wants that on from the start, at $20 a day at most. So whoever gets into somebody's X can post as them, up to that. Their own page turns it off or lowers it, and both ask for the key.
+**The one way a login pays by itself is a post on X.** It is on from the start, at $20 a day at most. So whoever gets into somebody's X can post as them, up to that. Their own page turns it off or lowers it, and both ask for the key.
 
 **Looked at and left out:** a key of ours that could bring in a new passkey. It would get everybody's money back, and it would mean that whoever breaks into our server has everybody's money.
 
-**Money is counted in pennies.** Joel: "what I see is $2 on my portfolio, instead of pocket sign 200". So there is one unit, one sign, and one line that says what it is worth, "100 pennies = $1", wherever somebody meets it first: under the balance, under an amount while it is typed, on a pay link and on a claim. A plain number means pennies everywhere, because the same number meaning one thing in the app and another in a post would cost somebody money. Whoever forgets and types 20 for twenty dollars sends too little, never too much. From 100 pennies on, sentences say both.
+**Money is counted in pennies.** An app that says pennies and shows "$2" has two moneys in it. So there is one unit, one sign, and one line that says what it is worth, "100 pennies = $1", wherever somebody meets it first: under the balance, under an amount while it is typed, on a pay link and on a claim. A plain number means pennies everywhere, because the same number meaning one thing in the app and another in a post would cost somebody money. Whoever forgets and types 20 for twenty dollars sends too little, never too much. From 100 pennies on, sentences say both.
 
 **What stays in dollars:** money that comes in from outside or goes back out, because the other side counts in them, and the limits.
 

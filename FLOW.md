@@ -9,12 +9,12 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
 
 | From | We take | We change | We leave |
 |---|---|---|---|
-| Joel's Pinterest: profile cards (sky cover, face cut into its edge, three small numbers, one chunky button) | the card is the person: yours, theirs, and the one on the envelope | the face is our coin, the cover is a sky you pick | badges, followers, fake counts |
-| Joel's X folder: "You might want to tap everything", Brett's dial, Adi's labels, the button that becomes the next step | big numbers with quiet cents, ticks on the limit, soft labels for what it was for, one button that turns into the next thing | one accent, our own type | grids of identical boxes |
+| Pinterest: profile cards (sky cover, face cut into its edge, three small numbers, one chunky button) | the card is the person: yours, theirs, and the one on the envelope | the face is our coin, the cover is a sky you pick | badges, followers, fake counts |
+| X: "You might want to tap everything", Brett's dial, Adi's labels, the button that becomes the next step | big numbers with quiet cents, ticks on the limit, soft labels for what it was for, one button that turns into the next thing | one accent, our own type | grids of identical boxes |
 | family.co | little characters around the words, short plain lines, things that move when touched | the characters are coins | phones in frames |
 | Pinterest: voice notes | round stop, play with seconds, a wave, then the words | it hangs on a payment, and sorts it | ums and ahs left in grey |
 | Pinterest: envelopes | the letter comes up out of it and the money is on the letter | the wax seal is the sender's own coin | confetti for its own sake |
-| Coach marks (Discord, Asana) and how Joel does it | the real screen, dimmed, one thing lit, few words, an arrow | you do the thing, there is no "Next" | step counts, welcome pages |
+| Coach marks (Discord, Asana) | the real screen, dimmed, one thing lit, few words, an arrow | you do the thing, there is no "Next" | step counts, welcome pages |
 | Scrim (bought by Chimoney, 2023) | money sent to a social handle | nobody holds it while it waits | their look |
 
 ## The places
@@ -77,7 +77,7 @@ account there. Home has a row that leads here until the first one is connected.
 ## Getting in without money waiting
 
 Practice is open to everybody, up to the most people there may be. With real money it takes an invitation or money that is waiting for you,
-until Joel opens it (`PENNYWISE_OPEN=yes`).
+until whoever runs it opens it (`PENNYWISE_OPEN=yes`).
 
 ## Asking
 
