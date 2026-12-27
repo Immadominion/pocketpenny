@@ -18,10 +18,6 @@ type Answer = View & {
   /** where they show who they are, or that a code is in their mail */
   go?: string; sent?: true;
 };
-/** A text of theirs. The key goes along, so the server knows it when it comes twice.
-    So does the payment that was on the screen, so a yes sent again can never mean a newer one. */
-export type Text = { text: string; key: string; seen?: string };
-
 class Failed extends Error {
   status: number;
   /** what we say about it, when it is for the person to read */
@@ -80,21 +76,15 @@ async function ask(body?: Body, watch = false): Promise<Answer | Stranger> {
     headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...Object.fromEntries(HEADERS.flatMap(([header, get]) => { const v = get(); return v ? [[header, v]] : []; })) },
     ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     // a face, or an address of their own, can take a while. Anything else is quick or lost.
-    signal: AbortSignal.timeout(body?.do.startsWith("face") || ["add", "swap", "limit", "add key"].includes(body?.do ?? "") ? 180_000 : 30_000),
+    signal: AbortSignal.timeout(body?.do.startsWith("face") || ["add", "swap", "limit", "add key", "earn", "unsave"].includes(body?.do ?? "") ? 180_000 : 30_000),
   });
   if (res.status === 428) throw new Failed(428, undefined, await res.json());
   if (!res.ok) throw new Failed(res.status, res.status === 422 ? (await res.json()).error : undefined);
   return res.json();
 }
 
-const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-const has = (view: View, t: Text) => view.lines.some((l) => l.kind === "text" && l.key === t.key);
-
 /** Why Penny's own account on X was not connected. Only whoever runs this sees these. */
 const NOT: Record<string, string> = { penny: "X didn't let Penny in. Try once more.", person: "That's a person's account. Sign in on X as Penny first.", key: "That took too long. Try once more." };
-
-/** Long enough to see that it is thinking, short enough not to wait for it. */
-const TYPING = 320;
 
 /** The account, live. The server holds the truth; this shows it and passes on what you do. */
 export function usePennywise() {
@@ -103,10 +93,6 @@ export function usePennywise() {
   const [guest, setGuest] = useState<Guest | null>(null);
   /** they are waiting for money to come in */
   const [watching, setWatching] = useState(false);
-  /** a text on its way, shown before the answer comes back */
-  const [ghost, setGhost] = useState<Omit<Text, "key"> & { key?: string } | null>(null);
-  /** texts that did not go. They stay on the screen until they do. */
-  const [unsent, setUnsent] = useState<Text[]>([]);
   /** somebody is looking at the code, waiting for the other phone */
   const [linking, setLinking] = useState(false);
   const [face, setFace] = useState(false);
@@ -120,8 +106,6 @@ export function usePennywise() {
     if ("guest" in next) { setGuest(next.guest); return setView(null); }
     setGuest(null);
     setView(next);
-    // it did arrive: only the answer was lost
-    setUnsent((all) => (all.some((t) => has(next, t)) ? all.filter((t) => !has(next, t)) : all));
   }, []);
 
   const refresh = useCallback(async () => {
@@ -202,12 +186,11 @@ export function usePennywise() {
   }, []);
 
   /** `onNo` is told what we say instead of a notice, where there is a better place for it. */
-  const act = useCallback(async (body: Body, shown?: { text: string; key?: string }, onNo?: (why: string) => void): Promise<Answer | null> => {
+  const act = useCallback(async (body: Body, onNo?: (why: string) => void): Promise<Answer | null> => {
     if (busy.current) return null;
     busy.current = true;
-    if (shown) setGhost(shown);
     try {
-      const [next] = await Promise.all([through(body), new Promise((r) => setTimeout(r, shown ? TYPING : 0))]);
+      const next = await through(body);
       // their PIN may be off since
       if (!next) { window.setTimeout(() => void refresh()); return null; }
       show(next);
@@ -221,22 +204,14 @@ export function usePennywise() {
       return null;
     } finally {
       busy.current = false;
-      setGhost(null);
     }
   }, [show, through, refresh]);
 
-  // the payment on the screen goes along, so a yes can only be for that one
-  const seen = view?.waiting?.id;
-  const resend = useCallback(async (mine: Text) => {
-    if (await act({ do: "text", ...mine }, mine)) return setUnsent((all) => all.filter((t) => t.key !== mine.key));
-    setUnsent((all) => (all.some((t) => t.key === mine.key) ? all : [...all, mine]));
-  }, [act]);
-  const send = useCallback((text: string) => resend({ text, key: newKey(), seen }), [resend, seen]);
   const link = useCallback(async () => (await act({ do: "link" }))?.code ?? null, [act]);
   const unlink = useCallback(() => act({ do: "unlink" }), [act]);
-  const tap = useCallback((does: "yes" | "no", id: string) => act({ do: does, id }, { text: does === "yes" ? "Yes" : "Not now" }), [act]);
+  const tap = useCallback((does: "yes" | "no", id: string) => act({ do: does, id }), [act]);
   /** Reads it back: nothing moves until that is approved. */
-  const pay = useCallback((to: Handle | { person: string }, cents: number, note: string | undefined, onNo: (why: string) => void, more: { ask?: string; every?: Every } = {}) => act({ do: "pay", to, cents, ...(note ? { note } : {}), ...more }, undefined, onNo), [act]);
+  const pay = useCallback((to: Handle | { person: string }, cents: number, note: string | undefined, onNo: (why: string) => void, more: { ask?: string; every?: Every } = {}) => act({ do: "pay", to, cents, ...(note ? { note } : {}), ...more }, onNo), [act]);
   const callBack = useCallback((id: string) => act({ do: "call back", id }), [act]);
   const setLook = useCallback((look: Look) => act({ do: "look", look }), [act]);
   /** What a payment was for. The sound goes on its own, because it is so much bigger than the words. */
@@ -250,13 +225,17 @@ export function usePennywise() {
     } catch { setProblem("The sound didn't save. Your words did."); }
     return kept;
   }, [act, refresh]);
-  const setLimit = useCallback(async (cents: number) => {
-    if (!canUseFace()) return setProblem("This browser has no Face ID or passkeys. Change your limit on your phone.");
-    const asked = await act({ do: "limit", cents });
-    if (!asked?.prove) return;
-    try { await act({ do: "limit", cents, answer: (await showPasskey(asked.prove, asked.credentialId!)).answer }); }
-    catch { setProblem("Face ID didn't finish. Your limit stays as it was."); }
+  /** Something only their passkey can do. The server says what it has to answer, when it takes that at all. Null: it did not happen. */
+  const sign = useCallback(async (body: Body, onNo?: (why: string) => void): Promise<Answer | null> => {
+    const no = onNo ?? setProblem, asked = await act(body, onNo);
+    if (!asked?.prove) return asked;
+    if (!canUseFace()) { no("This browser has no Face ID or passkeys. Open this on your phone."); return null; }
+    let answer: Shown["answer"];
+    try { answer = (await showPasskey(asked.prove, asked.credentialId!)).answer; }
+    catch { no("That didn't finish. Nothing changed."); return null; }
+    return act({ ...body, answer }, onNo);
   }, [act]);
+  const setLimit = useCallback((cents: number) => sign({ do: "limit", cents }), [sign]);
 
   /** One more passkey, on the device in front of them, and what one they have has to answer to let it in. */
   const makeKey = useCallback(async () => {
@@ -293,6 +272,6 @@ export function usePennywise() {
     return null;
   }, [act]);
 
-  return { view, guest, act, refresh, pay, callBack, setLook, say, setProblem, setWatching, ghost, unsent, face, problem, send, resend, tap, useFace, setLimit, makeKey, letIn, need, link, unlink, setLinking };
+  return { view, guest, act, refresh, pay, callBack, setLook, say, setProblem, setWatching, face, problem, tap, useFace, sign, setLimit, makeKey, letIn, need, link, unlink, setLinking };
 }
 export type Pennywise = ReturnType<typeof usePennywise>;

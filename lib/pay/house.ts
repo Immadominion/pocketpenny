@@ -13,8 +13,9 @@ import type { Cents } from "../money.ts";
 import { EUROS, REAL } from "../mode.ts";
 import { channels, pause, queue, retry, withChannel } from "./channels.ts";
 import { keypair } from "./keys.ts";
-import { MARKET, MARKET_AT, MARKET_SALT, DESK_SALT, VENUE, contractAddress, net, wasmOf } from "./network.ts";
+import { MARKET, MARKET_AT, MARKET_SALT, DESK_SALT, POOL_SALT, VENUE, contractAddress, net, wasmOf } from "./network.ts";
 import { wayToEuros } from "./euros.ts";
+import { practiceDollars } from "./practice.ts";
 import { addr, call, i128, sha256, struct, u32, u64, type Key } from "./signing.ts";
 import { canReceive, readBegin } from "./send.ts";
 import { DOLLAR, EURO, Refused, balanceOf, carryOut, codeOf, daysAwake, dollarsFor, exists, friendbot, giveBack, helped, housekeep, isUp, keepAwake, lyingAt, needsMemo, network, openAccount, priceEnds, readContract, spendable, toCents, units, written7, type Up } from "./stellar.ts";
@@ -62,7 +63,7 @@ async function setUpMarket() {
   })], [], MOST_FOR_SETUP));
 }
 
-/** Practice only: a coin of our own that stands for euros, and a desk full of it. */
+/** Practice only: a coin of our own that stands for euros, a desk full of it, and a place where savings earn. */
 async function setUpPractice() {
   const at = new Address(bank.publicKey()), full = units(1_000_000), config = struct({
     owner: addr(bank.publicKey()), dollar: addr(net.dollar.contract), euro: addr(net.euro.contract), oracle: addr(net.oracle), spread_bps: u32(20), max_age: u64(900),
@@ -75,6 +76,13 @@ async function setUpPractice() {
   })]));
   // whoever issues a coin makes more of it by sending it
   if ((await balanceOf(net.euro.contract, net.desk)) < full / 10n) await atBank(() => housekeep(bank, [giveBack(bank.publicKey(), full)]));
+  const pool = wasmOf("practicePool");
+  if (!(await isUp({ code: sha256(pool) }))) await atBank(() => housekeep(bank, [Operation.uploadContractWasm({ wasm: pool })]));
+  if (!(await isUp({ contract: net.pool }))) await atBank(() => housekeep(bank, [Operation.createCustomContract({
+    address: at, wasmHash: sha256(pool), salt: POOL_SALT, constructorArgs: [addr(net.dollar.contract)],
+  })]));
+  // the interest is paid out of this. Without it everybody still gets back what they put in
+  if ((await balanceOf(net.dollar.contract, net.pool)) < units(50)) await practiceDollars(net.pool, 200).catch((e) => console.warn(`pocketpenny: practice interest: ${(e as Error).message}`));
 }
 
 /** Looks at what is there and does what is missing. Every step can be done again. */
@@ -113,7 +121,7 @@ async function stayAwake() {
   const all: Up[] = [{ code: Buffer.from(net.account, "hex") }];
   for (const contract of [net.passkeyVerifier, net.keyVerifier, net.spendingLimit]) all.push({ contract }, { code: await codeOf(contract) });
   if (EUROS) all.push(marketCode(), { contract: MARKET_AT });
-  if (!REAL) all.push({ code: sha256(wasmOf("practiceDesk")) }, { contract: net.desk });
+  if (!REAL) all.push({ code: sha256(wasmOf("practiceDesk")) }, { contract: net.desk }, { code: sha256(wasmOf("practicePool")) }, { contract: net.pool });
   let least = Infinity;
   for (const what of all) {
     let days = await daysAwake(what);
@@ -139,6 +147,7 @@ async function tend() {
 let opening: Promise<void> | undefined;
 /** Starts as soon as the house has been filled, and goes on looking after it. */
 export function openHouse(): Promise<void> {
+  const look = () => tend().catch((e) => console.warn(`pocketpenny: looking after the house: ${(e as Error).message}`));
   return (opening ??= (async () => {
     let said = "";
     for (;;) {
@@ -148,6 +157,8 @@ export function openHouse(): Promise<void> {
       if (now && now !== said) console.log(said = now);
       await pause(20_000);
     }
+    // it may have been away for a while, and what they had left would not last until the next look
+    await look();
     console.log(`pocketpenny: open, with ${house.has} XLM in the house`);
     const mind = () => {
       if (EUROS) void mindThePrice().catch((e) => console.warn(`pocketpenny: asking how long the price goes on: ${(e as Error).message}`));
@@ -155,7 +166,7 @@ export function openHouse(): Promise<void> {
     };
     mind();
     setInterval(mind, DAY).unref();
-    setInterval(() => void tend().catch((e) => console.warn(`pocketpenny: looking after the house: ${(e as Error).message}`)), 10 * 60_000).unref();
+    setInterval(look, 10 * 60_000).unref();
   })());
 }
 

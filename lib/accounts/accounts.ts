@@ -14,6 +14,7 @@ import { fitting } from "../brain/names.ts";
 import { much } from "../brain/say.ts";
 import { inWords, shown, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
+import type { Saves } from "./savings.ts";
 import { lookOf, type Look, type Tag } from "../looks.ts";
 import { eur, usd, type Cents } from "../money.ts";
 import type { Wallet } from "../pay/house.ts";
@@ -50,8 +51,16 @@ export type Line =
       coin?: "EUR";
       /** it came from outside, and nobody said from whom */
       outside?: true;
-      /** what went in their jar along with it */
+      /** what was put by along with it */
       saved?: Cents;
+    }
+  | {
+      /** from what they spend to what they saved. Below nothing, it came back */
+      id: number; kind: "saved"; cents: Cents; at: number;
+      /** what the goal was called then */
+      goal?: string;
+      /** because it does so every week or month */
+      itself?: true;
     };
 
 export type MoneyLine = Extract<Line, { kind: "money" }>;
@@ -148,6 +157,8 @@ export type Me = {
   noPosts?: true;
   /** what posts may send in a day, once they picked something else than POSTS_A_DAY */
   postsUpTo?: Cents;
+  /** their goals, what goes there by itself, and what of it is lent out */
+  saves?: Saves;
   /** Why their last post paid nobody. Only they are told, here, until they have seen it. */
   unpaid?: { why: string; at: number };
 };
@@ -227,6 +238,7 @@ export function createAccounts(money: Money, keep: Keep) {
   const codes = createCodes(keep);
   const watchers: ((s: Member) => void)[] = [];
   const setAside: ((s: Member, h: Held) => void)[] = [];
+  const saved: ((s: Member, cents: Cents) => void)[] = [], paid: ((s: Member, line: MoneyLine) => void)[] = [];
   const landings: ((s: Member, p: Sent) => void)[] = [], listening: ((s: Member, n: News) => void)[] = [];
   const tellAll = <A extends unknown[]>(all: ((...a: A) => void)[], ...a: A) => { for (const tell of all) try { tell(...a); } catch (e) { console.error("pocketpenny:", e); } };
   const news = (s: Member, n: News) => tellAll(listening, s, n);
@@ -272,9 +284,9 @@ export function createAccounts(money: Money, keep: Keep) {
   function add(s: Member, line: Line) {
     s.lines.push(line);
     const words = s.lines.length > MOST_LINES ? s.lines.filter((l) => l.kind === "text") : [];
-    if (words.length > MOST_LINES) { const from = words.at(-MOST_LINES / 2)!.id; s.lines = s.lines.filter((l) => l.kind === "money" || l.id >= from); }
+    if (words.length > MOST_LINES) { const from = words.at(-MOST_LINES / 2)!.id; s.lines = s.lines.filter((l) => l.kind !== "text" || l.id >= from); }
     if (s.lines.length > MOST_MONEY) {
-      const over = new Set<Line>(s.lines.filter((l) => l.kind === "money").slice(0, -MOST_MONEY).filter((l) => !isOpen(l)));
+      const over = new Set<Line>(s.lines.filter((l) => l.kind !== "text").slice(0, -MOST_MONEY).filter((l) => l.kind !== "money" || !isOpen(l)));
       if (over.size) s.lines = s.lines.filter((l) => !over.has(l));
       for (const l of over) if (l.kind === "money" && l.said?.voice) keep.drop(VOICE, voiceOf(s, l.id));
     }
@@ -576,9 +588,13 @@ export function createAccounts(money: Money, keep: Keep) {
     const at = Date.now(), from = (p.into!.meet && befriend(to, s)) || p.into!.from, friend = to.me.friends.some((f) => f.chat === s.id);
     to.account = receive(to.account, { id, from, cents: p.cents, eurCents, note: p.note, at });
     add(to, { id: to.nextLine++, kind: "money", dir: "in", at, name: from, ...(friend ? { person: s.id } : {}), cents: p.cents, eurCents, note: p.note, status: "landed" });
+    if (eurCents == null) cameIn(to, to.nextLine - 1);
     save(to);
     news(to, { title: `${from} sent you ${eurCents != null ? eur(eurCents) : usd(p.cents)}`, ...(p.note ? { body: `For ${p.note}` } : {}) });
   }
+
+  /** Dollars came in, and this is the line that says so. */
+  function cameIn(s: Member, line: number) { const row = s.lines.findLast((l) => l.id === line); if (row?.kind === "money") tellAll(paid, s, row); }
 
   /** A payment they approved once, going again by itself. The same id again changes nothing. */
   function sendAgain(s: Member, chat: string, { cents, note, id }: { cents: Cents; note?: string; id: string }): { ok: true } | { why: string } {
@@ -595,21 +611,15 @@ export function createAccounts(money: Money, keep: Keep) {
     return { ok: true };
   }
 
-  // ---------- the jar ----------
+  // ---------- put by along the way ----------
 
-  /** Into it, or out of it with less than nothing. */
-  function jar(s: Member, cents: Cents): string | undefined {
-    hear(s);
-    const o = putBy(s.account, cents);
-    if ("why" in o) return o.why;
-    s.account = o.account;
-  }
   function roundUp(s: Member, on: boolean) { hear(s); s.account = { ...s.account, roundUp: on }; }
   function saveChange(s: Member, p: Sent, line: number) {
     const cents = change(s.account, p), o = cents ? putBy(s.account, cents) : undefined, row = s.lines.find((l) => l.id === line);
     if (!o || "why" in o) return;
     s.account = o.account;
     if (row?.kind === "money") row.saved = cents;
+    tellAll(saved, s, cents);
     touch(s);
   }
 
@@ -698,8 +708,8 @@ export function createAccounts(money: Money, keep: Keep) {
   /** Money on its way from here, or to here. */
   const moving = (s: Member) => s.jobs.length > 0 || [...all.values()].some((x) => x.jobs.some((j) => j.into?.includes(s.id)));
   function shownOf(lines: Line[]) {
-    const from = lines.at(-SHOWN)?.id ?? 0, money = lines.filter((l) => l.kind === "money").at(-SHOWN_MONEY)?.id ?? 0;
-    return lines.length <= SHOWN ? lines : lines.filter((l) => l.id >= from || (l.kind === "money" && l.id >= money));
+    const from = lines.at(-SHOWN)?.id ?? 0, money = lines.filter((l) => l.kind !== "text").at(-SHOWN_MONEY)?.id ?? 0;
+    return lines.length <= SHOWN ? lines : lines.filter((l) => l.id >= from || (l.kind !== "text" && l.id >= money));
   }
   const view = (s: Member): View => ({
     balance: s.account.balance,
@@ -756,7 +766,7 @@ export function createAccounts(money: Money, keep: Keep) {
   }
 
   return {
-    find, all: () => [...all.values()], enroll, peopleOf, walletOf, save, touch, add, say, reply, hear, text, waitsForYes, saysYes, other, button, pay, cannotSend, give, giveLater, befriend, handOver, giveBack, sweep, told, sendAgain, jar, roundUp, news, faceAsk, faceSend, limit,
+    find, all: () => [...all.values()], enroll, peopleOf, walletOf, save, touch, add, say, reply, hear, text, waitsForYes, saysYes, other, button, pay, cannotSend, give, giveLater, befriend, handOver, giveBack, sweep, told, sendAgain, roundUp, news, stir, cameIn, faceAsk, faceSend, limit,
     moving, view, linkCode, codeFor, link, unlink, cutOff, linkedTo,
     /** Gets today's rate ready before anyone asks. */
     warmUp: () => void money.market(),
@@ -764,6 +774,9 @@ export function createAccounts(money: Money, keep: Keep) {
     watch: (tell: (s: Member) => void) => void watchers.push(tell),
     /** Called when somebody set money aside, once that is on disk. */
     whenHeld: (tell: (s: Member, h: Held) => void) => void setAside.push(tell),
+    /** Called when the change of a payment was put by, and when dollars came in. That one hears before the line is written down. */
+    whenSaved: (tell: (s: Member, cents: Cents) => void) => void saved.push(tell),
+    whenPaid: (tell: (s: Member, line: MoneyLine) => void) => void paid.push(tell),
     /** Called when a payment of theirs has landed. */
     whenLanded: (tell: (s: Member, p: Sent) => void) => void landings.push(tell),
     /** Called with what somebody may want to know while they are not looking. */

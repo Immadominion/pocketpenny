@@ -1,87 +1,176 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Coin } from "@/components/coin/Coin";
+import { Someone, type Handle } from "@/components/cast/Someone";
+import { helloAt } from "@/components/sky/skies";
+import { Sky } from "@/components/sky/Sky";
 import { carriedLine } from "@/lib/app/carried";
-import { exampleOf } from "@/lib/app/draft";
+import { draftOf, usualOf, type Draft } from "@/lib/app/draft";
+import { useHidden } from "@/lib/app/hidden";
 import type { MoneyLine } from "@/lib/app/types";
 import { forgetAsk, payAsk } from "@/lib/app/usePennywise";
-import { ConnectRow, PostNews } from "./Connect";
-import { Crew } from "./Crew";
-import { KeyNews } from "./Key";
-import { Pots } from "./Pots";
-import { PayBox, within, type PayBoxHandle } from "./PayBox";
-import { useMine } from "./Provider";
-import { AskedRow, AskingRow, HeldRow, LinkRow, MoneyRow } from "./Rows";
+import { APPS } from "@/lib/handles";
+import { REAL } from "@/lib/mode";
+import { eur, usd } from "@/lib/money";
+import { AppMark } from "./AppMark";
+import { Glass } from "./Glass";
+import { Amount, useCount } from "./Money";
+import { News } from "./News";
+import { useHere, useMine } from "./Provider";
+import { MoneyRow, SavedRow, useLink } from "./Rows";
+import { rateOf } from "./rate";
 import { Tip } from "./Tip";
+import { usePlace } from "./usePlace";
+import { ArrowDownIcon, CaretRightIcon, EyeIcon, EyeSlashIcon, HandCoinsIcon, PlusIcon, QrIcon, SendIcon, SwapIcon } from "./icons";
 
-/* One page. What you have is in the sky, everybody you know stands on the box you
-   pay from, and what happened is underneath. */
-export default function Home() {
-  const { view, me, lit, light, next, payNext } = useMine();
-  const box = useRef<PayBoxHandle>(null);
-  const [picked, setPicked] = useState<string>();
-  const money = view.lines.filter((l): l is MoneyLine => l.kind === "money" && l.status !== "held").slice(-6).reverse();
-
-  // they came by a link that asks for money, and it waits here until it is paid or put away
-  const asked = view.asked && !view.asked.spent && !view.asked.mine ? view.asked : null;
-  const from = asked && me.people.find((p) => p.id === asked.person);
-  const paid = !!asked?.paid, link = asked && !paid && <LinkRow key="link" link={asked} friend={from ?? undefined} />;
+/* One screen, like the first page of any bank: what you have and what to do with it, who you pay,
+   what you saved, and what happened last. Nothing in it scrolls. */
+export default function Home() { return useHere().view ? <Dash /> : null; }
+function Dash() {
+  const { view, lit, light, payNext } = useMine(), { asked, friend, link } = useLink(), paid = !!asked?.paid;
   useEffect(() => { if (paid) forgetAsk(); }, [paid]);
+  // they said they would pay it, so that comes up as soon as they can
   useEffect(() => {
-    if (!asked || !from || paid || !payAsk.is() || view.balance < (asked.cents ?? 1)) return;
+    if (!link || !friend || !payAsk.is() || view.balance < (link.cents ?? 1)) return;
     payAsk.done();
-    box.current?.pay({ who: { person: from }, cents: asked.cents, note: asked.note, ...(asked.cents ? { ask: asked.id } : {}) });
-    // what they are asked for has no amount of its own, so once the box is open there is nothing left to wait for
-    if (!asked.cents) forgetAsk();
-  }, [asked, from, paid, view.balance]);
-  useEffect(() => { if (next) { box.current?.pay(next === "new" ? {} : next); payNext(null); } }, [next, payNext]);
-  // what they began to type on the front page
-  useEffect(() => { const said = carriedLine(); if (said) box.current?.type(said); }, []);
-  // they paid, or were about to: the light has done its work
+    payNext({ who: { person: friend }, cents: link.cents, note: link.note, ...(link.cents ? { ask: link.id } : {}) });
+    // a link without an amount has done all it can once they are asked how much
+    if (!link.cents) forgetAsk();
+  }, [link, friend, view.balance, payNext]);
+  // they are about to pay: the light has done its work
   const waiting = !!view.waiting;
-  useEffect(() => { if ((waiting || picked) && lit === "pay") light(null); }, [waiting, picked, lit, light]);
-
+  useEffect(() => { if (waiting && lit === "pay") light(null); }, [waiting, lit, light]);
   return (
-    <>
+    <main className="dash">
+      <h1 className="sr-only">Home</h1>
       {lit && <button type="button" aria-label="Skip" className="dim deep" onClick={() => light(null)} />}
-      <div className="ledge home-ledge">
-        <Crew people={me.people} picked={picked} onPick={(p) => { light(null); box.current?.pay({ who: { person: p } }); }} onNew={() => { light(null); box.current?.pay({}); }} />
-        <PayBox ref={box} onPicked={setPicked} lit={lit === "pay" ? <Tip side="below" onSkip={() => light(null)} more={<>Try <b className="text-white">{me.people.find((p) => !p.given)?.name.toLowerCase() ?? exampleOf(view.apps, me.name)} {within(5, view.balance)} for coffee</b></>}>Say who, and how much</Tip> : undefined} />
+      <div className="dash-col"><Balance /><People /></div>
+      <div className="dash-col"><Saved /><News className="dash-news" /><Lately /></div>
+    </main>
+  );
+}
+
+/** What you have, and everything there is to do with it. */
+function Balance() {
+  const { view, me, open, askNext, payNext, lit, light, act } = useMine();
+  const place = usePlace(me.look.sky), [hidden, hide] = useHidden(), body = useRef<Handle>(null);
+  const cents = view.balance, shown = useCount(cents), euros = me.euros;
+  const [rain, setRain] = useState(0), [busy, setBusy] = useState(false), had = useRef(cents);
+  useEffect(() => { if (cents > had.current) setRain((n) => n + 1); had.current = cents; }, [cents]);
+  // once they are down they are gone, and nobody cheers for ever
+  useEffect(() => {
+    if (!rain) return;
+    body.current?.act("cheer", "grin");
+    const t = window.setTimeout(() => { setRain(0); body.current?.act("stand", "smile"); }, 1_800);
+    return () => clearTimeout(t);
+  }, [rain]);
+  // the light moves on as soon as there is money
+  useEffect(() => { if (lit === "money" && cents > 0) light("pay"); }, [lit, cents, light]);
+
+  // whoever they began to pay on the front page is who they pay here. Without money yet, that waits for the first press
+  const began = useRef<Draft | null>(null), first = useRef(true);
+  useEffect(() => {
+    if (!first.current) return;
+    first.current = false;
+    const said = carriedLine();
+    if (!said) return;
+    began.current = draftOf(said, me.people, usualOf(view.apps));
+    if (cents > 0 && !lit && began.current) { payNext(began.current); began.current = null; }
+  }, [me.people, view.apps, cents, lit, payNext]);
+  const send = () => { light(null); payNext(began.current ?? {}); began.current = null; };
+
+  // practice money comes once, and takes a moment the first time
+  const coming = !REAL && me.practised && !cents && !view.lines.some((l) => l.kind === "money"), free = !REAL && !cents && !me.practised, soon = coming || busy;
+  const add = async () => { if (!free) return open("add"); setBusy(true); await act({ do: "practice money" }); setBusy(false); };
+  const none = !cents && !euros;
+  return (
+    <section aria-label="Your money" className="card dash-money">
+      {place ? <Sky place={place} className="money-sky">
+        {rain > 0 && <span key={rain} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">{Array.from({ length: 12 }, (_, i) => <img key={i} src="/things/coin.webp" alt="" className="drop" style={{ left: `${6 + ((i * 37) % 86)}%`, "--d": `${(i % 6) * 0.09}s`, "--t": `${0.8 + (i % 4) * 0.14}s`, "--r": `${(i % 2 ? 1 : -1) * (180 + i * 40)}deg` } as CSSProperties} />)}</span>}
+        <div className="flex items-start justify-between gap-3">
+          <p className="flex min-w-0 items-center text-[17px] font-bold sm:text-[18px]"><span className="truncate">{helloAt(new Date().getHours())}, {me.name}</span>
+            <button type="button" onClick={hide} aria-label={hidden ? "Show what I have" : "Hide what I have"} className="press -my-2 grid h-11 w-11 shrink-0 place-items-center">{hidden ? <EyeSlashIcon /> : <EyeIcon />}</button></p>
+          <button type="button" onClick={() => open("link")} className="chip press"><QrIcon className="h-[18px] w-[18px]" />Your link</button>
+        </div>
+        <h2 className="money-much"><span className="sr-only">You have </span>{hidden ? <span className="amount">$<span aria-label="hidden" className="tracking-[0.04em]">••••</span></span> : <Amount cents={shown} always />}</h2>
+        <div className="flex min-h-[28px] flex-wrap items-center gap-x-3 gap-y-1.5 text-[16px] font-medium">
+          {view.swap && <button type="button" data-swap onClick={() => open("swap")} className="chip press">{view.swap.much} XLM<SwapIcon className="h-4 w-4" />{usd(view.swap.cents)}</button>}
+          <span className="opacity-80">{[euros > 0 && !hidden && `and ${eur(euros)}`, !REAL && "practice money"].filter(Boolean).join(", ")}</span>
+        </div>
+        <Someone ref={body} look={me.look} size="var(--me)" className="money-me" />
+      </Sky> : <div className="money-sky" />}
+      <div className="does">
+        <Does icon={<SendIcon className="h-6 w-6" />} main={!none} onClick={send} lit={lit === "pay" && <Tip side="below" nudge={104} onSkip={() => light(null)} more={me.people.length ? "Somebody you know, or any username." : "Any username will do. They don't need Pocketpenny yet."}>Now send some to a friend</Tip>}>Send</Does>
+        <Does icon={<PlusIcon className="h-6 w-6" />} main={none} disabled={soon} onClick={() => void add()} lit={lit === "money" && !soon && <Tip side="below" nudge={20} onSkip={() => light(null)} more={REAL ? "A few dollars is plenty to start." : "It isn't real, so nothing can go wrong."}>{REAL ? "Put some money in" : "Have some practice money"}</Tip>}>{soon ? "On its way" : free ? "Take $20" : "Add money"}</Does>
+        <Does icon={<HandCoinsIcon className="h-6 w-6" />} onClick={() => askNext({})}>Ask</Does>
+        <Does icon={<ArrowDownIcon className="h-6 w-6" />} disabled={none} onClick={() => open("out")}>Take out</Does>
       </div>
-      <main className={`mx-auto grid w-full max-w-[784px] grid-cols-1 gap-10 px-3 pb-24 pt-12 transition-opacity duration-200 ${lit === "pay" ? "opacity-0" : ""}`}>
-        <KeyNews />
-        <PostNews />
-        {(view.asks.length > 0 || link) && (
-          <section aria-labelledby="asks">
-            <h2 id="asks" className="px-3 font-display text-[26px] font-semibold tracking-[-0.02em]">Waiting on you</h2>
-            <ul className="mt-2">{link}{view.asks.map((a) => <AskedRow key={a.id} ask={a} />)}</ul>
-          </section>
-        )}
-        {(money.length > 0 || view.balance > 0 || view.jar.cents > 0) && <Pots />}
-        <ConnectRow />
-        {view.held.length > 0 && (
-          <section aria-labelledby="held">
-            <h2 id="held" className="px-3 font-display text-[26px] font-semibold tracking-[-0.02em]">Waiting to be claimed</h2>
-            <ul className="mt-2">{view.held.map((h) => <HeldRow key={h.id} held={h} />)}</ul>
-          </section>
-        )}
-        {view.asking.length > 0 && (
-          <section aria-labelledby="asking">
-            <h2 id="asking" className="px-3 font-display text-[26px] font-semibold tracking-[-0.02em]">You asked for</h2>
-            <ul className="mt-2">{view.asking.map((a) => <AskingRow key={a.id} ask={a} />)}</ul>
-          </section>
-        )}
-        {money.length > 0 && (
-          <section aria-labelledby="lately">
-            <div className="flex items-baseline justify-between px-3">
-              <h2 id="lately" className="font-display text-[26px] font-semibold tracking-[-0.02em]">Lately</h2>
-              <Link href="/app/history" className="quiet">All of it</Link>
-            </div>
-            <ul className="mt-2">{money.map((l) => <MoneyRow key={l.id} line={l} />)}</ul>
-          </section>
-        )}
-      </main>
-    </>
+    </section>
+  );
+}
+const Does = ({ icon, children, main, lit, disabled, onClick }: { icon: ReactNode; children: string; main?: boolean; lit?: ReactNode; disabled?: boolean; onClick(): void }) => (
+  <span className={lit ? "lit" : ""}>
+    <button type="button" onClick={onClick} disabled={disabled} className="btn does-one" data-kind={main ? undefined : "soft"}>{icon}{children}</button>
+    {lit}
+  </span>
+);
+
+/** Whoever you know is one press from being paid. */
+function People() {
+  const { me, view, payNext } = useMine(), some = APPS.filter((a) => view.apps.includes(a.id)).slice(0, 5);
+  if (!me.people.length) return (
+    <section aria-label="Send to" className="card dash-people flex items-center gap-4 !px-5">
+      <span className="flex shrink-0 max-sm:hidden">{some.map((a, n) => <AppMark key={a.id} app={a.id} size={42} className={n ? "-ml-3" : ""} />)}</span>
+      <p className="min-w-0 flex-1 text-[16px] leading-snug"><b className="block text-[18px] tracking-[-0.01em]">Pay any username</b><span className="text-ink/60">They log in, and it&apos;s theirs.</span></p>
+      <button type="button" onClick={() => payNext({})} className="btn shrink-0" data-size="s">Pick someone</button>
+    </section>
+  );
+  return (
+    <section aria-label="Send to" className="card dash-people">
+      <header className="dash-head"><h2>Send to</h2><Link href="/app/people" className="quiet">Everyone</Link></header>
+      <div className="no-scrollbar flex overflow-x-auto px-2">
+        <button type="button" onClick={() => payNext({})} className="who press"><span className="grid h-[52px] w-[52px] place-items-center rounded-full bg-mist text-ink/70"><PlusIcon className="h-5 w-5" /></span>New</button>
+        {me.people.map((p) => <button key={p.id} type="button" onClick={() => payNext({ who: { person: p } })} className="who winks press"><Coin look={p.look} size={52} /><span className="w-full truncate text-center">{p.name}</span></button>)}
+      </div>
+    </section>
+  );
+}
+
+function Saved() {
+  const { savings: s } = useMine().view, [hidden] = useHidden(), shown = useCount(s.cents), rate = rateOf(s.rate);
+  return (
+    <Link href="/app/savings" className="card dash-saved press">
+      <Glass cents={s.cents} className="w-[46px] shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-bold text-ink/60">Savings</span>
+        <span className="amount block text-[28px]">{hidden ? "••••" : <Amount cents={shown} always />}</span>
+      </span>
+      <span className="text-right text-[14px] font-medium leading-snug text-ink/60">{rate && <b className="block text-[17px] font-bold text-jade-600">{rate}</b>}{!s.cents ? (rate ? "a year right now" : "Start saving") : !rate ? "" : s.earning ? "a year right now" : "if you let it earn"}</span>
+      <CaretRightIcon className="h-4 w-4 shrink-0 text-ink/40" />
+    </Link>
+  );
+}
+
+const ROW = 62;
+/** As many of the last payments as there is room for, and never half of one. */
+function Lately() {
+  const { view } = useMine(), [hidden] = useHidden(), box = useRef<HTMLDivElement>(null), [fits, setFits] = useState(3);
+  const all = view.lines.filter((l) => l.kind !== "text").slice(-12).reverse();
+  useLayoutEffect(() => {
+    const el = box.current!, look = () => setFits(Math.max(1, Math.floor((el.clientHeight + 2) / ROW))), ro = new ResizeObserver(look);
+    look();
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <section aria-labelledby="lately" className="card dash-lately">
+      <header className="dash-head"><h2 id="lately">Lately</h2>{all.length > 0 && <Link href="/app/history" className="quiet">See all</Link>}</header>
+      <div ref={box} className="relative min-h-0 flex-1">
+        {all.length ? <ul className="absolute inset-x-1.5 top-0">{all.slice(0, fits).map((l) => (l.kind === "saved" ? <SavedRow key={l.id} line={l} slim hide={hidden} /> : <MoneyRow key={l.id} line={l} slim hide={hidden} />))}</ul>
+          : <p className="absolute inset-0 grid place-items-center px-6 text-center text-[16px] leading-snug text-ink/60">What you send and get shows up here.</p>}
+      </div>
+    </section>
   );
 }

@@ -7,7 +7,8 @@ import { appOf, inWords, sameHandle, shown } from "@/lib/handles";
 import { usd } from "@/lib/money";
 import { AppMark } from "./AppMark";
 import { CardTop } from "./Card";
-import { ShareClaim } from "./PayBox";
+import { ShareClaim } from "./ShareClaim";
+import { PageName } from "./PageName";
 import { useHere, useMine } from "./Provider";
 import { ArrowRightIcon, XIcon } from "./icons";
 
@@ -19,15 +20,17 @@ function Everybody() {
   const soon = view.held.filter((h, i, all) => all.findIndex((x) => sameHandle(x.to, h.to)) === i);
   if (!me.people.length && !soon.length) return (
     <main className="mx-auto grid max-w-[520px] justify-items-center gap-3 px-5 py-16 text-center">
+      <h1 className="sr-only">People</h1>
       <img src="/things/envelope.webp" alt="" width={104} height={104} />
       <h2 className="font-display text-[34px] font-semibold leading-tight tracking-[-0.02em]">Nobody here yet</h2>
       <p className="max-w-[30ch] text-[18px] leading-snug text-ink/60">Pay someone by their username. They show up here once they claim it.</p>
-      <button type="button" onClick={() => payNext("new")} className="btn mt-3">Pay a username</button>
+      <button type="button" onClick={() => payNext({})} className="btn mt-3">Pay a username</button>
       <button type="button" onClick={() => open("invite")} className="quiet">Or just bring them in</button>
     </main>
   );
   return (
-    <main className="mx-auto grid w-full max-w-[1100px] gap-x-5 gap-y-6 px-5 pb-24 pt-9 sm:grid-cols-2 lg:grid-cols-3">
+    <main className="mx-auto grid w-full max-w-[1180px] gap-x-5 gap-y-6 px-5 pb-24 pt-6 sm:grid-cols-2 sm:pt-10 lg:grid-cols-3">
+      <PageName className="col-span-full px-1">People</PageName>
       {me.people.map((p) => <PersonCard key={p.id} person={p} lines={money.filter((l) => l.person === p.id)} />)}
       {soon.map((h) => <SoonCard key={h.id} held={h} all={view.held.filter((x) => sameHandle(x.to, h.to))} />)}
       <section className="flex min-h-[260px] flex-col items-start justify-center gap-4 px-7 py-8">
@@ -36,7 +39,7 @@ function Everybody() {
           <h2 className="font-display text-[26px] font-semibold leading-tight tracking-[-0.02em]">Somebody new</h2>
           <p className="mt-1.5 max-w-[30ch] text-[16px] leading-snug text-ink/60">Their username is enough. They don&apos;t need Pocketpenny yet.</p>
         </div>
-        <button type="button" onClick={() => payNext("new")} className="btn">Pay a username</button>
+        <button type="button" onClick={() => payNext({})} className="btn">Pay a username</button>
         <button type="button" onClick={() => open("invite")} className="quiet">Or just bring them in</button>
       </section>
     </main>

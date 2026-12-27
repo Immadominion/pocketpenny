@@ -32,3 +32,16 @@ const WORDS: [Tag, RegExp][] = [
   ["fun", /\b(movies?|cinema|concert|party|tickets?|games?|club|show|festival|beach|football|bowling|karaoke)\b/i],
 ];
 export const tagOf = (words: string): Tag => WORDS.find(([, r]) => r.test(words))?.[0] ?? "other";
+
+/** What can stand on a goal. The words decide first here too. */
+export const GOAL_THINGS = ["beach", "rent", "ride", "work", "gift", "fun", "food", "other"] as const;
+export type GoalThing = (typeof GOAL_THINGS)[number];
+export const thingOf = (words: string): GoalThing => {
+  if (/\b(trip|travel|holiday|vacation|beach|flights?|lagos|bali|japan|paris|lisbon|rome|london|tokyo|new york|detty|summer)\b/i.test(words)) return "beach";
+  if (/\b(car|bike|bicycle|scooter)\b/i.test(words)) return "ride";
+  if (/\b(laptop|macbook|computer|camera|desk|school|course)\b/i.test(words)) return "work";
+  const tag = tagOf(words);
+  if (tag === "bills") return "rent";
+  // "Accra in March": somewhere, some time
+  return tag === "other" && /\bin (january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(words) ? "beach" : tag;
+};

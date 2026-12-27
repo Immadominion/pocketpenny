@@ -30,6 +30,8 @@ export type Net = Record<string, { dollars: number; euros: number }>;
 export function pretend({ keep = inMemory(), net = {}, money: more = {}, house: over = {}, most = 4, open, apps }: {
   keep?: Keep; net?: Net; money?: Partial<Money>; house?: Partial<House>; most?: number; open?: boolean; apps?: AppId[];
 } = {}) {
+  /** the pool: what a share is worth in millionths of a millionth, and who has how many */
+  const pool = { per: 1_000_000_000_000n, rate: 550, open: true, free: 1_000_000, shares: {} as Record<string, bigint>, asked: 0 };
   const orders: Order[] = [], limits: Record<string, number> = {}, rules: Record<string, string[]> = {};
   const held = (a: string) => (net[a] ??= { dollars: 0, euros: 0 });
   const move = (from: string, o: Order) => {
@@ -53,12 +55,27 @@ export function pretend({ keep = inMemory(), net = {}, money: more = {}, house: 
     // the network's own word on the limit, which only this passkey changes
     limitOf: async (a) => limits[a] ?? 5_000,
     limitFor: async (a, cents, passkey) => ({ challenge: `limit ${cents}`, set: async (x) => { if (x.signature !== passkey) return false; limits[a] = cents; return true; } }),
+    pool: async () => { pool.asked++; return { per: pool.per, rate: pool.rate, open: pool.open, free: pool.free }; },
+    sharesOf: async (a) => pool.shares[a] ?? 0n,
+    lendFor: async (a, cents, passkey) => ({ challenge: `lend ${cents}`, set: async (x) => {
+      if (x.signature !== passkey || held(a).dollars < cents) return false;
+      held(a).dollars -= cents;
+      pool.shares[a] = (pool.shares[a] ?? 0n) + (BigInt(cents) * 100_000n * 1_000_000_000_000n) / pool.per;
+      return true;
+    } }),
+    takeFor: async (a, amount, passkey) => ({ challenge: `take ${typeof amount === "number" ? amount : "all"}`, set: async (x) => {
+      if (x.signature !== passkey) return false;
+      const has = pool.shares[a] ?? 0n, gone = typeof amount === "number" ? (BigInt(amount) * 100_000n * 1_000_000_000_000n) / pool.per + 1n : has;
+      pool.shares[a] = has - gone;
+      held(a).dollars += typeof amount === "number" ? amount : Number((has * pool.per) / 1_000_000_000_000n / 100_000n);
+      return true;
+    } }),
     // another passkey, which only this one lets in. The numbers go up from there
     keyFor: async (a, more, passkey) => ({ challenge: `key ${more}`, set: async (x) => { if (x.signature !== passkey) return false; (rules[a] ??= []).push(more); return true; } }),
     ruleOn: async (a, more) => { const n = (rules[a] ?? []).indexOf(more); return n < 0 ? undefined : n + 2; },
     carryIn: async () => ({ cents: 0, own: 0 }), worth: async (own) => Math.floor(own / 1_000_000), swapAt: async (_, _much, seen) => seen, mayGo: async (_a, to) => (to === "GEXCHANGE" ? "memo" : to.startsWith("G") ? "yes" : "never"), nameless: (w) => b64(sha(w)), pepper: (w) => sha(`pepper ${w}`), ...over,
   }, keep, { most, open, apps: () => apps ?? [], account: { most: 20_000 } });
-  return { accounts, m, orders, net, held, limits, rules, keep, move };
+  return { accounts, m, orders, net, held, limits, rules, keep, move, pool };
 }
 export type P = ReturnType<typeof pretend>;
 /** What a new passkey hands over: itself, and what it signed first. */

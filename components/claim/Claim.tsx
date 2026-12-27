@@ -45,7 +45,7 @@ function Envelope() {
   const shownOn = claim ?? (other && { ...other, to: guest!.proved[0], state: "waiting" as const });
   return (
     <div className="app">
-      <Sky place={place} className="scene !h-auto min-h-[100dvh]">
+      <Sky place={place} page className="scene !h-auto min-h-[100dvh]">
         <header className="nav"><a href="/" className="winks flex h-11 items-center gap-2.5 rounded-full font-display text-[22px] font-semibold tracking-[-0.02em]"><Coin look={PENNYWISE} size={36} />{SITE_NAME}</a></header>
         <main data-beside={making || undefined} className={`mx-auto flex w-full flex-1 flex-col items-center px-4 pb-[14vh] pt-[2vh] text-center ${making ? "max-w-[1080px] lg:flex-row lg:justify-between lg:gap-14 lg:pb-[8vh]" : "max-w-[560px]"}`}>
           {offered && !claim ? (
@@ -81,13 +81,13 @@ function Envelope() {
               </div>
               <div className={making ? "mt-9 w-full max-w-[440px] shrink-0 lg:mt-0" : "mt-9 w-full"}>
                 {landed || mine ? <button type="button" className="btn enter" onClick={() => { startTour("pay"); router.push("/app"); }}>Go to your money</button>
-                  : view && takes ? <div className="grid justify-items-center gap-3">{takeOn}<p className="max-w-[36ch] text-[15px] leading-snug on-wall">You&apos;re in as {view.me.name}. {shown(shownOn.to)} goes on this account, so only take it if it&apos;s yours.</p></div>
+                  : view && takes ? <div className="grid justify-items-center gap-3">{takeOn}<p className="max-w-[36ch] small-print">You&apos;re in as {view.me.name}. {shown(shownOn.to)} goes on this account, so only take it if it&apos;s yours.</p></div>
                   : view ? (
-                    <div className="grid justify-items-center gap-3"><Prove apps={view.apps} only={shownOn.to} /><p className="text-[15px] on-wall">You&apos;re in as {view.me.name}. It comes to this account.</p></div>
+                    <div className="grid justify-items-center gap-3"><Prove apps={view.apps} only={shownOn.to} /><p className="small-print">You&apos;re in as {view.me.name}. It comes to this account.</p></div>
                   ) : !proved ? (
                     <div className="grid justify-items-center gap-3">
                       <Prove apps={guest!.apps} only={shownOn.to} />
-                      <p className="text-[15px] on-wall">{guest!.login ? `You logged in as ${shown(guest!.login)}. This one is for ${shown(shownOn.to)}.` : "That's how we know it's you."}</p>
+                      <p className="small-print">{guest!.login ? `You logged in as ${shown(guest!.login)}. This one is for ${shown(shownOn.to)}.` : "That's how we know it's you."}</p>
                     </div>
                   ) : guest!.here ? <div className="grid justify-items-center"><LogIn title="You have an account. Log in to it." /></div>
                   : <div className="enter grid justify-items-center gap-4 text-left" style={{ transitionDelay: "0.9s" }}>{guest!.login && <p className="text-center font-display text-[24px] font-semibold tracking-[-0.02em]">Last thing. Who&apos;s it going to?</p>}<ComeIn calm title="Now log in, so you can always get back to it" onIn={() => setMine(true)} /></div>}

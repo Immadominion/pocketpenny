@@ -113,7 +113,7 @@ export async function canReceive(v: From, to: string, coin?: "EUR"): Promise<boo
 export type Challenge = { challenge: string; send(answer: FaceAnswer, tell: Tell): Promise<Result> };
 export type FaceAnswer = { authenticatorData: string; clientDataJSON: string; signature: string };
 
-const ruleFor = (passkey: Key) => passkey.rule ?? FACE_RULE;
+export const ruleFor = (passkey: Key) => passkey.rule ?? FACE_RULE;
 /** The 32 bytes their passkey signs. They stand for this one payment and run out in about a minute. */
 export async function challengeFor(v: From, o: Order, passkey: Key): Promise<Challenge> {
   const { challenge, signed } = await askTheirFace(await agreedFor(v, o, ruleFor(passkey)), o.id, passkey);
@@ -171,7 +171,7 @@ export type Change = { challenge: string; set(answer: FaceAnswer): Promise<boole
 export const limitFor = async ({ account }: From, cents: Cents, passkey: Key): Promise<Change> =>
   changed(await changeLimit(account, helper, units(cents) || NOTHING, ruleFor(passkey)), passkey);
 /** Something about their account that only a passkey of theirs may change. */
-async function changed(agreed: Agreed, passkey: Key): Promise<Change> {
+export async function changed(agreed: Agreed, passkey: Key): Promise<Change> {
   const { challenge, signed } = await askTheirFace(agreed, `change ${randomUUID()}`, passkey);
   return {
     challenge,

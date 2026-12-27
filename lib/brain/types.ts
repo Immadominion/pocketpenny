@@ -93,7 +93,9 @@ export type Account = {
   euros: Cents;
   /** Put by. It is still in their account, and not in `balance`, so nothing spends it until they take it out again. */
   jar: Cents;
-  /** what is missing to the next whole dollar goes in the jar with every payment */
+  /** put by and lent out, so it is not in their account. Only for telling them */
+  earning?: Cents;
+  /** what is missing to the next whole dollar is saved with every payment */
   roundUp?: boolean;
   /** the most one person can get at once */
   most?: Cents;

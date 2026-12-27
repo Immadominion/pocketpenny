@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["desk", "market", "shared"]
+members = ["desk", "market", "pool", "shared"]
 exclude = ["market-fork"]
 
 [workspace.package]

@@ -42,7 +42,7 @@ export function LinkSheet() {
   useEffect(() => {
     if (!open || code) return;
     let gone = false;
-    void act({ do: "my link" }, undefined, setWhy).then((a) => { if (!gone && a?.made) setCode(a.made); });
+    void act({ do: "my link" }, setWhy).then((a) => { if (!gone && a?.made) setCode(a.made); });
     return () => { gone = true; };
   }, [open, code, act]);
   return (
@@ -80,7 +80,7 @@ export function AskSheet() {
     if (!cents) return amount.current?.focus();
     if (!anyone && !split) return setWhy("That's too little to split.");
     setBusy(true); setWhy(null);
-    const a = await act({ do: "ask", ...(note.trim() ? { note: note.trim() } : {}), ...(anyone ? { cents } : { of: people.map((p, i) => ({ person: p.id, cents: split!.theirs[i] })) }) }, undefined, setWhy);
+    const a = await act({ do: "ask", ...(note.trim() ? { note: note.trim() } : {}), ...(anyone ? { cents } : { of: people.map((p, i) => ({ person: p.id, cents: split!.theirs[i] })) }) }, setWhy);
     setBusy(false);
     if (a) setAsked(anyone ? { code: a.made! } : { people });
   };

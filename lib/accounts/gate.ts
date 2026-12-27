@@ -8,8 +8,9 @@ import type { Members } from "./members.ts";
 
 /** What a login is enough for. Nothing here leaves, and nothing new gets in. */
 const JUST_LOOKING = new Set(["come in", "sign in", "question", "unlock", "lost", "not lost", "sign out", "pin", "add", "want", "my link", "meet", "no", "saw why", "saw posts"]);
-/** What a yes is for. The PIN is enough for these, and nothing else is on it: nothing that goes on by itself, and nothing that shuts somebody out. */
-const A_YES = new Set(["text", "yes", "pay", "say", "jar", "call back", "stop repeating", "ask", "ask off", "accept", "call", "practice money", "swap"]);
+/** What a yes is for. The PIN is enough for these, and nothing else is on it: nothing that pays somebody by itself, and nothing that shuts somebody out.
+    Savings only ever go from one pocket of theirs to the other, and to earn they take the passkey itself. */
+const A_YES = new Set(["text", "yes", "pay", "say", "call back", "stop repeating", "ask", "ask off", "accept", "call", "practice money", "swap", "save", "earn", "unsave", "goal", "no goal", "round up", "save every", "save share"]);
 /** What lets something else in: another login, another chat, a new PIN. For those the key was shown this short a time ago. A code in the mail takes a moment longer. */
 const NOW = 10 * 60_000, LETS_IN: Record<string, number> = { prove: NOW, link: NOW, "take on": NOW, "penny on": NOW, "new pin": NOW, code: LATELY };
 
@@ -23,7 +24,7 @@ export function gate(a: Accounts, m: Members, s: Member, word: string, body: { [
   const everywhere = body.everywhere === true, aYes = !everywhere && A_YES.has(what);
   if (!everywhere && JUST_LOOKING.has(what)) return { goes };
   // words cannot make a payment repeat, but one that does may be waiting for its yes
-  const goesOn = !!body.every || !!s.account.draft?.legs.some((l) => l.every);
+  const goesOn = (what !== "save every" && !!body.every) || !!s.account.draft?.legs.some((l) => l.every);
   if ((!aYes || goesOn) && !shown(everywhere ? NOW : Object.hasOwn(LETS_IN, what) ? LETS_IN[what] : undefined)) return { takes: "key", forPin: what === "new pin", goes };
   // to get a payment ready, this browser was shown their key or their PIN once. To let it go, their PIN a moment ago
   if (!aYes || (goes ? m.mayPay(s, word) : m.trusted(s, word))) return { goes };

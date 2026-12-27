@@ -170,7 +170,7 @@ const centsOf = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 &&
 
 /** Everything a person can do with their own account. */
 async function inside(req: NextRequest, s: Member, body: Body) {
-  const a = accounts(), m = members(), id = str(body.id, 60), key = heldBy(req)!, what = str(body.do, 40) ?? "";
+  const a = accounts(), m = members(), id = str(body.id, 60), goal = str(body.goal, 20) || undefined, key = heldBy(req)!, what = str(body.do, 40) ?? "";
   const { takes, forPin, goes } = gate(a, m, s, key, body);
   const first = (error: "key" | "pin", more: object) => NextResponse.json({ error, ...more }, { status: 428, headers: HEADERS });
   if (takes === "key") return first("key", { question: m.ask(), keys: m.keysOf(s).map((k) => k.credentialId), ...(forPin ? { pin: m.pinOf(s) ?? "none" } : {}) });
@@ -279,12 +279,26 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       if (!Number.isSafeInteger(body.cents)) break;
       return done(await m.setLimit(s, body.cents as number, body.answer ? signed(body.answer) : undefined, m.keyIn(s, key)));
 
-    // more than nothing goes in, less comes out
-    case "jar":
-      if (!Number.isSafeInteger(body.cents) || !body.cents) break;
-      m.jar(s, body.cents as number);
+    // ---------- savings ----------
+    case "save": {
+      const cents = centsOf(body.cents);
+      if (!cents) break;
+      m.savings.save(s, cents, goal);
       return done();
-    case "round up": a.roundUp(s, body.on === true); return done();
+    }
+    // these two say what the passkey has to sign, and take the answer
+    case "earn": return done(await m.savings.earn(s, body.answer ? signed(body.answer) : undefined, m.keyIn(s, key)));
+    case "unsave": {
+      const cents = centsOf(body.cents);
+      if (!cents) break;
+      return done(await m.savings.take(s, cents, goal, body.answer ? signed(body.answer) : undefined, m.keyIn(s, key)));
+    }
+    case "goal": m.savings.setGoal(s, id, { name: str(body.name, 60) ?? "", thing: body.thing, target: centsOf(body.target) ?? 0 }); return done();
+    case "no goal": m.savings.dropGoal(s, id ?? ""); return done();
+    case "round up": m.savings.roundUp(s, body.on === true, goal); return done();
+    case "save every": m.savings.regular(s, centsOf(body.cents) ?? 0, body.every === "month" ? "month" : "week", goal); return done();
+    case "save share": m.savings.share(s, Number(body.percent), goal); return done();
+
     case "posts": m.posts(s, body.on === true); return done();
     case "posts up to":
       if (!Number.isSafeInteger(body.cents)) break;

@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { appOf, APPS, handleIn, handleOf, inWords, shown } from "../handles.ts";
-import { lookOf, tagOf } from "../looks.ts";
-import { draftOf, exampleOf, noSuch, usualOf } from "./draft.ts";
+import { lookOf, tagOf, thingOf } from "../looks.ts";
+import { draftOf } from "./draft.ts";
 import type { Friend } from "./types.ts";
 
 const maya: Friend = { id: "m", name: "Maya", look: lookOf("Maya") }, maya2: Friend = { id: "m2", name: "Maya B", look: lookOf("Maya B") };
 const people = [maya, maya2];
 const said = (t: string) => { const d = draftOf(t, people); return d && [d.who?.handle ? `${d.who.handle.app}:${d.who.handle.name}` : d.who?.person?.id, d.cents, d.note]; };
 
-test("the box takes a line apart the way it was meant", () => {
+test("a line is taken apart the way it was meant", () => {
   for (const [line, want] of [
     ["@leo_test 20 for lunch", ["telegram:leo_test", 2_000, "lunch"]],
     ["send @leo_test on x $12.50 for the taxi", ["x:leo_test", 1_250, "the taxi"]],
@@ -34,19 +34,6 @@ test("the box takes a line apart the way it was meant", () => {
 test("what should be answered is not guessed at", () => {
   for (const line of ["what's my balance", "yes", "send maya and maya b 10 each", "send maya and leo 10", "hello", "send sam 20", "how much did I send?"]) assert.equal(said(line), null, line);
 });
-test("what the page suggests can always be sent", () => {
-  const named = APPS.filter((a) => a.asks === "username").map((a) => a.id);
-  for (const apps of [["telegram"], ["email"], ["telegram", "x", "email"], ["x"], ...named.map((id) => [id]), []] as (typeof named)[]) for (const me of ["Ada", "Jamie"]) {
-    const line = `${exampleOf(apps, me)} 5 for coffee`, d = draftOf(line, [], usualOf(apps));
-    assert.ok(d?.who?.handle && d.cents === 500 && d.note === "coffee", `${apps}: ${line}`);
-    if (apps.length) assert.ok(apps.includes(d.who.handle.app), `${line} goes to ${d.who.handle.app}, and only ${apps} work`);
-    assert.ok(!d.who.handle.name.startsWith(me.toLowerCase()), "nobody is told to pay themselves");
-  }
-});
-test("an @ nobody can have is said to be one", () => {
-  assert.match(noSuch("@leo 5 for coffee", "telegram")!, /Nobody on Telegram can be called @leo/);
-  for (const line of ["@leo_test 5", "leo@example.com 5", "send maya 5", "what's my balance"]) assert.equal(noSuch(line, "telegram"), null, line);
-});
 test("a username is written down one way, however it was typed", () => {
   for (const [app, typed, want] of [
     ["telegram", "@Leo_Test", "leo_test"], ["telegram", "https://t.me/Leo_Test", "leo_test"], ["x", "https://x.com/leo_test?s=20", "leo_test"], ["email", " Leo@Example.com ", "leo@example.com"],
@@ -60,6 +47,7 @@ test("a username is written down one way, however it was typed", () => {
 });
 test("words find their label", () => {
   assert.deepEqual(["dinner with Sam", "January rent", "taxi home", "the logo", "whatever"].map(tagOf), ["food", "rent", "ride", "work", "other"]);
+  assert.deepEqual(["Lisbon in May", "Accra in March", "Rent in May", "A laptop", "New bike", "Whatever"].map(thingOf), ["beach", "beach", "rent", "work", "ride", "other"]);
 });
 
 test("the box hears how often", () => {

@@ -1,6 +1,6 @@
-/* What somebody typed in the pay box, taken apart: who, how much, what for. */
+/* What somebody began on the front page, taken apart: who, how much, what for. */
 
-import { appOf, handleIn, handleOf, type AppId, type Handle } from "../handles.ts";
+import { appOf, handleIn, type AppId, type Handle } from "../handles.ts";
 import type { Cents } from "../money.ts";
 import type { Every, Friend } from "./types.ts";
 
@@ -14,25 +14,13 @@ export const centsOf = (s: string): Cents => {
 };
 /** "5 pennies", "5 cents", "5p", "50¢" and "a penny" */
 const PENNIES = /(^|[\s,])(?:(\d{1,5})\s?(?:pennies|pennys|cents?|p|c|¢)|(?:a|one|1)\s?penny)(?=$|[\s,.!?])/i;
-/** Something the box should not guess about: more than one person, a question, a yes. Pocketpenny answers those. */
+/** Something nobody should guess about: more than one person, a question, a yes. Pocketpenny answers those. */
 const TALK = /\b(and|each|both|everyone|split|yes|no|cancel|how|what|when|who|why|balance|help)\b|\?/i;
 const OFTEN = /\b(?:every\s+(week|month)|(week|month)ly)\b/i;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The app a bare @ is taken for: the first that has usernames and works today. */
 export const usualOf = (apps: AppId[]): AppId => apps.find((a) => appOf(a)!.asks === "username") ?? "telegram";
-/** Somebody to pay as an example, in a way that works today. Never the one who is reading it. */
-export function exampleOf(apps: AppId[], me: string): string {
-  // long enough to be a username in every app
-  const who = /^jamie$/i.test(me.trim()) ? "clara" : "jamie";
-  return apps.includes("email") && !apps.some((a) => appOf(a)!.asks === "username") ? `${who}@example.com` : `@${who}`;
-}
-
-/** They wrote an @ that nobody in that app can have: "@leo" is too short for Telegram. */
-export function noSuch(text: string, usual: AppId): string | null {
-  const at = /(?:^|\s)@([\w.-]+)/.exec(text), a = appOf(usual)!;
-  return at && !handleIn(text, usual) && !handleOf(usual, at[1]) ? `Nobody on ${a.label} can be called @${at[1]}. Is it spelled right?` : null;
-}
 /** Null when it is better answered than guessed at. */
 export function draftOf(text: string, people: Friend[], usual?: AppId): Draft | null {
   const often = OFTEN.exec(text), every = often ? ((often[1] ?? often[2]).toLowerCase() as Every) : undefined;

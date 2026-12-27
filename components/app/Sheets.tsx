@@ -11,10 +11,12 @@ import { SITE_NAME } from "@/lib/site";
 import { AddSheet, SwapSheet } from "./AddSheet";
 import { AppMark } from "./AppMark";
 import { AskSheet, LinkSheet } from "./AskSheet";
-import { JarSheet, RepeatsSheet } from "./JarSheet";
 import { KeySheet } from "./Key";
+import { PaymentSheet } from "./Payment";
 import { PinSheet } from "./Pin";
 import { useMine } from "./Provider";
+import { EarnsSheet, GoalSheet, RegularSheet, SaveSheet } from "./SaveSheets";
+import { SendSheet } from "./Send";
 import { Sheet } from "./Sheet";
 
 export const Words = ({ children }: { children: ReactNode }) => <p className="mt-2 text-[17px] leading-relaxed text-ink/60">{children}</p>;
@@ -44,7 +46,7 @@ function OutSheet() {
   const [coin, setCoin] = useState<"USD" | "EUR">("USD"), [much, setMuch] = useState(""), [to, setTo] = useState(""), [why, setWhy] = useState<string | null>(null);
   useEffect(() => { if (open) { setMuch(""); setTo(""); setWhy(null); setCoin(!balance && euros ? "EUR" : "USD"); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const have = coin === "EUR" ? euros : balance, cents = centsOf(much.replace("€", ""));
-  const go = async () => { if (await act({ do: "take out", cents, coin, to: to.trim() }, undefined, setWhy)) show(null); };
+  const go = async () => { if (await act({ do: "take out", cents, coin, to: to.trim() }, setWhy)) show(null); };
   return (
     <Sheet open={open} onClose={() => show(null)} art="money" title="Take money out">
       <Words>To a Stellar wallet of your own. Not straight to an exchange: it can get lost there.</Words>
@@ -74,7 +76,7 @@ function InviteSheet() {
     const trouble = nameTrouble(tidyName(name), me.people.map((p) => p.name));
     if (trouble) return setWhy(trouble);
     setWhy(null);
-    setMade((await act({ do: "invite", name }, undefined, setWhy))?.invite ?? null);
+    setMade((await act({ do: "invite", name }, setWhy))?.invite ?? null);
   };
   const share = () => { if (!navigator.share) return copy(link); void navigator.share({ url: link }).catch(() => {}); };
   return (
@@ -102,7 +104,7 @@ function AcceptSheet() {
   // never filled in for them: a name they type themselves cannot be made to look like somebody else's
   const [name, setName] = useState(""), [why, setWhy] = useState<string | null>(null), [away, setAway] = useState(false);
   const from = away ? undefined : view.invitation?.from, close = () => { setAway(true); forget(); };
-  const yes = async () => { if (await act({ do: "accept", from: invitation(), name }, undefined, setWhy)) close(); };
+  const yes = async () => { if (await act({ do: "accept", from: invitation(), name }, setWhy)) close(); };
   return (
     <Sheet open={!!from} onClose={close} title={`${from ?? ""} wants to pay you`}>
       <Words>That&apos;s what they call themselves. Only add them if you know them.</Words>
@@ -169,4 +171,4 @@ function ChatSheet() {
   );
 }
 
-export const Sheets = () => <><AddSheet /><SwapSheet /><OutSheet /><InviteSheet /><AcceptSheet /><ChatSheet /><AskSheet /><LinkSheet /><JarSheet /><RepeatsSheet /><KeySheet /><PinSheet /></>;
+export const Sheets = () => <><AddSheet /><SwapSheet /><OutSheet /><InviteSheet /><AcceptSheet /><ChatSheet /><AskSheet /><LinkSheet /><SaveSheet /><GoalSheet /><RegularSheet /><EarnsSheet /><PaymentSheet /><SendSheet /><KeySheet /><PinSheet /></>;

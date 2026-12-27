@@ -9,7 +9,6 @@ import { Slide } from "@/components/LimitDial";
 import { AppMark } from "./AppMark";
 import { Prove } from "./Enter";
 import { useMine } from "./Provider";
-import { ArrowRightIcon } from "./icons";
 
 export const Part = ({ id, title, words, children }: { id?: string; title: string; words?: string; children: ReactNode }) => (
   <section id={id} className="scroll-mt-24">
@@ -124,27 +123,6 @@ function Posts({ penny }: { penny: string }) {
     </>
   );
 }
-/** Something about their posts on X, until they have seen it. */
-const News = ({ title, saw, children }: { title: string; saw: "saw why" | "saw posts"; children: ReactNode }) => {
-  const { act } = useMine();
-  return (
-    <section aria-label={title} className="enter flex items-center gap-3.5 px-3">
-      <AppMark app="x" size={48} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[18px] font-bold leading-snug tracking-[-0.01em]">{title}</span>
-        <span className="block text-pretty text-[16px] leading-snug text-ink/60">{children}</span>
-      </span>
-      <Press label="Got it" onClick={() => void act({ do: saw })}>Got it</Press>
-    </section>
-  );
-};
-/** Penny answers a post where everybody can read it, so why it paid nobody is only said here. And paying with one comes on by itself, so that is said too. */
-export function PostNews() {
-  const { view, me } = useMine();
-  if (me.unpaid) return <News title="Your post paid nobody" saw="saw why">{me.unpaid}</News>;
-  if (!view.x || !me.newPosts) return null;
-  return <News title="You can pay with a post" saw="saw posts">&ldquo;@{view.x} send $5 to @them&rdquo;. Up to {usd(me.postsUpTo)} a day. <Link href="/app/you#chats" className="font-semibold text-ink underline underline-offset-2">Change that</Link></News>;
-}
 /** Her own account on X. Only whoever opened Pocketpenny sees this. */
 function Penny({ name, lost }: { name?: string; lost?: true }) {
   const { act } = useMine(), [sure, setSure] = useState(false), go = useGo();
@@ -157,21 +135,5 @@ function Penny({ name, lost }: { name?: string; lost?: true }) {
         </App>
       </div>
     </Part>
-  );
-}
-
-/** On the first page, until one is connected. */
-export function ConnectRow() {
-  const { view, me } = useMine(), some = APPS.filter((a) => view.apps.includes(a.id)).slice(0, 3);
-  if (me.handles.length || !some.length) return null;
-  return (
-    <Link href="/app/you#connect" className="press card flex items-center gap-3.5 !rounded-[28px] px-5 py-4 sm:px-6">
-      <span className="flex shrink-0">{some.map((a, n) => <AppMark key={a.id} app={a.id} size={38} className={n ? "-ml-3.5" : ""} />)}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[18px] font-bold leading-snug tracking-[-0.01em]">Connect your accounts</span>
-        <span className="block text-[15px] leading-snug text-ink/60">Get paid by username.</span>
-      </span>
-      <ArrowRightIcon className="h-5 w-5 shrink-0 text-ink/40" />
-    </Link>
   );
 }

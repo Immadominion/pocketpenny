@@ -8,13 +8,13 @@ const ARROWS = {
   right: { box: [84, 56], line: "M80 12C58 4 30 12 10 38", head: "M11 20 8 41 29 40", point: [6, 42], nod: [-7, 4] },
 } as const;
 /** A few words beside the one lit thing. */
-export function Tip({ side, children, more, onSkip, className = "" }: { side: keyof typeof ARROWS; children: ReactNode; more?: ReactNode; onSkip?(): void; className?: string }) {
+export function Tip({ side, children, more, onSkip, nudge = 0 }: { side: keyof typeof ARROWS; children: ReactNode; more?: ReactNode; onSkip?(): void; /** how far the words go to the right, so they stay on the screen */ nudge?: number }) {
   const { box: [w, h], point: [x, y], line, head, nod } = ARROWS[side];
   const me = useRef<HTMLDivElement>(null);
   // on a short screen it can be under the edge
   useEffect(() => { const t = window.setTimeout(() => me.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }), 300); return () => clearTimeout(t); }, []);
   return (
-    <div role="status" className={`tip ${className}`} data-side={side}>
+    <div role="status" className="tip" data-side={side} style={{ "--nudge": `${nudge}px` } as CSSProperties}>
       <svg aria-hidden viewBox={`0 0 ${w} ${h}`} width={w} height={h} fill="none" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" className="tip-arrow" style={{ left: -x, top: -y, "--dx": `${nod[0]}px`, "--dy": `${nod[1]}px` } as CSSProperties}>
         <path pathLength={1} d={line} /><path pathLength={1} d={head} />
       </svg>

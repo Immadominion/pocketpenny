@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Coin, PENNYWISE } from "@/components/coin/Coin";
-import { Wall } from "@/components/sky/Wall";
+import { Ink } from "@/components/sky/Ink";
 import { shown } from "@/lib/handles";
 import type { Guest } from "@/lib/app/types";
 import { usd } from "@/lib/money";
 import { SITE_NAME } from "@/lib/site";
 import { ComeIn, LogIn, NotYou } from "./Enter";
+import { Friends } from "./Friends";
 import { startTour, useHere } from "./Provider";
 
-/** The street outside: everybody is painted on the wall, and the way in hangs on it. Nothing of the app shows before they are in. */
+/** The way in. One half is a drawing, and the way in is on the other, over the same ground in the shade. Nothing of the app shows before they are in. */
 export function Welcome({ guest }: { guest: Guest }) {
   const { light } = useHere(), [again, setAgain] = useState(false);
   const paid = guest.waiting.reduce((n, w) => n + w.cents, 0), can = !guest.closed && !guest.here && (guest.open || guest.invited || guest.waiting.length > 0);
@@ -19,8 +20,11 @@ export function Welcome({ guest }: { guest: Guest }) {
   const login = again ? undefined : guest.login;
   return (
     <main className="street">
-      <Wall name="wide" tall="tall" first className="street-wall" />
-      <Link href="/" className="slap font-display street-name winks press"><Coin look={PENNYWISE} size={30} />{SITE_NAME}</Link>
+      <div aria-hidden className="street-art"><Ink name="land" first className="street-land" /><Friends /></div>
+      <div className="street-side">
+        <Link href="/" className="street-name font-display winks press"><Coin look={PENNYWISE} size={40} />{SITE_NAME}</Link>
+        <h1 className="street-line font-display"><span>Got their @?</span> <span>Send them money.</span></h1>
+      </div>
       <section aria-label="Come in" className="street-card">
         {login && can ? (
           <>

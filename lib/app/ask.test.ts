@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askOf, shares } from "./ask.ts";
+import { shares } from "./ask.ts";
 import { draftOf } from "./draft.ts";
 import type { Friend } from "./types.ts";
 
@@ -18,17 +18,6 @@ test("a bill is divided to the last penny", () => {
     const s = shares(c, n, me)!;
     assert.equal(s.mine + s.theirs.reduce((a, b) => a + b, 0), c);
   }
-});
-test("asking, the way people type it", () => {
-  assert.deepEqual(askOf("ask maya 12 for lunch", all), { people: [maya], cents: 1_200, note: "lunch" });
-  assert.deepEqual(askOf("Ask Maya for $12 for lunch", all), { people: [maya], cents: 1_200, note: "lunch" });
-  assert.deepEqual(askOf("request 60 from maya and ben for dinner", all), { people: [maya, ben], cents: 6_000, note: "dinner" });
-  assert.deepEqual(askOf("ask ben for 5 pennies", all), { people: [ben], cents: 5 });
-  assert.deepEqual(askOf("ask for 12", all), { cents: 1_200 });
-  assert.deepEqual(askOf("ask maya 5 for 2 coffees", all), { people: [maya], cents: 500, note: "2 coffees" });
-  assert.deepEqual(askOf("ask", all), {});
-  assert.equal(askOf("maya 12 for asking", all), null);
-  assert.equal(askOf("askari 12", all), null);
 });
 test("every week and every month are not what it is for", () => {
   assert.deepEqual(draftOf("maya 20 every month", all), { who: { person: maya }, cents: 2_000, note: undefined, every: "month" });

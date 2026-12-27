@@ -47,8 +47,9 @@ export const network: Network = {
   async submit({ envelope }) {
     const tx = TransactionBuilder.fromXdr(envelope, net.passphrase);
     try {
-      const { status } = await within(8_000, server.sendTransaction(tx));
+      const { status, errorResult } = await within(8_000, server.sendTransaction(tx));
       if (status === "TRY_AGAIN_LATER") throw new Error("busy");
+      if (status === "ERROR") console.warn(`pocketpenny: the network would not take one of ours: ${errorResult?.result.type ?? "no reason"}`);
       return status === "ERROR" ? "rejected" : "taken";
     } catch (e) {
       // the other door in

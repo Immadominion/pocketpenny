@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { Coin } from "@/components/coin/Coin";
+import { inked } from "@/components/sky/Ink";
 import { Sky } from "@/components/sky/Sky";
 import { PLACES, placeOf } from "@/components/sky/skies";
 import { FACES, METALS, SKIES, type Look } from "@/lib/looks";
@@ -60,8 +61,8 @@ export function CardEditor({ look, onLook, name, onName, onNameDone, autoFocus, 
               const p = PLACES[placeOf(s)];
               return (
                 <Pick key={s} on={look.sky === s} label={s === "clock" ? "The sky outside" : p.label} onClick={() => pick({ sky: s })} wide>
-                  <span className="relative block h-9 w-[52px] overflow-hidden rounded-[11px]" style={{ background: s === "clock" ? "conic-gradient(from 200deg, #8ECDF1 0 28%, #FFC583 0 46%, #80548F 0 58%, #152150 0 84%, #F0D7C0 0)" : `linear-gradient(${p.sky.join(",")})` }}>
-                    {s !== "clock" && <img src={`/wall/${p.wall}-s.webp`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-bottom" />}
+                  <span className="relative block h-9 w-[52px] overflow-hidden rounded-[11px]" style={{ background: s === "clock" ? "conic-gradient(from 200deg, #8FD0E8 0 28%, #FFD3AE 0 46%, #5A4391 0 58%, #2F4C8C 0 84%, #FFD3AE 0)" : p.sky }}>
+                    {s !== "clock" && <img src={inked(placeOf(s))} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-bottom" />}
                   </span>
                 </Pick>
               );

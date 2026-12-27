@@ -11,6 +11,7 @@ import { CardEditor } from "./Card";
 import { Connect, Part } from "./Connect";
 import { useFaceWord } from "./Enter";
 import { KeyNews, Keys } from "./Key";
+import { PageName } from "./PageName";
 import { PinRow } from "./Pin";
 import { useHere, useMine } from "./Provider";
 import { COINS, Either } from "./Sheets";
@@ -35,9 +36,10 @@ function Mine() {
 
   const daily = limit ?? view.dailyLimit / 100;
   return (
-    <main className="mx-auto grid w-full max-w-[1000px] items-start gap-x-16 gap-y-12 px-5 pb-24 pt-9 lg:grid-cols-[440px_1fr]">
+    <main className="mx-auto grid w-full max-w-[1180px] items-start gap-x-16 gap-y-12 px-5 pb-24 pt-6 sm:pt-10 lg:grid-cols-[440px_1fr]">
+      <PageName className="col-span-full -mb-4 px-1">You</PageName>
       <div>
-        <CardEditor look={look} onLook={wear} name={name} onName={(n) => { setName(n); setWhy(null); }} onNameDone={() => { if (name.trim() && name !== me.name) void act({ do: "name", name }, undefined, setWhy); else setName(me.name); }} />
+        <CardEditor look={look} onLook={wear} name={name} onName={(n) => { setName(n); setWhy(null); }} onNameDone={() => { if (name.trim() && name !== me.name) void act({ do: "name", name }, setWhy); else setName(me.name); }} />
         <p role="alert" className="px-7 pt-3 text-[15px] font-medium text-[#B3372B]">{why}</p>
       </div>
       <div className="grid gap-11">

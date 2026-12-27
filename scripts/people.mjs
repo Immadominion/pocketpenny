@@ -58,8 +58,14 @@ class Phone {
       } catch (e) { if (body || n > 20) throw e; await pause(500); }
     }
   }
-  /** The same, and it has to work. Where it takes the PIN they type it, and then it goes on, like on the page. */
-  async must(body) { let a = await this.ask(body); if (a.status === 428 && a.pin === "type") { await this.types(); a = await this.ask(body); } if (a.status !== 200) throw new Error(`${this.name}: ${body?.do} got ${a.status} ${a.error}`); return a; }
+  /** The same, and it has to work. Where it takes the PIN they type it, and then it goes on, like on the page.
+      An account does 40 things a minute. Nobody's fingers are that fast, but these people's are, so then they wait. */
+  async must(body) {
+    let a = await this.ask(body);
+    if (a.status === 428 && a.pin === "type") { await this.types(); a = await this.ask(body); }
+    for (let n = 0; a.status === 429 && n < 13; n++) { if (!n) console.log(`              ${this.name} did 40 things in a minute, and waits before the next: ${body?.do}`); await pause(5_000); a = await this.ask(body); }
+    if (a.status !== 200) throw new Error(`${this.name}: ${body?.do} got ${a.status} ${a.error}`); return a;
+  }
   /** Logs in by mail. There is none here, so the server prints the code. */
   async login(address = this.address) {
     const since = log.length;
@@ -141,7 +147,7 @@ const open = async () => { for (const end = Date.now() + 170_000; !log.includes(
 /** The ledger's word against ours, for every account. How many are wrong. */
 async function compare() {
   const { DatabaseSync } = await import("node:sqlite");
-  const [{ balanceOf }, { net }] = await Promise.all([import("../lib/pay/stellar.ts"), import("../lib/pay/network.ts")]);
+  const [{ balanceOf }, { net }, { sharesOf }] = await Promise.all([import("../lib/pay/stellar.ts"), import("../lib/pay/network.ts"), import("../lib/pay/savings.ts")]);
   const db = new DatabaseSync(join(home, "pennywise.db"));
   let wrong = 0;
   for (const row of db.prepare("SELECT value FROM kept WHERE kind = 'account'").all()) {
@@ -149,10 +155,13 @@ async function compare() {
     const [holds, euros] = [await cents(net.dollar), await cents(net.euro)];
     // what waits for somebody is still in there
     const waits = account.held.reduce((sum, h) => sum + h.cents, 0) + (account.jar ?? 0);
+    // what is lent out left the account. The pool says how much that is
+    const lent = me.saves?.lent, shares = lent ? await sharesOf(wallet.account) : 0n;
+    if (`${shares}` !== (lent?.shares ?? "0")) { wrong++; console.log(`WRONG: ${me.name} has ${shares} shares of the pool, and our file says ${lent?.shares ?? 0}`); }
     // each payment lands rounded down to a cent, so the ledger may be a cent ahead for each. Never behind
     const right = [holds - account.balance - waits, euros - account.euros].every((ahead) => ahead >= 0 && ahead <= account.got.length);
     if (!right) wrong++;
-    console.log(`${right ? "Right" : "WRONG"}: ${me.name} has $${account.balance / 100}${waits ? `, $${waits / 100} set aside or in the jar,` : ""} and €${account.euros / 100} says our file, $${holds / 100} and €${euros / 100} says the ledger. ${account.sent.length} sent, ${account.got.length} got.`);
+    console.log(`${right ? "Right" : "WRONG"}: ${me.name} has $${account.balance / 100}${waits ? `, $${waits / 100} set aside or saved,` : ""} and €${account.euros / 100} says our file, $${holds / 100} and €${euros / 100} says the ledger. ${account.sent.length} sent, ${account.got.length} got.`);
   }
   db.close();
   return wrong;
@@ -301,8 +310,10 @@ try {
   check((await thief.types("246813")).left === 2, "Ada typing the right one gives them no new guesses");
   await pause(500);
 
-  ada.text("yes").catch(() => {});
-  await pause(700);
+  let answered = "nothing yet";
+  ada.text("yes").then(() => { answered = "fine"; }, (e) => { answered = e.message; });
+  // on its way, and not there yet
+  await ada.until((x) => x.moving, "her payment to be on its way").catch((e) => { throw new Error(`${e.message}. The answer was: ${answered}`); });
   await stop();
   log = "";
   // three days later, had she not
@@ -324,7 +335,7 @@ try {
 
   check((await thief.ask({ do: "text", text: "how much do i have" })).status === 200, "with her key lost for three days, a login is enough for a yes");
   const more3 = [{ do: "pay", to: { person: thief.view.me.people[0].id }, cents: 5, every: "month" }, { do: "take off", app: "email", name: ada.address }, { do: "sign out", everywhere: true }, { do: "limit", cents: 5_000 }, { do: "take out", cents: 1, coin: "USD", to: "G" },
-    { do: "posts", on: true }, { do: "posts up to", cents: 5_000 }, { do: "round up", on: true }, { do: "coin", coin: "EUR" }, { do: "prove", app: "email", name: thief.address }, { do: "code", code: "000000" }, { do: "link" }, { do: "unlink" }, { do: "take on" }, { do: "open" }, { do: "new pin", pin: "902745" }, { do: "add key", ...thief.passkey }, { do: "invite", name: "Me" }];
+    { do: "posts", on: true }, { do: "posts up to", cents: 5_000 }, { do: "coin", coin: "EUR" }, { do: "prove", app: "email", name: thief.address }, { do: "code", code: "000000" }, { do: "link" }, { do: "unlink" }, { do: "take on" }, { do: "open" }, { do: "new pin", pin: "902745" }, { do: "add key", ...thief.passkey }, { do: "invite", name: "Me" }];
   const kept = await Promise.all(more3.map((b) => thief.ask(b)));
   check(kept.every((x) => x.status === 428), "and for nothing else", kept.map((x, i) => `${more3[i].do} ${x.status}`).join(", "));
   const bell = await fetch(`${HERE}/api/push`, { method: "POST", headers: { cookie: [...thief.cookies].map((c) => c.join("=")).join("; "), origin: HERE, "content-type": "application/json" }, body: JSON.stringify({ do: "on", endpoint: "https://fcm.googleapis.com/x" }) });
@@ -394,11 +405,24 @@ try {
   await ben.ask();
   check(!ada.view.asks.length && !ben.view.asking.length && ada.view.balance === 1_700, "she pays it, and nobody is asked any more", ada.view.balance);
 
-  await ada.must({ do: "round up", on: true });
+  await ada.must({ do: "goal", name: "Shoes", thing: "gift", target: 5_000 });
+  const [shoes] = ada.view.savings.goals;
+  await ada.must({ do: "round up", on: true, goal: shoes.id });
   await ada.pays(toBen, 160);
-  check(ada.view.balance === 1_500 && ada.view.jar.cents === 40, "she keeps the change: $1.60 goes, and 40 pennies are in the jar", `${ada.view.balance} ${ada.view.jar.cents}`);
+  check(ada.view.balance === 1_500 && ada.view.savings.cents === 40 && ada.view.savings.goals[0].cents === 40, "she keeps the change: $1.60 goes, and 40 pennies are saved for shoes", `${ada.view.balance} ${ada.view.savings.cents}`);
   await ada.must({ do: "round up", on: false });
-  check((await ada.ask({ do: "pay", to: { person: toBen }, cents: 1_540 })).status === 422, "what is in the jar cannot be spent");
+  check((await ada.ask({ do: "pay", to: { person: toBen }, cents: 1_540 })).status === 422, "what is saved cannot be spent");
+
+  await ada.must({ do: "save", cents: 500 });
+  const lends = async (by, answers = by) => { const { prove } = await by.must({ do: "earn" }); return by.ask({ do: "earn", answer: answers.signs(prove) }); };
+  check((await lends(ada, eve)).status === 422 && ada.view.savings.earning === 0 && ada.view.savings.waiting === 540, "nobody else's passkey lends her savings out", JSON.stringify(ada.view.savings));
+  await lends(ada);
+  check(ada.view.savings.earning === 540 && ada.view.savings.waiting === 0 && ada.view.balance === 1_000 && ada.view.savings.rate > 0, `her own does, and it earns ${ada.view.savings.rate / 100}% a year`, JSON.stringify(ada.view.savings));
+  await ada.until((v) => v.savings.made > 0, "a first bit of interest", 150);
+  check(ada.view.savings.made > 0 && ada.view.balance === 1_000, "a moment later it has made something, and none of it was taken for money that came in", ada.view.savings.made);
+  const back = { do: "unsave", cents: 500 }, asked = await ada.must(back);
+  await ada.must({ ...back, answer: ada.signs(asked.prove) });
+  check(ada.view.balance === 1_500 && ada.view.savings.cents === 40 && ada.view.savings.goals[0].cents === 40, "$5 comes back, and the shoes keep what is theirs", `${ada.view.balance} ${JSON.stringify(ada.view.savings)}`);
 
   await ada.pays(toBen, 5, { every: "month" });
   const [monthly] = ada.view.repeats;
@@ -426,7 +450,7 @@ try {
   await ada.must({ do: "swap", cents: worth });
   await ada.until((x) => x.balance > had, "her swapped dollars");
   check(Math.abs(ada.view.balance - had - worth) <= worth * 0.02 && !ada.view.swap, "one press, and it is dollars", `${worth} ${ada.view.balance - had}`);
-  const hers = ada.view.balance + ada.view.jar.cents;
+  const hers = ada.view.balance, lentOut = ada.view.savings.cents;
 
   await stop();
   check(!(await compare()), "we and the ledger agree on everybody's money");
@@ -442,7 +466,8 @@ try {
   const again = (await ada.ask({ do: "question" })).question;
   await ada.must({ do: "sign in", credentialId: ada.passkey.credentialId, answer: ada.signs(again) });
   await ada.must({ do: "name", name: "Ada" });
-  await ada.until((x) => x.balance === hers, "her balance, from the ledger. The jar was only a line in our file, so what was in it is with the rest");
+  await ada.until((x) => x.balance === hers, "her balance, from the ledger");
+  await ada.until((x) => x.savings.earning === lentOut, "what she lent out, from the pool. The goal it was for was only a line in our file");
   check(!ada.view.me.pin, "her PIN was only in our file, so she picks a new one");
   check(ada.view.dailyLimit === 1_500, "our file was lost, and Ada's passkey found her money and her limit again", ada.view.dailyLimit);
 } catch (e) {

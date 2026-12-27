@@ -12,7 +12,7 @@ const faqs = (on: string[]): Row[] => [
   { q: "Where is the money until then?", a: "In your own account, set aside. Call it back any time. After 7 days it comes back by itself.", act: "point", mouth: "smile" },
   { q: "What if somebody else gets the link?", a: "The link opens nothing alone. Only whoever has that username can claim it.", act: "shrug", mouth: "smirk" },
   { q: "Which apps work today?", a: `${on.length ? `${listed(on)}. The others are` : "They are"} switched on one at a time.`, act: "point", mouth: "smile" },
-  { q: "What else can it do?", a: "Ask a friend for money, split a bill, or get paid by a link of your own. The rent can go by itself every month, and your change can go in a jar.", act: "carry", mouth: "grin" },
+  { q: "What else can it do?", a: "Ask a friend for money, split a bill, or get paid by a link of your own. The rent can go by itself every month, and your savings can fill up the same way.", act: "carry", mouth: "grin" },
   { q: "How little can I send?", a: "A penny. A hundred of them make a dollar.", act: "jump", mouth: "smile" },
   { q: "Is it real money?", a: REAL ? `Yes, ${EUROS ? "dollars and euros" : "dollars"}. Start small.` : "Not yet. You get $20 of practice money to try everything with.", act: REAL ? "cheer" : "shrug", mouth: REAL ? "grin" : "flat" },
   { q: "Who can move my money?", a: "You. We only pass on what you say yes to, and only up to the daily limit you set. That is locked into the account itself.", act: "stand", mouth: "smirk" },

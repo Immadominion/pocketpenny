@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Someone } from "@/components/cast/Someone";
-import { Wall } from "@/components/sky/Wall";
+import { Ink } from "@/components/sky/Ink";
 import type { MoneyLine } from "@/lib/app/types";
 import { REAL } from "@/lib/mode";
 import { eur, usd } from "@/lib/money";
@@ -48,7 +48,7 @@ export function AddSheet() {
     setWatching(here);
     if (!here) return;
     let gone = false;
-    void act({ do: "add" }, undefined, setWhy).then((a) => { if (!gone && a?.add) setAt(a.add.address); });
+    void act({ do: "add" }, setWhy).then((a) => { if (!gone && a?.add) setAt(a.add.address); });
     return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [here]);
@@ -102,13 +102,13 @@ export function SwapSheet() {
   useEffect(() => { if (view.swap && step === "look") setLast(view.swap); }, [view.swap, step]);
   useEffect(() => { setWatching(open); if (open) { setStep("look"); setWhy(null); } }, [open, setWatching]);
   if (!last) return null;
-  const go = async () => { setWhy(null); setStep("going"); setStep((await act({ do: "swap", cents: last.cents }, undefined, setWhy)) ? "gone" : "look"); };
+  const go = async () => { setWhy(null); setStep("going"); setStep((await act({ do: "swap", cents: last.cents }, setWhy)) ? "gone" : "look"); };
   const each = last.cents / 100 / Number(last.much.replaceAll(",", ""));
   return (
     <Sheet open={open} onClose={onClose} title={came ? isIn(came) : step === "gone" ? "Swapped" : `${last.much} XLM came in`}>
       <Words>{came ? "It's yours to spend." : step === "gone" ? "Your dollars land in a few seconds." : "You pay in dollars here, so swap it first."}</Words>
       <div className="swap mt-5" data-going={step === "going"}>
-        <Wall name="noon" small className="swap-wall" />
+        <Ink name="hills" className="wall swap-wall" />
         <span className="swap-coin">{last.much} XLM</span>
         <Someone look={me.look} act={step === "going" ? "run" : step === "gone" ? "cheer" : "stand"} mouth={step === "look" ? "smile" : "grin"} size={118} className="swap-who" />
         <span className="swap-coin" data-got>{usd(came?.cents ?? last.cents)}</span>

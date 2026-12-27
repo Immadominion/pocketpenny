@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { hasKey, showPasskey } from "@/lib/app/face";
 import type { KeyNeed } from "@/lib/app/usePennywise";
 import { usd } from "@/lib/money";
@@ -60,31 +60,28 @@ export function KeyNews() {
   const { me } = useMine();
   return <>{me.pin === "off" && <PinOff />}{me.lost && <Lost at={me.lost} />}</>;
 }
+export const pinWords = { title: "Your PIN is off", words: "It was wrong five times. Not you? Log out everywhere else, under You." };
+export function lostWords(at: number, limit: number) {
+  const over = at <= Date.now();
+  return { over, title: over ? "You're in without your key" : "Did you lose your key?", press: over ? "I found it" : "Stop it", words: over ? `You can send up to ${usd(limit)} a day. Move what you have to a new account of yours.` : `From ${when(at)}, logging in is enough to send up to ${usd(limit)} a day. If that wasn't you, stop it.` };
+}
+const Said = ({ label, icon, title, words, children }: { label: string; icon: ReactNode; title: string; words: string; children: ReactNode }) => (
+  <section aria-label={label} className="enter flex flex-wrap items-center gap-x-3.5 gap-y-3 px-3">
+    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-mist text-ink/70">{icon}</span>
+    <span className="min-w-0 flex-1 basis-[220px]">
+      <span className="block text-[18px] font-bold leading-snug tracking-[-0.01em]">{title}</span>
+      <span className="block text-pretty text-[16px] leading-snug text-ink/60">{words}</span>
+    </span>
+    {children}
+  </section>
+);
 function PinOff() {
   const { act } = useMine();
-  return (
-    <section aria-label="Your PIN" className="enter flex flex-wrap items-center gap-x-3.5 gap-y-3 px-3">
-      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-mist text-ink/70"><LockIcon className="h-6 w-6" /></span>
-      <span className="min-w-0 flex-1 basis-[220px]">
-        <span className="block text-[18px] font-bold leading-snug tracking-[-0.01em]">Your PIN is off</span>
-        <span className="block text-pretty text-[16px] leading-snug text-ink/60">It was wrong five times. Not you? Log out everywhere else, under You.</span>
-      </span>
-      <button type="button" onClick={() => void act({ do: "new pin" })} className="btn shrink-0" data-size="s">New PIN</button>
-    </section>
-  );
+  return <Said label="Your PIN" icon={<LockIcon className="h-6 w-6" />} {...pinWords}><button type="button" onClick={() => void act({ do: "new pin" })} className="btn shrink-0" data-size="s">New PIN</button></Said>;
 }
 function Lost({ at }: { at: number }) {
-  const { view, act } = useMine(), over = at <= Date.now();
-  return (
-    <section aria-label="Your key" className="enter flex flex-wrap items-center gap-x-3.5 gap-y-3 px-3">
-      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-mist text-ink/70"><FingerprintIcon className="h-6 w-6" /></span>
-      <span className="min-w-0 flex-1 basis-[220px]">
-        <span className="block text-[18px] font-bold leading-snug tracking-[-0.01em]">{over ? "You're in without your key" : "Did you lose your key?"}</span>
-        <span className="block text-pretty text-[16px] leading-snug text-ink/60">{over ? `You can send up to ${usd(view.dailyLimit)} a day. Move what you have to a new account of yours.` : `From ${when(at)}, logging in is enough to send up to ${usd(view.dailyLimit)} a day. If that wasn't you, stop it.`}</span>
-      </span>
-      <button type="button" onClick={() => void act({ do: "not lost" })} className="btn shrink-0" data-size="s" data-kind={over ? "soft" : undefined}>{over ? "I found it" : "Stop it"}</button>
-    </section>
-  );
+  const { view, act } = useMine(), { over, title, words, press } = lostWords(at, view.dailyLimit);
+  return <Said label="Your key" icon={<FingerprintIcon className="h-6 w-6" />} title={title} words={words}><button type="button" onClick={() => void act({ do: "not lost" })} className="btn shrink-0" data-size="s" data-kind={over ? "soft" : undefined}>{press}</button></Said>;
 }
 
 /** The passkeys that move their money. A browser wants a press for every look at a finger, so adding one takes a few, and the button says which. */

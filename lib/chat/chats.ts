@@ -243,6 +243,8 @@ export function createChats<Id extends string | number, Who = unknown>(accounts:
       if (!over) c.money[line.id] = { text, message };
       return;
     }
+    // it stays between them and their savings
+    if (line.kind === "saved") return;
     if (line.from !== "pennywise" || line.via !== way.via) return;
     const about = line.asks && line.asks === draft?.id ? line.asks : undefined;
     // a face can only be asked for in the app

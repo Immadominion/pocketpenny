@@ -3,6 +3,7 @@ import { REAL } from "../mode.ts";
 import { DAILY_LIMIT, addressFor, almostOpen, builtOn, carryIn, doorFor, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, roomInTheHouse, saltFor, swapAt, worth } from "../pay/house.ts";
 import { nameless, pepper, sealedBytes, unsealedBytes } from "../pay/keys.ts";
 import { practiceDollars } from "../pay/practice.ts";
+import { lendFor, poolNow, sharesOf, takeFor } from "../pay/savings.ts";
 import { beginBy, beginning, begun, carryOn, challengeFor, keyFor, limitFor, limitOf, passkeyFrom, ruleOn, sendOnYes } from "../pay/send.ts";
 import { news, push } from "../push/live.ts";
 import { APP_URL, SITE_URL } from "../site.ts";
@@ -29,7 +30,7 @@ export const members = () => (store.__members ??= createMembers(accounts(), {
   beginning: (account, until, passkey) => beginning(account, DAILY_LIMIT, until, passkeyFrom(passkey)),
   limitOf: (account) => limitOf({ account }), limitFor: (account, cents, passkey, rule) => limitFor({ account }, cents, passkeyFrom(passkey, rule)),
   keyFor: (account, more, passkey, rule) => keyFor({ account }, passkeyFrom(more), passkeyFrom(passkey, rule)), ruleOn: (account, more, after) => ruleOn({ account }, passkeyFrom(more), after),
-  ...(REAL ? {} : { practice: practiceDollars }),
+  pool: poolNow, sharesOf, lendFor, takeFor, ...(REAL ? {} : { practice: practiceDollars }),
 }, keep(), { most: MOST, open: OPEN, apps: signIns, account: { most: AT_ONCE, aDay: A_DAY } }));
 export { beginBy };
 /** What people said their payments were for. */

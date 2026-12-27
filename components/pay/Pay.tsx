@@ -40,7 +40,7 @@ function Slip() {
   const home = <button type="button" className="btn mt-8" onClick={() => { forgetAsk(); router.push("/app"); }}>Open {SITE_NAME}</button>;
   return (
     <div className="app">
-      <Sky place={place} className="scene !h-auto min-h-[100dvh]">
+      <Sky place={place} page className="scene !h-auto min-h-[100dvh]">
         <header className="nav"><a href="/" className="winks flex h-11 items-center gap-2.5 rounded-full font-display text-[22px] font-semibold tracking-[-0.02em]"><Coin look={PENNYWISE} size={36} />{SITE_NAME}</a></header>
         <main data-beside={card || undefined} className={`mx-auto flex w-full flex-1 flex-col items-center px-4 pb-[12vh] pt-[2vh] text-center ${card ? "max-w-[960px] lg:flex-row lg:justify-between lg:gap-14" : "max-w-[560px]"}`}>
           {!ask ? (

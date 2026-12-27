@@ -1,4 +1,4 @@
-/* Asking, the jar, and payments that go again by themselves. */
+/* Asking, putting by, and payments that go again by themselves. */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -108,25 +108,25 @@ test("a link for being paid lets five people in, whoever made it", async () => {
   assert.equal(ada.me.friends.length, 1, "she hears of them once they pay");
 });
 
-test("what is in the jar is theirs, and cannot be spent by mistake", async () => {
-  const p = pretend(), { ada, ben } = await friends(p);
-  p.m.jar(ada, 9_500);
-  assert.deepEqual([p.m.view(ada).balance, p.m.view(ada).jar.cents], [500, 9_500]);
+test("what is put by is theirs, and cannot be spent by mistake", async () => {
+  const p = pretend(), { ada, ben } = await friends(p), take = (cents: number) => p.m.savings.take(ada, cents, undefined, undefined, ada.passkey);
+  p.m.savings.save(ada, 9_500);
+  assert.deepEqual([p.m.view(ada).balance, p.m.view(ada).savings.cents], [500, 9_500]);
   await assert.rejects(p.m.pay(ada, { person: ben.id }, 600), refused(/You have \$5/));
   await assert.rejects(p.m.out(ada, 600, "USD", "GSOMEWHERE0000ELSE"), refused(/more than you have/));
-  assert.throws(() => p.m.jar(ada, 501), refused(/You have \$5 to put in/));
-  assert.throws(() => p.m.jar(ada, -9_501), refused(/\$95 in your jar/));
+  assert.throws(() => p.m.savings.save(ada, 501), refused(/You have \$5 to put in/));
+  await assert.rejects(take(9_501), refused(/\$95 in your savings/));
   await says(p, ada, "what's my balance");
-  assert.match(last(ada), /You have \$5\. There's \$95 in your jar\./);
-  p.m.jar(ada, -9_500);
+  assert.match(last(ada), /You have \$5\. \$95 is in savings\./);
+  assert.equal(await take(9_500), undefined, "none of it was lent out, so there is nothing to sign");
   assert.equal(p.m.view(ada).balance, 10_000);
 });
 
-test("looking at the network never takes the jar for new money, or the other way round", async (t) => {
+test("looking at the network never takes savings for new money, or the other way round", async (t) => {
   let now = Date.now();
   t.mock.method(Date, "now", () => now);
   const p = pretend(), { ada } = await friends(p), look = async () => { for (let i = 0; i < 3; i++) { now += 20_000; await p.m.look(ada, 0); } };
-  p.m.jar(ada, 4_000);
+  p.m.savings.save(ada, 4_000);
   await look();
   assert.deepEqual([ada.account.balance, ada.account.jar, moneyOf(ada).length], [6_000, 4_000, 0]);
   p.held(ada.wallet!.account).dollars += 700;
@@ -141,13 +141,13 @@ test("rounding up puts the change by, after dollars and not after pennies", asyn
   const p = pretend(), { ada, ben } = await friends(p), send = async (cents: number) => { await p.m.pay(ada, { person: ben.id }, cents); yes(p, ada); await paid(p, ada); };
   await send(340);
   assert.equal(ada.account.jar, 0, "only once they want it");
-  p.accounts.roundUp(ada, true);
+  p.m.savings.roundUp(ada, true);
   await send(345);
   assert.deepEqual([ada.account.jar, moneyOf(ada).at(-1)!.saved, ada.account.balance], [55, 55, 10_000 - 340 - 345 - 55]);
   await send(5);
   await send(200);
   assert.equal(ada.account.jar, 55);
-  p.m.jar(ada, ada.account.balance - 310);
+  p.m.savings.save(ada, ada.account.balance - 310);
   const had = ada.account.jar;
   await send(305);
   assert.equal(ada.account.jar, had, "five cents left are not ninety-five");
@@ -193,11 +193,11 @@ test("one that cannot go is said, tried again the next day, and never goes over 
   const { p, ada, ben, on } = await weekly(t);
   yes(p, ada);
   await paid(p, ada);
-  p.m.jar(ada, ada.account.balance - 300);
+  p.m.savings.save(ada, ada.account.balance - 300);
   await on(7);
   assert.match(last(ada), /The \$10 for Benji didn't go\. You have \$3\. I'll try again tomorrow\./);
   assert.equal(p.orders.length, 1);
-  p.m.jar(ada, -5_000);
+  await p.m.savings.take(ada, 5_000, undefined, undefined, ada.passkey);
   await on(1);
   assert.equal(p.orders.length, 2);
   p.m.remove(ada, ben.id);

@@ -1,62 +1,72 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Coin } from "@/components/coin/Coin";
-import type { Asked, Asking, AskLink, Friend, Held, MoneyLine } from "@/lib/app/types";
+import { inked } from "@/components/sky/Ink";
+import type { Asked, Asking, AskLink, Held, MoneyLine, Repeat, SavedLine } from "@/lib/app/types";
 import { forgetAsk } from "@/lib/app/usePennywise";
-import { left, when } from "@/lib/app/when";
+import { dayOf, left, when } from "@/lib/app/when";
 import { shown } from "@/lib/handles";
 import { lookOf } from "@/lib/looks";
-import { eur, pennies, usd } from "@/lib/money";
+import { eur, usd } from "@/lib/money";
 import { AppMark } from "./AppMark";
 import { payLink } from "./AskSheet";
-import { ShareClaim } from "./PayBox";
+import { ShareClaim } from "./ShareClaim";
 import { useMine } from "./Provider";
-import { PlaySaid, SayIt } from "./SayIt";
+import { PlaySaid } from "./SayIt";
 import { useCopy } from "./Sheets";
 import { Thing } from "./tags";
-import { ArrowRightIcon, LinkIcon, UndoIcon } from "./icons";
+import { LinkIcon, UndoIcon } from "./icons";
 
-const STATE: Partial<Record<MoneyLine["status"], string>> = { going: "On its way", unsure: "Still on its way", failed: "Didn't go through", held: "Waiting for them", back: "Came back to you" };
+export const STATE: Partial<Record<MoneyLine["status"], string>> = { going: "On its way", unsure: "Still on its way", failed: "Didn't go through", held: "Waiting for them", back: "Came back to you" };
 export const nameOn = (l: MoneyLine) => (l.outside ? "Money in" : l.to ? shown(l.to) : l.name);
 
 /** Joined up, with one capital. */
-const sentence = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ").replace(/, (For |Just now$|Yesterday$)/g, (m) => m.toLowerCase()).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+export const sentence = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ").replace(/, (For |Just now$|Yesterday$)/g, (m) => m.toLowerCase()).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 
-/** One payment. Opens to say what it was for. */
-export function MoneyRow({ line }: { line: MoneyLine }) {
-  const { me, payNext } = useMine();
-  const [open, setOpen] = useState(false);
-  const friend = me.people.find((p) => p.id === line.person), out = line.dir === "out", dead = line.status === "failed" || line.status === "back";
-  const what = line.said?.words || (line.note ? `For ${line.note}` : ""), much = (!out || line.coin) && line.eurCents != null ? eur(line.eurCents) : usd(line.cents);
+export const muchOf = (l: MoneyLine) => ((l.dir === "in" || l.coin) && l.eurCents != null ? eur(l.eurCents) : usd(l.cents));
+export const isDead = (l: MoneyLine) => l.status === "failed" || l.status === "back";
+/** Whoever is on the other side, or the app they were found in. */
+export function Face({ line, size }: { line: MoneyLine; size: number }) {
+  const friend = useMine().me.people.find((p) => p.id === line.person);
+  return line.outside ? <img src="/things/coin.webp" alt="" width={size} height={size} /> : line.to && !friend ? <AppMark app={line.to.app} size={size} /> : <Coin look={friend?.look ?? lookOf(line.name)} size={size} />;
+}
+
+/** One payment. The rest of it is one press away. */
+export function MoneyRow({ line, slim, hide }: { line: MoneyLine; slim?: boolean; /** nobody is to read how much over their shoulder */ hide?: boolean }) {
+  const { me, see } = useMine(), friend = me.people.find((p) => p.id === line.person), out = line.dir === "out", dead = isDead(line);
   return (
     <li>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="row winks">
-        <span className="relative grid h-12 w-12 shrink-0 place-items-center">
-          {line.outside ? <img src="/things/coin.webp" alt="" width={44} height={44} /> : line.to && !friend ? <AppMark app={line.to.app} size={42} /> : <Coin look={friend?.look ?? lookOf(line.name)} size={42} />}
-          {line.said && <Thing tag={line.said.tag} size={24} className="absolute -bottom-1 -right-1.5" />}
+      <button type="button" onClick={() => see(line.id)} className="row winks" data-slim={slim}>
+        <span className="relative grid h-11 w-11 shrink-0 place-items-center">
+          <Face line={line} size={40} />
+          {line.said && <Thing tag={line.said.tag} size={22} className="absolute -bottom-1 -right-1.5" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[18px] font-bold tracking-[-0.01em]">{friend?.name ?? nameOn(line)}</span>
-          <span className="block truncate text-[15px] text-ink/60">{sentence(STATE[line.status], what, when(line.at))}</span>
+          <span className="block truncate text-[17px] font-bold leading-snug tracking-[-0.01em]">{friend?.name ?? nameOn(line)}</span>
+          <span className="block truncate text-[14px] leading-snug text-ink/60">{sentence(STATE[line.status], line.said?.words || (line.note ? `For ${line.note}` : ""), when(line.at))}</span>
         </span>
-        <span className={`amount text-[24px] ${dead ? "text-ink/40 line-through" : out ? "" : "text-jade-600"}`}>{out ? "" : "+"}{much}</span>
+        <span className={`amount ${slim ? "text-[20px]" : "text-[23px]"} ${dead ? "text-ink/40 line-through" : out ? "" : "text-jade-600"}`}>{hide ? "••••" : `${out ? "" : "+"}${muchOf(line)}`}</span>
       </button>
-      {open && (
-        <div className="enter grid gap-3 pb-5 pl-3 pr-3 sm:pl-[74px]">
-          {!dead && <SayIt line={line} />}
-          <div className="flex flex-wrap items-center gap-x-5">
-            {friend && <button type="button" className="quiet" onClick={() => payNext({ who: { person: friend } })}>{out ? "Pay again" : `Pay ${friend.name}`}<ArrowRightIcon className="h-4 w-4" /></button>}
-            {line.receipt && <a href={line.receipt} target="_blank" rel="noreferrer" className="quiet">Receipt</a>}
-            {out && !line.coin && line.eurCents != null && !dead && <span className="text-[15px] text-ink/60">They got {eur(line.eurCents)}</span>}
-            {line.saved && <span className="text-[15px] text-ink/60">{pennies(line.saved)} went in your jar</span>}
-          </div>
-        </div>
-      )}
-      {!open && line.said?.voice && <PlaySaid line={line} className="mb-3 ml-[74px]" />}
+      {!slim && line.said?.voice && <PlaySaid line={line} className="mb-3 ml-[70px]" />}
     </li>
   );
 }
+
+/** Into savings, or back. */
+export const SavedRow = ({ line, slim, hide }: { line: SavedLine; slim?: boolean; hide?: boolean }) => (
+  <li>
+    <Link href="/app/savings" className="row" data-slim={slim}>
+      <span className="grid h-11 w-11 shrink-0 place-items-center"><img src={inked("jar")} alt="" width={32} height={40} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[17px] font-bold leading-snug tracking-[-0.01em]">{line.cents < 0 ? "From savings" : "Saved"}</span>
+        <span className="block truncate text-[14px] leading-snug text-ink/60">{sentence(line.goal ? `${line.cents < 0 ? "From" : "For"} ${line.goal}` : "", line.itself ? "by itself" : "", when(line.at))}</span>
+      </span>
+      <span className={`amount ${slim ? "text-[20px]" : "text-[23px]"}`}>{hide ? "••••" : `${line.cents < 0 ? "+" : ""}${usd(Math.abs(line.cents))}`}</span>
+    </Link>
+  </li>
+);
 
 /** Set aside for somebody who has not come for it yet. */
 export function HeldRow({ held }: { held: Held }) {
@@ -112,13 +122,20 @@ export function AskingRow({ ask }: { ask: Asking }) {
     </li>
   );
 }
-/** They opened a link that asks for money. It is theirs to pay, or to put away. */
-export function LinkRow({ link, friend }: { link: Extract<AskLink, { id: string }>; friend?: Friend }) {
-  const { payNext, act, refresh } = useMine();
+/** They came by a link that asks for money. It waits until it is paid or put away. */
+export function useLink() {
+  const { view, me, payNext, act } = useMine(), asked = view.asked && !view.asked.spent && !view.asked.mine ? view.asked : null;
+  const friend = asked ? me.people.find((p) => p.id === asked.person) : undefined;
   const pay = async () => {
+    if (!asked) return;
     const met = friend ? null : await act({ do: "meet" }), id = met?.asked && !met.asked.spent ? met.asked.person : undefined, them = friend ?? met?.me.people.find((p) => p.id === id);
-    if (them) payNext({ who: { person: them }, cents: link.cents, note: link.note, ...(link.cents ? { ask: link.id } : {}) });
+    if (them) payNext({ who: { person: them }, cents: asked.cents, note: asked.note, ...(asked.cents ? { ask: asked.id } : {}) });
   };
+  return { asked, friend, link: asked && !asked.paid ? asked : null, pay };
+}
+/** It is theirs to pay, or to put away. */
+export function LinkRow({ link, onPay }: { link: Extract<AskLink, { id: string }>; onPay(): Promise<void> }) {
+  const { refresh } = useMine();
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-3 py-3">
       <Coin look={link.look} size={52} />
@@ -127,9 +144,23 @@ export function LinkRow({ link, friend }: { link: Extract<AskLink, { id: string 
         <span className="block truncate text-[15px] text-ink/60">{link.note ? `For ${link.note}` : "You opened their link"}</span>
       </span>
       <span className="flex items-center gap-2 max-sm:w-full max-sm:pl-[68px]">
-        <button type="button" onClick={() => void pay()} className="btn" data-size="s">{link.cents ? `Pay ${usd(link.cents)}` : "Pay"}</button>
+        <button type="button" onClick={() => void onPay()} className="btn" data-size="s">{link.cents ? `Pay ${usd(link.cents)}` : "Pay"}</button>
         <button type="button" onClick={() => { forgetAsk(); void refresh(); }} className="btn" data-size="s" data-kind="soft">Not now</button>
       </span>
+    </li>
+  );
+}
+/** A payment that goes again by itself. */
+export function RepeatRow({ repeat: r }: { repeat: Repeat }) {
+  const { act } = useMine(), [sure, setSure] = useState(false);
+  return (
+    <li className="flex min-h-[76px] items-center gap-4 px-3 py-3">
+      <Coin look={r.look} size={46} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]"><span className="tabular-nums">{usd(r.cents)}</span> to {r.name}</span>
+        <span className="block text-[15px] leading-snug text-ink/60">{r.why ? `It didn't go. ${r.why}` : `Every ${r.every}, next on ${dayOf(r.next)}`}</span>
+      </span>
+      <button type="button" onBlur={() => setSure(false)} onClick={() => (sure ? void act({ do: "stop repeating", id: r.id }) : setSure(true))} data-sure={sure} className="quiet shrink-0">{sure ? "Sure?" : "Stop"}</button>
     </li>
   );
 }

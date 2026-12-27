@@ -131,15 +131,16 @@ export function receive(account: Account, r: Received & { id: string }): Account
   return { ...account, ...paid, got: [...account.got, r].slice(-200) };
 }
 
-// ---------- the jar ----------
+// ---------- savings ----------
 
-/** Into the jar, or out of it with less than nothing. Nothing leaves their account. `why` is what stops it. */
+/** Put by, or back with less than nothing. Nothing leaves their account. `why` is what stops it. */
 export function putBy(account: Account, cents: Cents): { account: Account } | { why: string } {
   if (cents > account.balance) return { why: `You have ${usd(account.balance)} to put in.` };
-  if (-cents > account.jar) return { why: `There's ${usd(account.jar)} in your jar.` };
+  if (-cents > account.jar) return { why: `There's ${usd(account.jar)} in your savings.` };
   return { account: { ...account, balance: account.balance - cents, jar: account.jar + cents } };
 }
-/** What goes in the jar after a payment. Not after pennies: that would put by more than was sent. */
+const putAway = (a: Account) => a.jar + (a.earning ?? 0);
+/** What is put by after a payment. Not after pennies: that would put by more than was sent. */
 export const change = (a: Account, p: Sent): Cents => {
   const up = a.roundUp && !p.out && !p.coin && !p.held && p.cents > 100 ? (100 - (p.cents % 100)) % 100 : 0;
   return up <= a.balance ? up : 0;
@@ -526,7 +527,7 @@ function onQuestion(account: Account, r: Reading, people: Person[], now: number)
 
   switch (r.asks) {
     case "balance":
-      return aside(account, `You have ${usd(account.balance)}${account.euros ? ` and ${eur(account.euros)}` : ""}.${account.jar ? ` There's ${usd(account.jar)} in your jar.` : ""}${waits ? ` Another ${usd(waits)} is set aside for people who aren't here yet.` : ""}${going}`);
+      return aside(account, `You have ${usd(account.balance)}${account.euros ? ` and ${eur(account.euros)}` : ""}.${putAway(account) ? ` ${usd(putAway(account))} is in savings.` : ""}${waits ? ` Another ${usd(waits)} is set aside for people who aren't here yet.` : ""}${going}`);
     case "limit":
       return aside(account, room ? `${usd(room)} more today on just a yes. Above that, Face ID.` : `You've used your ${usd(account.dailyLimit)} for today. Face ID sends more.`);
     case "landed": {

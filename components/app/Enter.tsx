@@ -87,7 +87,7 @@ export function MakeCard({ onIn, calm }: { onIn(): void; /** there is something 
       if (!first?.question) return;
       const { answer } = await showPasskey(first.question, key.credentialId);
       pinNext.set();
-      if (await act({ do: "come in", from: invitation() ?? undefined, name: tidy, look: mine, ...key, slip: first.slip, answer }, undefined, setWhy)) { forget(); onIn(); }
+      if (await act({ do: "come in", from: invitation() ?? undefined, name: tidy, look: mine, ...key, slip: first.slip, answer }, setWhy)) { forget(); onIn(); }
       else pinNext.done();
     } catch { setProblem("That didn't finish. Try once more."); }
     finally { setBusy(false); }
@@ -124,7 +124,7 @@ export function Prove({ apps, only, now, at, door, leave, onDone }: { apps: AppI
 
   const go = async (app: AppId, name?: string) => {
     setBusy(true); setWhy(null);
-    const a = await act({ do: "prove", app, ...(name ? { name } : {}), ...(at ? { at } : {}) }, undefined, setWhy);
+    const a = await act({ do: "prove", app, ...(name ? { name } : {}), ...(at ? { at } : {}) }, setWhy);
     setBusy(false);
     if (a?.sent) return setStep("code");
     if (!a?.go) return;
@@ -149,7 +149,7 @@ export function Prove({ apps, only, now, at, door, leave, onDone }: { apps: AppI
   };
   const check = async (six: string) => {
     setBusy(true); setWhy(null);
-    if (await act({ do: "code", code: six }, undefined, (w) => { setWhy(w); setCode(""); })) onDone?.();
+    if (await act({ do: "code", code: six }, (w) => { setWhy(w); setCode(""); })) onDone?.();
     setBusy(false);
   };
   if (step === "away") return (
