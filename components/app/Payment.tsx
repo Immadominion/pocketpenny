@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import type { MoneyLine } from "@/lib/app/types";
 import { left } from "@/lib/app/when";
-import { eur, pennies } from "@/lib/money";
+import { eur, pennies, usdExact } from "@/lib/money";
 import { useMine } from "./Provider";
 import { Face, STATE, isDead, muchOf, nameOn } from "./Rows";
 import { SayIt } from "./SayIt";
@@ -26,6 +26,7 @@ export function PaymentSheet() {
   const held = line.status === "held" ? view.held.find((h) => line.to && h.to.app === line.to.app && h.to.name === line.to.name && h.cents === line.cents && Math.abs(h.at - (line.at ?? h.at)) < 5_000) ?? view.held.find((h) => line.to && h.to.app === line.to.app && h.to.name === line.to.name && h.cents === line.cents) : undefined;
   const facts = [
     [out ? "Sent" : "Came in", whole(line.at)],
+    ["In dollars", line.coin || line.eurCents != null && !out ? "" : usdExact(line.cents)],
     ["For", line.note ?? ""],
     ["They got", out && !line.coin && line.eurCents != null && !dead ? eur(line.eurCents) : ""],
     ["Into savings", line.saved ? pennies(line.saved) : ""],

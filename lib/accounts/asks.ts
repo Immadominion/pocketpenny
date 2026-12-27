@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { cleanNote } from "../brain/read.ts";
 import type { Sent } from "../brain/types.ts";
 import type { Keep } from "../keep.ts";
-import { usd, type Cents } from "../money.ts";
+import { both, pennies, usd, type Cents } from "../money.ts";
 import { lookFor, type Accounts, type Member } from "./accounts.ts";
 import { No } from "./no.ts";
 import { often } from "./often.ts";
@@ -59,9 +59,9 @@ export function createAsks(accounts: Accounts, keep: Keep) {
       add({ by: s.id, to: to.id, cents, note, until: Date.now() + ASK_DAYS * DAY });
       const from = called(to, s.id)!.name;
       // whoever uses a chat reads it there, and can answer there
-      if (to.linked) accounts.say(to, `${from} asks for ${usd(cents)}${note ? ` for ${note}` : ""}. Say "pay ${from} ${cents / 100}" and I'll read it back.`);
+      if (to.linked) accounts.say(to, `${from} asks for ${both(cents)}${note ? ` for ${note}` : ""}. Say "pay ${from} ${pennies(cents)}" and I'll read it back.`);
       accounts.touch(to);
-      accounts.news(to, { title: `${from} asks for ${usd(cents)}`, ...(note ? { body: `For ${note}` } : {}) });
+      accounts.news(to, { title: `${from} asks for ${both(cents)}`, ...(note ? { body: `For ${note}` } : {}) });
     }
   }
   /** A link to pay this much. */
@@ -113,7 +113,7 @@ export function createAsks(accounts: Accounts, keep: Keep) {
     accounts.touch(s);
     if (them) accounts.touch(them);
     if (by && by !== s) {
-      const line = `${called(by, s.id)?.name ?? "They"} said not now to the ${usd(a.cents!)}${a.note ? ` for ${a.note}` : ""}.`;
+      const line = `${called(by, s.id)?.name ?? "They"} said not now to the ${both(a.cents!)}${a.note ? ` for ${a.note}` : ""}.`;
       accounts.say(by, line);
       accounts.news(by, { title: line });
     }

@@ -47,8 +47,8 @@ test("they press Start: hello, what waits, and a button only they get", async ()
   assert.equal(maya.account.held[0].told, undefined, "we have no chat with them yet");
   await t.texts(LEO, `/start c_${code}`);
   const [hello] = t.to(LEO);
-  assert.equal(hello.text, "Hello Leo. Maya sent you $10 for lunch.");
-  assert.equal(hello.button!.text, "Get my $10");
+  assert.equal(hello.text, "Hello Leo. Maya sent you 1,000 pennies ($10) for lunch.");
+  assert.equal(hello.button!.text, "Get my 1,000 pennies");
   assert.match(hello.button!.url!, /^https:\/\/pennywise\.test\/claim#in=[\w-]{43}&c=[\w-]{22}$/);
   assert.ok(hello.button!.url!.endsWith(`&c=${code}`));
   const mine = comes(t.p, "Leo", { link: ticketIn(hello.button!.url) });
@@ -116,7 +116,7 @@ test("whatever they text, they hear what waits. With nothing waiting it is the o
   await aside(t.p, maya, 1_000, "lunch");
   await aside(t.p, kim, 550);
   await t.texts(LEO, "hello?");
-  assert.deepEqual([t.to(LEO).at(-1)!.text, t.to(LEO).at(-1)!.button!.text], ["Hello Leo. Maya sent you $10 for lunch. Kim sent you $5.50.", "Get my $15.50"]);
+  assert.deepEqual([t.to(LEO).at(-1)!.text, t.to(LEO).at(-1)!.button!.text], ["Hello Leo. Maya sent you 1,000 pennies ($10) for lunch. Kim sent you 550 pennies ($5.50).", "Get my 1,550 pennies"]);
   // a forward is not them, and an old text is from before
   const count = t.said.length;
   await t.texts(LEO, "/start in", { forward_origin: {} });
@@ -130,7 +130,7 @@ test("somebody we have a chat with hears it right away, unless the name is someb
   await t.texts(LEO, "hi");
   const held = await aside(t.p, maya, 1_000, "lunch");
   await t.bot.quiet();
-  assert.equal(t.to(LEO).at(-1)!.text, "Hello Leo. Maya sent you $10 for lunch.");
+  assert.equal(t.to(LEO).at(-1)!.text, "Hello Leo. Maya sent you 1,000 pennies ($10) for lunch.");
   assert.equal(t.p.accounts.view(maya).held[0].told, true);
   t.p.m.callBack(maya, held.id);
   // he goes by another name now, so what comes for the old one is not for him
@@ -187,7 +187,7 @@ test("a chat that is on an account: the username is theirs, and what waits for i
   await done(t.p, maya, mine);
   await t.bot.quiet();
   assert.deepEqual([mine.account.balance, shown(mine)], [1_000, [{ ...leo, uid: "7" }]]);
-  assert.equal(t.to(LEO).at(-1)!.text, "Maya sent you $10 for lunch.");
+  assert.equal(t.to(LEO).at(-1)!.text, "Maya sent you 1,000 pennies ($10) for lunch.");
   assert.ok(!t.to(LEO).some((x) => ticketIn(x.button?.url)));
   await t.texts(LEO, "/start in");
   assert.equal(t.to(LEO).at(-1)!.text, "@leo_test on Telegram is yours here. Anyone can pay you by it.");
@@ -200,7 +200,7 @@ test("a sender who is linked reads in the chat how it goes on", async () => {
   await t.p.m.pay(maya, leo, 1_000, "lunch");
   yes(t.p, maya);
   await t.bot.quiet();
-  assert.equal(t.to(who).at(-1)!.text, "Set aside: $10 to @leo_test for lunch.");
+  assert.equal(t.to(who).at(-1)!.text, "Set aside: 1,000 pennies ($10) to @leo_test for lunch.");
   assert.equal(moneyOf(maya)[0].status, "held");
 });
 

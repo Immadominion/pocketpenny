@@ -19,7 +19,7 @@ import { example } from "../brain/say.ts";
 import { isBusy, type Accounts, type Line, type Member, type MoneyLine } from "../accounts/accounts.ts";
 import { codeIn } from "../accounts/link.ts";
 import type { Keep } from "../keep.ts";
-import { eur, usd } from "../money.ts";
+import { both, eur } from "../money.ts";
 
 /** What goes under a text, where the app has something to press. */
 export type Under = {
@@ -265,9 +265,9 @@ export function createChats<Id extends string | number, Who = unknown>(accounts:
 
   const isOver = (l: MoneyLine) => l.status === "landed" || l.status === "failed" || l.status === "back";
   function sending(l: MoneyLine): string {
-    const note = l.note ? ` for ${l.note}` : "", much = l.coin ? eur(l.eurCents!) : usd(l.cents), what = `${much} to ${l.name}${note}`;
-    if (l.outside) return `${l.eurCents != null ? eur(l.eurCents) : usd(l.cents)} came in.`;
-    if (l.dir === "in") return `${l.name} sent you ${l.eurCents != null ? eur(l.eurCents) : usd(l.cents)}${note}.`;
+    const note = l.note ? ` for ${l.note}` : "", much = l.coin ? eur(l.eurCents!) : both(l.cents), what = `${much} to ${l.name}${note}`;
+    if (l.outside) return `${l.eurCents != null ? eur(l.eurCents) : both(l.cents)} came in.`;
+    if (l.dir === "in") return `${l.name} sent you ${l.eurCents != null ? eur(l.eurCents) : both(l.cents)}${note}.`;
     if (l.status === "landed") return `You sent ${l.name} ${much}${note}.${l.eurCents != null && !l.coin ? ` ${l.name} got ${eur(l.eurCents)}.` : ""}`;
     if (l.status === "failed") return `Not sent: ${what}.`;
     if (l.status === "held") return `Set aside: ${what}.`;
@@ -374,7 +374,7 @@ export function createChats<Id extends string | number, Who = unknown>(accounts:
     if (!s) return void await put(c, NO_CODE);
     face(c, s);
     save(c);
-    await put(c, `Linked. You have ${usd(s.account.balance)}, the same money as in the app.`, { group: true });
+    await put(c, `Linked. You have ${both(s.account.balance)}, the same money as in the app. 100 pennies make a dollar.`, { group: true });
   }
 
   function tidy() {

@@ -6,7 +6,7 @@
 import type { Every, Sent } from "../brain/types.ts";
 import type { Keep } from "../keep.ts";
 import { lookFor, type Accounts, type Member } from "./accounts.ts";
-import { usd, type Cents } from "../money.ts";
+import { both, type Cents } from "../money.ts";
 import { No } from "./no.ts";
 
 type Repeat = {
@@ -59,10 +59,10 @@ export function createRepeats(accounts: Accounts, keep: Keep) {
     const o = accounts.sendAgain(s, r.to, { cents: r.cents, note: r.note, id: `r${nameOf(id)}.${Math.floor(r.due / DAY)}` });
     const onward = () => { let due = r.due; while (due <= now) due = after(due, r.every, r.day); return { due, next: due, tries: 0 }; };
     if ("ok" in o) return put(id, { ...r, ...onward(), why: undefined });
-    const tries = r.tries + 1, over = tries >= TRIES, line = `The ${usd(r.cents)} for ${friend.name} didn't go. ${o.why} ${over ? `I'll leave it until next ${r.every}.` : "I'll try again tomorrow."}`;
+    const tries = r.tries + 1, over = tries >= TRIES, line = `The ${both(r.cents)} for ${friend.name} didn't go. ${o.why} ${over ? `I'll leave it until next ${r.every}.` : "I'll try again tomorrow."}`;
     put(id, { ...r, ...(over ? onward() : { next: now + DAY, tries }), why: o.why });
     accounts.say(s, line);
-    accounts.news(s, { title: `The ${usd(r.cents)} for ${friend.name} didn't go`, body: o.why });
+    accounts.news(s, { title: `The ${both(r.cents)} for ${friend.name} didn't go`, body: o.why });
   }
   function run(now = Date.now()) {
     for (const [id, r] of [...all]) {

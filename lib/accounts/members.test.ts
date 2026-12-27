@@ -79,8 +79,8 @@ test("a friend is paid by the name the sender picked, and hears it from the name
   const p = pretend(), { ada, ben } = await two(p);
   assert.deepEqual([p.m.view(ada).me.people[0].name, p.m.view(ben).me.people[0].name], ["Benji", "Ada"]);
   assert.match(last(ada), /^Benji is here, and goes by Ben\./);
-  await says(p, ada, "send benji 20 for lunch");
-  assert.equal(last(ada), "$20 to Benji for lunch. Send it?");
+  await says(p, ada, "send benji $20 for lunch");
+  assert.equal(last(ada), "2,000 pennies ($20) to Benji for lunch. Send it?");
   await says(p, ada, "yes");
   await done(p, ada, ben);
   assert.deepEqual(p.orders.map((o) => [o.to, o.cents, o.eurCents]), [["C salt key Ben", 2_000, undefined]]);
@@ -91,17 +91,17 @@ test("a friend is paid by the name the sender picked, and hears it from the name
 
 test("euros land as euros for whoever wants them, and are theirs to take out", async () => {
   const p = pretend(), { ada, ben } = await two(p, "EUR");
-  await says(p, ada, "send benji 20");
-  assert.match(last(ada), /^\$20 to Benji\. They get €18\.69\. Use Face ID\.$/);
+  await says(p, ada, "send benji $20");
+  assert.match(last(ada), /^2,000 pennies \(\$20\) to Benji\. They get €18\.69\. Use Face ID\.$/);
   const { id } = p.accounts.view(ada).waiting!;
   await p.accounts.faceAsk(ada, id);
   p.accounts.faceSend(ada, id, [{ authenticatorData: "", clientDataJSON: "", signature: "" }]);
   await done(p, ada, ben);
   assert.deepEqual([ben.account.balance, ben.account.euros], [0, 1_869]);
   await says(p, ben, "how much do i have");
-  assert.equal(last(ben), "You have $0 and €18.69.");
-  await says(p, ben, "send ada 5");
-  assert.match(last(ben), /^You have \$0 and €18\.69\. I can only send friends dollars/);
+  assert.equal(last(ben), "You have 0 pennies and €18.69.");
+  await says(p, ben, "send ada $5");
+  assert.match(last(ben), /^You have 0 pennies and €18\.69\. I can only send friends pennies/);
   await p.m.out(ben, 1_869, "EUR", "GSOMEWHERE0000ELSE");
   assert.equal(last(ben), "€18.69 to GSOM…ELSE. It can't come back. Use Face ID.");
   const draft = p.accounts.view(ben).waiting!;
@@ -134,14 +134,14 @@ test("words cannot point somebody's own money anywhere else", async () => {
 
 test("above the limit it takes a face, and nobody is sent more than the most at once", async () => {
   const p = pretend(), { ada, ben } = await two(p, "USD", 100_000);
-  await says(p, ada, "send benji 60");
+  await says(p, ada, "send benji $60");
   assert.match(last(ada), /Use Face ID/);
   const { challenges } = (await p.accounts.faceAsk(ada, p.accounts.view(ada).waiting!.id)) as { challenges: string[] };
   assert.deepEqual(challenges, ["sign C salt key Ben 6000"], "the face signs for the friend's own account");
   p.accounts.faceSend(ada, p.accounts.view(ada).waiting!.id, [{ authenticatorData: "", clientDataJSON: "", signature: "" }]);
   await done(p, ada, ben);
   assert.equal(ben.account.balance, 6_000);
-  await says(p, ada, "send benji 201");
+  await says(p, ada, "send benji $201");
   assert.match(last(ada), /^I can send up to \$200 at a time\./);
 });
 
@@ -159,7 +159,7 @@ test("a slip that fits two friends names neither", async () => {
   for (const n of ["Marie", "Maria"]) join(p, p.m.invite(ada, n).code, n === "Marie" ? "Zed" : "Yan");
   await tick();
   ada.account = { ...ada.account, balance: 10_000 };
-  await says(p, ada, "send mari 5");
+  await says(p, ada, "send mari $5");
   assert.equal(ada.account.draft, null);
   assert.doesNotMatch(last(ada), /Send it/);
 });
@@ -173,11 +173,11 @@ test("somebody with an account takes an invitation, and either can end it", asyn
   assert.throws(() => p.m.accept(cy, code, "Adaa"), refused(/too close to Ada/));
   p.m.accept(cy, code, "Ben");
   assert.throws(() => p.m.accept(cy, code, "Ben"), refused(/invitation/));
-  await says(p, ada, "send benji 5");
+  await says(p, ada, "send benji $5");
   p.m.remove(ben, ada.id);
   assert.equal(p.accounts.view(ada).waiting, null, "what was read back for them is over");
   await says(p, ada, "yes");
-  await says(p, ada, "send benji 5");
+  await says(p, ada, "send benji $5");
   assert.match(last(ada), /^I don't know Benji yet\. Add them in the app/);
   assert.equal(p.orders.length, 0);
 });
@@ -255,7 +255,7 @@ test("two friends who each pay for the first time are both heard, by name", asyn
   p.held(cy.wallet!.account).dollars = 5_000;
   cy.account = { ...cy.account, balance: 5_000 };
   p.m.call(cy, ben.id, "Ben");
-  for (const [who, words] of [[ada, "send benji 10"], [cy, "send ben 40"]] as const) { await says(p, who, words); await says(p, who, "yes"); await done(p, who, ben); }
+  for (const [who, words] of [[ada, "send benji $10"], [cy, "send ben $40"]] as const) { await says(p, who, words); await says(p, who, "yes"); await done(p, who, ben); }
   assert.equal(ben.account.balance, 5_000);
   assert.deepEqual(ben.lines.flatMap((l) => (l.kind === "money" ? [[l.name, l.cents]] : [])), [["Ada", 1_000], ["Cy", 4_000]]);
 });
@@ -263,7 +263,7 @@ test("two friends who each pay for the first time are both heard, by name", asyn
 test("a payment that failed is not offered again to somebody who is not a friend any more", async () => {
   let fail!: () => void;
   const p = pretend({ money: { sendOnYes: () => new Promise((r) => { fail = () => r({ status: "failed", why: "refused" }); }) } }), { ada, ben } = await two(p);
-  await says(p, ada, "send benji 20");
+  await says(p, ada, "send benji $20");
   await says(p, ada, "yes");
   await tick();
   p.m.remove(ben, ada.id);
@@ -277,7 +277,7 @@ test("cents all day are not sent, because each payment costs a fee", async () =>
   const p = pretend(), { ada, ben } = await two(p);
   ada.account = { ...ada.account, aDay: 3 };
   for (const n of [1, 2, 3]) { await says(p, ada, `send benji ${n}`); await says(p, ada, "yes"); await done(p, ada, ben); }
-  await says(p, ada, "send benji 4");
+  await says(p, ada, "send benji $4");
   assert.match(last(ada), /^I can send 3 payments a day/);
   assert.equal(p.orders.length, 3);
   assert.match(p.accounts.give(ada, ben, { id: "g1", from: "Ada", cents: 500, person: { id: `m ${ben.id}`, name: "Ben", currency: "USD" } }) ?? "", /3 payments a day/);
@@ -489,7 +489,7 @@ test("money from outside is told once, and never while a payment is on its way",
   for (let i = 0; i < 4; i++) { now += 12_000; await p.m.look(ada); }
   const came = () => ada.lines.filter((l) => l.kind === "money" && l.outside);
   assert.equal(came().length, 1);
-  await says(p, ada, "send benji 20");
+  await says(p, ada, "send benji $20");
   await says(p, ada, "yes");
   await done(p, ada, ben);
   // a server that has not heard of the payment yet still says what was there before

@@ -16,7 +16,7 @@ import { inWords, shown, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
 import type { Saves } from "./savings.ts";
 import { lookOf, type Look, type Tag } from "../looks.ts";
-import { eur, usd, type Cents } from "../money.ts";
+import { are, both, eur, type Cents } from "../money.ts";
 import type { Wallet } from "../pay/house.ts";
 import type { Why } from "../pay/once.ts";
 import type { Challenge, FaceAnswer, Order, Result, Tell } from "../pay/send.ts";
@@ -506,7 +506,7 @@ export function createAccounts(money: Money, keep: Keep) {
         // they heard about this one before a restart
         if (p.status === "landed" || p.status === "failed") continue;
         late = quiet ? undefined : setTimeout(() =>
-          say(s, `This is taking a while. The ${much([p])} to ${p.person.name} hasn't left yet. I'm still trying.`, via), 25_000).unref();
+          say(s, `This is taking a while: ${much([p])} to ${p.person.name}. Nothing has left yet, and I'm still trying.`, via), 25_000).unref();
         const tell: Tell = {
           leaving: () => clearTimeout(late),
           slow() {
@@ -590,7 +590,7 @@ export function createAccounts(money: Money, keep: Keep) {
     add(to, { id: to.nextLine++, kind: "money", dir: "in", at, name: from, ...(friend ? { person: s.id } : {}), cents: p.cents, eurCents, note: p.note, status: "landed" });
     if (eurCents == null) cameIn(to, to.nextLine - 1);
     save(to);
-    news(to, { title: `${from} sent you ${eurCents != null ? eur(eurCents) : usd(p.cents)}`, ...(p.note ? { body: `For ${p.note}` } : {}) });
+    news(to, { title: `${from} sent you ${eurCents != null ? eur(eurCents) : both(p.cents)}`, ...(p.note ? { body: `For ${p.note}` } : {}) });
   }
 
   /** Dollars came in, and this is the line that says so. */
@@ -656,7 +656,7 @@ export function createAccounts(money: Money, keep: Keep) {
     const { to, cents, via } = o.held, line = lineOf(s, o.held);
     s.account = o.account;
     if (line) line.status = "back";
-    say(s, late ? `${shown(to)} didn't claim it, so your ${usd(cents)} is back.` : `Your ${usd(cents)} for ${shown(to)} is back.`, via as Via | undefined);
+    say(s, late ? `${shown(to)} didn't claim it, so your ${both(cents)} ${are(cents)} back.` : `Your ${both(cents)} for ${shown(to)} ${are(cents)} back.`, via as Via | undefined);
     return true;
   }
   /** What nobody claimed in time goes back by itself. */

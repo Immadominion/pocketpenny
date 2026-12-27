@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Held } from "@/lib/app/types";
 import { appOf, shown } from "@/lib/handles";
-import { usd } from "@/lib/money";
+import { both } from "@/lib/money";
 import { AppMark } from "./AppMark";
 import { CheckIcon, CopyIcon, LinkIcon } from "./icons";
 
@@ -12,7 +12,7 @@ export function ShareClaim({ held, small }: { held: Held; small?: boolean }) {
   const [copied, setCopied] = useState(false), [paste, setPaste] = useState(false);
   useEffect(() => { if (!copied) return; const t = window.setTimeout(() => { setCopied(false); setPaste(false); }, paste ? 9_000 : 1_800); return () => clearTimeout(t); }, [copied, paste]);
   const link = `${window.location.origin}/claim#c=${held.code}`, a = appOf(held.to.app)!;
-  const words = `I sent you ${usd(held.cents)}${held.note ? ` for ${held.note}` : ""}. Log in as ${shown(held.to)} and it's yours: ${link}`;
+  const words = `I sent you ${both(held.cents)}${held.note ? ` for ${held.note}` : ""}. Log in as ${shown(held.to)} and get it: ${link}`;
   const copy = () => void navigator.clipboard.writeText(words).then(() => setCopied(true), () => {});
   return (
     <div className={small ? "" : "mt-3"}>

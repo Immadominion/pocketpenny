@@ -63,7 +63,7 @@ test("somebody who is not here yet has a week to come for it", async () => {
   const leo = comes(w.p, "Leo", { ticket: w.p.m.names.ticket({ app: "x", name: "leo_test", uid: LEO.id }) });
   await done(w.p, a, leo);
   assert.deepEqual([a.account.held.length, leo.account.balance, w.said.length], [0, 500, 1]);
-  assert.equal(last(a), "Leo has your $5.");
+  assert.equal(last(a), "Leo has your 500 pennies ($5).");
 });
 
 test("it is on once they show us an X, only from that one, and off stays off", async () => {
@@ -99,9 +99,9 @@ test("an edit never pays again, but it can make an order right", async () => {
   const edited = posted(ADA, "@heypocketpenny send $9 to @leo_test");
   await sees(w, { ...edited, edit_history_tweet_ids: [one.id, edited.id] });
   assert.deepEqual([a.account.held.length, a.account.balance, w.said.length], [1, 9_500, 1]);
-  const wrong = posted(ADA, "@heypocketpenny send 3 to @bo_test"), right = posted(ADA, "@heypocketpenny send $3 to @bo_test"), again = posted(ADA, "@heypocketpenny send $4 to @bo_test");
+  const wrong = posted(ADA, "@heypocketpenny send a bit to @bo_test"), right = posted(ADA, "@heypocketpenny send $3 to @bo_test"), again = posted(ADA, "@heypocketpenny send $4 to @bo_test");
   await sees(w, wrong);
-  assert.match(w.said[1].text, /How much/);
+  assert.match(w.said[1].text, /^I didn't get all of that, so I sent nothing/);
   await sees(w, { ...right, edit_history_tweet_ids: [wrong.id, right.id] });
   await sees(w, { ...again, edit_history_tweet_ids: [wrong.id, right.id, again.id] });
   assert.deepEqual(a.account.held.map((h) => h.cents), [500, 300]);
@@ -163,8 +163,8 @@ test("twenty dollars a day, and why it did not go is only for them", async () =>
   assert.equal(w.p.m.view(a).me.unpaid, undefined);
   a.account = { ...a.account, balance: 100, held: [] };
   await sees(w, posted(ADA, "@heypocketpenny send $2 to @leo_test"));
-  assert.equal(last(a), "Your post on X paid nobody. You have $1.");
-  assert.ok(w.said.every((s) => !/20|\$1\b|left/.test(s.text)));
+  assert.equal(last(a), "Your post on X paid nobody. You have 100 pennies ($1).");
+  assert.ok(w.said.every((s) => !/\$20|\$1\b|left/.test(s.text)));
 });
 
 test("what is old is not paid, and what is very old is not even answered", async () => {
@@ -319,7 +319,7 @@ test("everybody can read it, so practice money is called that", async () => {
   const w = world();
   await ada(w);
   await sees(w, posted(ADA, "@heypocketpenny send $5 to @leo_test"));
-  assert.match(w.said[0].text, /\$5 of practice money/);
+  assert.match(w.said[0].text, /500 pennies \(\$5\) of practice money/);
 });
 
 // ---------- talking to X ----------
@@ -385,4 +385,30 @@ test("an answer goes out once: only silence is worth another try, under the same
 test("a pass that cannot be used again is none", () => {
   assert.equal(passIn({ access_token: "k" }), null);
   assert.deepEqual(passIn({ access_token: "k", refresh_token: "r", expires_in: 10 }, 0), { key: "k", again: "r", until: 10_000 });
+});
+
+test("a tip needs no amount, and a plain number is pennies", async () => {
+  const w = world(), a = await ada(w), leo = comes(w.p, "Leo");
+  isOnX(w.p, leo, LEO);
+  const now = async (text: string, more: Record<string, unknown> = {}) => { const from = w.said.length; await sees(w, posted(ADA, text, more)); assert.equal(w.said.length, from + 1, text); return w.said[from].text; };
+  const got = () => leo.account.balance;
+  assert.match(await now("@heypocketpenny tip @leo_test"), /^(?=.*leo_test)(?=.*\b10 pennies)/);
+  assert.equal(got(), 10, "nobody picked a usual yet, so it is ten");
+  w.p.m.setUsual(a, 25);
+  await now("@heypocketpenny tip @leo_test for the thread");
+  assert.equal(got(), 35);
+  await now("@heypocketpenny send 0.02 to @leo_test");
+  assert.equal(got(), 37, "with a point it is dollars, so two cents");
+  await now("@heypocketpenny send 5 to @leo_test");
+  await now("tip @leo_test 5 @heypocketpenny");
+  assert.equal(got(), 47);
+  assert.match(await now("@heypocketpenny send 200 to @leo_test"), /200 pennies \(\$2\)/, "from a dollar on it says that too");
+  // under something they wrote, where X puts their name in front
+  await now("@leo_test @heypocketpenny tip", { in_reply_to_user_id: LEO.id, display_text_range: [10, 29] });
+  assert.equal(got(), 272);
+  assert.match(await now("@heypocketpenny tip @leo_test @bo_test"), /^One person in each post/);
+  assert.match(await now("@heypocketpenny pay @leo_test for lunch"), /^How much\?/);
+  assert.equal(got(), 272);
+  assert.match(await now("@heypocketpenny tip @bo_test"), /25 pennies/);
+  assert.deepEqual([a.account.held.length, a.account.held[0].cents], [1, 25], "somebody who is not here yet gets it once they come");
 });

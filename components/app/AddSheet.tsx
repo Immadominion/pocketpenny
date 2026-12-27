@@ -5,7 +5,8 @@ import { Someone } from "@/components/cast/Someone";
 import { Ink } from "@/components/sky/Ink";
 import type { MoneyLine } from "@/lib/app/types";
 import { REAL } from "@/lib/mode";
-import { eur, usd } from "@/lib/money";
+import { are, both, eur, usd } from "@/lib/money";
+import { P, RATE } from "./Money";
 import { ApplePay, GooglePay, Mastercard, Visa } from "./PayMarks";
 import { useMine } from "./Provider";
 import { Qr } from "./Qr";
@@ -21,7 +22,7 @@ function useCame(open: boolean) {
   useEffect(() => setSince(open ? view.lines.at(-1)?.id ?? 0 : Infinity), [open]);
   return view.lines.findLast((l): l is MoneyLine => l.kind === "money" && !!l.outside && l.id > since);
 }
-const isIn = (l: MoneyLine) => `${l.eurCents != null ? eur(l.eurCents) : usd(l.cents)} is in`;
+const isIn = (l: MoneyLine) => (l.eurCents != null ? `${eur(l.eurCents)} is in` : `${both(l.cents)} ${are(l.cents)} in`);
 
 const SOON = [
   ["bank", "Bank transfer", <BankIcon key="b" className="h-7 w-7" />],
@@ -93,7 +94,7 @@ export function AddSheet() {
   );
 }
 
-/** Money of another kind is here, and only dollars can be spent. They see what they get, and say when. */
+/** Money of another kind is here, and only pennies can be spent. They see what they get, and say when. */
 export function SwapSheet() {
   const { sheet, open: show, view, me, act, setWatching } = useMine();
   const open = sheet === "swap", came = useCame(open), onClose = () => show(null);
@@ -106,16 +107,16 @@ export function SwapSheet() {
   const each = last.cents / 100 / Number(last.much.replaceAll(",", ""));
   return (
     <Sheet open={open} onClose={onClose} title={came ? isIn(came) : step === "gone" ? "Swapped" : `${last.much} XLM came in`}>
-      <Words>{came ? "It's yours to spend." : step === "gone" ? "Your dollars land in a few seconds." : "You pay in dollars here, so swap it first."}</Words>
+      <Words>{came ? "It's yours to spend." : step === "gone" ? "Your pennies land in a few seconds." : "You pay in pennies here, so swap it first."}</Words>
       <div className="swap mt-5" data-going={step === "going"}>
         <Ink name="hills" className="wall swap-wall" />
         <span className="swap-coin">{last.much} XLM</span>
         <Someone look={me.look} act={step === "going" ? "run" : step === "gone" ? "cheer" : "stand"} mouth={step === "look" ? "smile" : "grin"} size={118} className="swap-who" />
-        <span className="swap-coin" data-got>{usd(came?.cents ?? last.cents)}</span>
+        <span className="swap-coin" data-got><P cents={came?.cents ?? last.cents} /></span>
       </div>
-      {why ? <Why>{why}</Why> : <p className="py-3.5 text-[15px] font-medium tabular-nums text-ink/60">{step === "look" ? `1 XLM is $${each.toFixed(each < 1 ? 4 : 2)} right now` : ""}&nbsp;</p>}
+      {why ? <Why>{why}</Why> : <p className="py-3.5 text-[15px] font-medium tabular-nums text-ink/60">{step === "look" ? `1 XLM is $${each.toFixed(each < 1 ? 4 : 2)} right now, and ${RATE}` : ""}&nbsp;</p>}
       {step === "gone" ? <button type="button" className="btn w-full" onClick={onClose}>Done</button>
-        : <button type="button" className="btn w-full" disabled={step === "going" || !view.swap} onClick={() => void go()}>{step === "going" ? <><span className="typing" aria-hidden><i /><i /><i /></span>Swapping</> : `Swap for ${usd(last.cents)}`}</button>}
+        : <button type="button" className="btn w-full" disabled={step === "going" || !view.swap} onClick={() => void go()}>{step === "going" ? <><span className="typing" aria-hidden><i /><i /><i /></span>Swapping</> : `Swap for ${both(last.cents)}`}</button>}
     </Sheet>
   );
 }

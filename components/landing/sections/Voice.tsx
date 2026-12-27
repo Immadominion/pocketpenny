@@ -1,20 +1,22 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { P, Sign } from "@/components/app/Money";
 import { TAG_WORDS } from "@/components/app/tags";
 import { Someone, type Handle } from "@/components/cast/Someone";
 import { Tube } from "@/components/cast/Tube";
 import { tagOf, type Look } from "@/lib/looks";
+import { count } from "@/lib/money";
 import { useBox } from "@/lib/motion/box";
 import { clamp, easeInOut, easeOut, follow, mix, onFrame, part, still } from "@/lib/motion/frame";
 import { onScroll } from "@/lib/motion/scroll";
 
 /** Everybody looks at the words, so where they stand depends on which way they look. */
 const NOTES = ([
-  { who: "sam", much: 35, say: "Birthday present for Mum.", room: "pink", side: "left", metal: "rose", face: "bow" },
-  { who: "jay", much: 14, say: "Taxi from the airport.", room: "tomato", side: "right", metal: "gold", face: "cap" },
-  { who: "leo", much: 9, say: "Wifi. December.", room: "yellow", side: "left", metal: "violet", face: "smile" },
-  { who: "noor", much: 26, say: "Dinner with the girls, my half.", room: "lilac", side: "right", metal: "jade", face: "phones" },
+  { who: "sam", much: 950, say: "Birthday present for Mum.", room: "pink", side: "left", metal: "rose", face: "bow" },
+  { who: "jay", much: 740, say: "Taxi from the airport.", room: "tomato", side: "right", metal: "gold", face: "cap" },
+  { who: "leo", much: 600, say: "Wifi. December.", room: "yellow", side: "left", metal: "violet", face: "smile" },
+  { who: "noor", much: 820, say: "Dinner with the girls, my half.", room: "lilac", side: "right", metal: "jade", face: "phones" },
 ] as const).map((n) => ({ ...n, words: n.say.split(" "), tag: TAG_WORDS[tagOf(n.say)], look: { face: n.face, metal: n.metal } as Pick<Look, "face" | "metal"> }));
 const TOTAL = NOTES.reduce((n, x) => n + x.much, 0), MOST = Math.max(...NOTES.map((n) => n.much));
 
@@ -103,9 +105,9 @@ export default function Voice() {
       sum.current!.style.transform = `translate3d(0,${((1 - s) * 114).toFixed(3)}%,0)`;
       sum.current!.style.visibility = s > 0 ? "visible" : "hidden";
       inside.style.transform = `translate3d(0,${(-(1 - s) * 60).toFixed(3)}%,0)`;
-      let now$ = 0;
-      bars.current.forEach((b, i) => { const g = easeOut(part(at, SUM - 0.1 + i * 0.09, SUM + 0.5 + i * 0.09)); b!.style.transform = `translate3d(${((g - 1) * 100).toFixed(2)}%,0,0)`; now$ += g * NOTES[i].much; });
-      total.current!.textContent = `$${Math.round(now$)}`;
+      let sofar = 0;
+      bars.current.forEach((b, i) => { const g = easeOut(part(at, SUM - 0.1 + i * 0.09, SUM + 0.5 + i * 0.09)); b!.style.transform = `translate3d(${((g - 1) * 100).toFixed(2)}%,0,0)`; sofar += g * NOTES[i].much; });
+      total.current!.textContent = count(Math.round(sofar));
     };
     const stop = onScroll(root.current!, ({ top, h: vh }) => { t = -top / vh; });
     // the pictures are unpacked before their turn, not in it
@@ -121,7 +123,7 @@ export default function Voice() {
           <div key={n.who} ref={(e) => { rooms.current[i] = e; }} className="curtain" data-side={n.side}>
             <div className="curtain-in" data-wide style={{ background: `var(--${n.room})`, clipPath: i && !flat ? hole(w, h, n.side === "right") : undefined }}><div data-in className="say-room">
               <div data-ask className="say-ask">
-                {i ? <p className="big">What was that ${n.much} for?</p> : <h2 className="big">What was that ${n.much} for?</h2>}
+                {i ? <p className="big">What was that <P cents={n.much} /> for?</p> : <h2 className="big">What was that <P cents={n.much} /> for?</h2>}
               </div>
               <svg data-line aria-hidden className="absolute inset-0 h-full w-full overflow-visible"><Tube d={`M0 ${h * 0.86}H${w}`} w={Math.max(22, w * 0.03)} shine={false} /></svg>
               <img data-who src={`/people/${n.who}.webp`} alt="" decoding="async" loading="lazy" className="say-who" />
@@ -134,15 +136,15 @@ export default function Voice() {
         <div ref={sum} className="curtain say-sum" data-sum>
           <Edge room="white" lying />
           <div className="curtain-in"><div data-in className="say-sum-in">
-            <div className="flex items-end justify-between gap-6">
+            <div className="flex flex-col justify-between gap-3 md:flex-row md:items-end md:gap-6">
               <h3 className="big max-w-[8.4em] text-[clamp(38px,5.6vw,92px)]">Say it. It&apos;s written down, sorted and added up.</h3>
-              <p className="big shrink-0 text-right text-[clamp(72px,13vw,214px)] tabular-nums"><span ref={total}>${TOTAL}</span></p>
+              <p className="big shrink-0 whitespace-nowrap text-[clamp(56px,10vw,170px)] tabular-nums md:text-right"><Sign /><span ref={total}>{count(TOTAL)}</span><span className="sr-only"> pennies</span></p>
             </div>
             <ul className="say-bars">
               {NOTES.map((n, i) => (
                 <li key={n.who} style={{ width: `${w < 768 ? 38 + (n.much / MOST) * 36 : 13 + (n.much / MOST) * 69}%` }}>
                   <div ref={(e) => { bars.current[i] = e; }} className="say-bar">
-                    <span style={{ background: `var(--${n.room})` }}><b>{n.tag}</b><b className="tabular-nums">${n.much}</b></span>
+                    <span style={{ background: `var(--${n.room})` }}><b>{n.tag}</b><b><P cents={n.much} /></b></span>
                     <Someone look={n.look} act={i % 2 ? "sit" : "cheer"} mouth="grin" seed={i} size="auto" className="say-rider" />
                   </div>
                 </li>

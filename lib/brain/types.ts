@@ -49,6 +49,8 @@ export type Draft = {
   id: string;
   legs: Leg[];
   needs: "yes" | "face";
+  /** they said it in dollars, so a plain number about it is dollars, too */
+  dollars?: true;
 };
 
 /** The one thing still missing before anything can be read back. */
@@ -60,6 +62,8 @@ export type Open = {
   note?: string;
   /** "Did you mean Maya?" */
   guess?: Person;
+  /** as in the draft */
+  dollars?: true;
 };
 
 export type Sent = Leg & {
@@ -97,6 +101,8 @@ export type Account = {
   earning?: Cents;
   /** what is missing to the next whole dollar is saved with every payment */
   roundUp?: boolean;
+  /** what "tip" sends, once they picked it */
+  usual?: Cents;
   /** the most one person can get at once */
   most?: Cents;
   /** how many payments go out in a day. Each one costs us a fee. */

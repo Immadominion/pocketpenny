@@ -37,7 +37,7 @@ test("what we keep of a PIN says nothing without our secret, and is never the sa
 test("a payment takes a login and the PIN from the last ten minutes, on every device", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const p = open(), { s, ben, home, away } = await ada(p);
-  await says(p, s, "send ben 5");
+  await says(p, s, "send ben $5");
   const { id } = p.accounts.view(s).waiting!, press = { do: "yes", id };
   assert.equal(takes(p, s, home, press), undefined, "they picked it here just now");
   assert.equal(takes(p, s, away, press), "type", "the new phone");
@@ -59,7 +59,7 @@ test("a payment takes a login and the PIN from the last ten minutes, on every de
 test("the PIN is for what a yes does, and for nothing else", async () => {
   const p = open(), { s, ben, away } = await ada(p), fresh = p.m.letIn(s);
   await p.m.tryPin(s, away, PIN);
-  const everyday = ["pay", "say", "call back", "stop repeating", "ask", "ask off", "accept", "call", "practice money", "swap", "save", "earn", "unsave", "goal", "no goal", "round up", "save share", "yes"].map((what) => ({ do: what })), typed = { do: "text", text: "send ben 5" };
+  const everyday = ["pay", "say", "call back", "stop repeating", "ask", "ask off", "accept", "call", "practice money", "swap", "save", "earn", "unsave", "goal", "no goal", "round up", "save share", "yes"].map((what) => ({ do: what })), typed = { do: "text", text: "send ben $5" };
   for (const b of [...everyday, typed]) assert.deepEqual([takes(p, s, away, b), takes(p, s, fresh, b)], [undefined, "type"], b.do);
   for (const what of ["face ask", "face send", "limit", "take out", "add key", "open", "prove", "code", "link", "unlink", "take on", "take off", "posts", "posts up to", "coin", "invite", "remove", "name", "look", "penny on", "penny off", "new pin", "something new", ""])
     assert.equal(takes(p, s, away, { do: what }), "key", what);
@@ -77,7 +77,7 @@ test("the PIN is for what a yes does, and for nothing else", async () => {
 test("above the limit it is the key, and the PIN is not even asked for", async () => {
   const p = open(), { s, away } = await ada(p);
   await p.m.tryPin(s, away, PIN);
-  await says(p, s, "send ben 60");
+  await says(p, s, "send ben $60");
   assert.equal(p.accounts.view(s).waiting!.needs, "face");
   assert.equal(takes(p, s, away, { do: "face ask" }), "key");
   yes(p, s);
@@ -89,13 +89,13 @@ test("no PIN yet: the first payment asks for one, and picking it takes the key f
   const p = open(), { s, home, away, mine } = await ada(p, { pin: "" });
   assert.equal(p.m.pinOf(s), undefined);
   assert.equal("pin" in p.m.view(s).me, false);
-  await says(p, s, "send ben 5");
+  await says(p, s, "send ben $5");
   assert.equal(takes(p, s, home, { do: "yes" }), "pick", "right after the card");
   assert.equal(takes(p, s, home, { do: "new pin" }), undefined);
   assert.deepEqual(gate(p.accounts, p.m, s, away, { do: "yes" }), { takes: "key", forPin: true, goes: true });
   later(t, 10 * 60_000 + 1);
   assert.deepEqual([takes(p, s, home, { do: "yes" }), takes(p, s, home, { do: "new pin" })], ["key", "key"]);
-  assert.equal(takes(p, s, home, { do: "text", text: "send ben 6" }), undefined, "only the yes waits for it");
+  assert.equal(takes(p, s, home, { do: "text", text: "send ben $6" }), undefined, "only the yes waits for it");
   unlocks(p, s, away, mine);
   await p.m.setPin(s, away, PIN);
   assert.deepEqual([takes(p, s, away, { do: "yes" }), takes(p, s, home, { do: "yes" }), p.m.view(s).me.pin], [undefined, "type", "on"]);
@@ -111,7 +111,7 @@ test("the easy ones are refused, and so is what is no PIN", async () => {
 test("five wrong ones and it is off, for every browser, and everybody hears it once", async () => {
   const p = open(), { s, mine, home, away } = await ada(p), told: string[] = [];
   p.accounts.whenNews((who, n) => { if (who === s) told.push(n.title); });
-  await says(p, s, "send ben 5");
+  await says(p, s, "send ben $5");
   const left = [];
   // from a new browser each time, because it is counted for the account
   for (let i = 0; i < 5; i++) left.push(await p.m.tryPin(s, i % 2 ? p.m.letIn(s) : away, NOT));
@@ -159,7 +159,7 @@ test("a restart forgets no guess, and no PIN", async () => {
 
 test("somebody with only the login turns the PIN off at most: they never pay, and never stop the key", async () => {
   const p = open(), { s, mine, away: thief } = await ada(p);
-  await says(p, s, "send ben 5");
+  await says(p, s, "send ben $5");
   for (let i = 0; i < 40; i++) await p.m.tryPin(s, thief, NOT).catch(() => {});
   for (const b of [{ do: "yes" }, { do: "text", text: "yes" }, { do: "pay" }, { do: "new pin" }]) assert.equal(takes(p, s, thief, b), "key", b.do);
   assert.equal(p.m.mayPay(s, thief), false);
@@ -181,7 +181,7 @@ test("a word that is nobody's, or somebody else's, gets nowhere with the right P
 test("every key lost: the PIN pays at once, and after three days a login does", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const p = open(), { s, away } = await ada(p), bare = p.m.letIn(s);
-  await says(p, s, "send ben 5");
+  await says(p, s, "send ben $5");
   p.m.lose(s);
   assert.match(last(s), /Your PIN still works\. If that wasn't you, stop it\./);
   assert.equal(await p.m.tryPin(s, away, PIN), undefined);
@@ -213,7 +213,7 @@ test("nothing of a PIN goes to a page", async () => {
 
 test("a payment that got ready while a yes was on its way is not what they said yes to", async () => {
   const p = open(), { s, ben } = await ada(p), slow = p.accounts.text(s, "yes", () => false);
-  await says(p, s, "send ben 5");
+  await says(p, s, "send ben $5");
   await slow;
   await tick();
   assert.equal(ben.account.balance, 0);

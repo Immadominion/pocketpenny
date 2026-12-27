@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { appOf, APPS, handleIn, handleOf, inWords, shown } from "../handles.ts";
 import { lookOf, tagOf, thingOf } from "../looks.ts";
-import { draftOf } from "./draft.ts";
+import { centsOf, draftOf, wholeOf } from "./draft.ts";
 import type { Friend } from "./types.ts";
 
 const maya: Friend = { id: "m", name: "Maya", look: lookOf("Maya") }, maya2: Friend = { id: "m2", name: "Maya B", look: lookOf("Maya B") };
@@ -11,15 +11,15 @@ const said = (t: string) => { const d = draftOf(t, people); return d && [d.who?.
 
 test("a line is taken apart the way it was meant", () => {
   for (const [line, want] of [
-    ["@leo_test 20 for lunch", ["telegram:leo_test", 2_000, "lunch"]],
+    ["@leo_test $20 for lunch", ["telegram:leo_test", 2_000, "lunch"]],
     ["send @leo_test on x $12.50 for the taxi", ["x:leo_test", 1_250, "the taxi"]],
-    ["20 to leo@example.com", ["email:leo@example.com", 2_000, undefined]],
+    ["20 dollars to leo@example.com", ["email:leo@example.com", 2_000, undefined]],
     ["@leo_test", ["telegram:leo_test", undefined, undefined]],
-    ["@leo_test 20 lunch", ["telegram:leo_test", 2_000, "lunch"]],
-    ["send maya 15 for 2 coffees", ["m", 1_500, "2 coffees"]],
-    ["maya b 15", ["m2", 1_500, undefined]],
-    ["pay maya for lunch 9", ["m", 900, "lunch"]],
-    ["send 30", [undefined, 3_000, undefined]],
+    ["@leo_test 20 lunch", ["telegram:leo_test", 20, "lunch"]],
+    ["send maya 15 for 2 coffees", ["m", 15, "2 coffees"]],
+    ["maya b $15", ["m2", 1_500, undefined]],
+    ["pay maya for lunch $9", ["m", 900, "lunch"]],
+    ["send 30", [undefined, 30, undefined]],
     // a hundred pennies are a dollar
     ["@leo_test 5 pennies for luck", ["telegram:leo_test", 5, "luck"]],
     ["maya 5p", ["m", 5, undefined]],
@@ -28,7 +28,7 @@ test("a line is taken apart the way it was meant", () => {
     ["send maya a penny for luck", ["m", 1, "luck"]],
     ["maya for luck 3 pennies", ["m", 3, "luck"]],
     ["maya 0.05", ["m", 5, undefined]],
-    ["maya 5 pizza", ["m", 500, "pizza"]],
+    ["maya 5 pizza", ["m", 5, "pizza"]],
   ] as const) assert.deepEqual(said(line), want, line);
 });
 test("what should be answered is not guessed at", () => {
@@ -53,11 +53,16 @@ test("words find their label", () => {
 test("the box hears how often", () => {
   for (const [line, want] of [
     ["maya 5 pennies every month", ["m", 5, undefined, "month"]],
-    ["maya 20 for the wifi every month", ["m", 2_000, "the wifi", "month"]],
-    ["maya 5 weekly for lunch", ["m", 500, "lunch", "week"]],
-    ["maya 5 for lunch", ["m", 500, "lunch", undefined]],
+    ["maya $20 for the wifi every month", ["m", 2_000, "the wifi", "month"]],
+    ["maya 5 weekly for lunch", ["m", 5, "lunch", "week"]],
+    ["maya 5 for lunch", ["m", 5, "lunch", undefined]],
   ] as const) {
     const d = draftOf(line, people);
     assert.deepEqual([d?.who?.person?.id, d?.cents, d?.note, d?.every], want, line);
   }
+});
+
+test("where pennies are typed, a plain number is pennies", () => {
+  for (const [typed, want] of [["200", 200], ["2.50", 250], ["2.", 200], [".5", 50], ["0.02", 2], ["$2", 200], ["$", 0], ["", 0], ["-5", 0], ["2.505", 0], ["two", 0]] as const) assert.equal(centsOf(typed), want, typed);
+  assert.deepEqual(["2", "2.5", "$2"].map(wholeOf), [200, 250, 200], "money that leaves is in dollars");
 });

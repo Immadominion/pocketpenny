@@ -13,10 +13,10 @@ import type { MoneyLine } from "@/lib/app/types";
 import { forgetAsk, payAsk } from "@/lib/app/usePennywise";
 import { APPS } from "@/lib/handles";
 import { REAL } from "@/lib/mode";
-import { eur, usd } from "@/lib/money";
+import { eur, usdExact } from "@/lib/money";
 import { AppMark } from "./AppMark";
 import { Glass } from "./Glass";
-import { Amount, useCount } from "./Money";
+import { Amount, P, RATE, Sign, useCount } from "./Money";
 import { News } from "./News";
 import { useHere, useMine } from "./Provider";
 import { MoneyRow, SavedRow, useLink } from "./Rows";
@@ -94,16 +94,16 @@ function Balance() {
             <button type="button" onClick={hide} aria-label={hidden ? "Show what I have" : "Hide what I have"} className="press -my-2 grid h-11 w-11 shrink-0 place-items-center">{hidden ? <EyeSlashIcon /> : <EyeIcon />}</button></p>
           <button type="button" onClick={() => open("link")} className="chip press"><QrIcon className="h-[18px] w-[18px]" />Your link</button>
         </div>
-        <h2 className="money-much"><span className="sr-only">You have </span>{hidden ? <span className="amount">$<span aria-label="hidden" className="tracking-[0.04em]">••••</span></span> : <Amount cents={shown} always />}</h2>
+        <h2 className="money-much"><span className="sr-only">You have </span>{hidden ? <span className="amount"><Sign /><span aria-label="hidden" className="tracking-[0.04em]">••••</span></span> : <Amount cents={shown} />}</h2>
         <div className="flex min-h-[28px] flex-wrap items-center gap-x-3 gap-y-1.5 text-[16px] font-medium">
-          {view.swap && <button type="button" data-swap onClick={() => open("swap")} className="chip press">{view.swap.much} XLM<SwapIcon className="h-4 w-4" />{usd(view.swap.cents)}</button>}
-          <span className="opacity-80">{[euros > 0 && !hidden && `and ${eur(euros)}`, !REAL && "practice money"].filter(Boolean).join(", ")}</span>
+          {view.swap && <button type="button" data-swap onClick={() => open("swap")} className="chip press">{view.swap.much} XLM<SwapIcon className="h-4 w-4" /><P cents={view.swap.cents} /></button>}
+          <span className="tabular-nums">{!hidden && <b className="mr-3 font-bold">{usdExact(shown)}{euros > 0 && ` and ${eur(euros)}`}</b>}<span className="opacity-80">{REAL ? RATE : `${RATE}, practice money`}</span></span>
         </div>
         <Someone ref={body} look={me.look} size="var(--me)" className="money-me" />
       </Sky> : <div className="money-sky" />}
       <div className="does">
         <Does icon={<SendIcon className="h-6 w-6" />} main={!none} onClick={send} lit={lit === "pay" && <Tip side="below" nudge={104} onSkip={() => light(null)} more={me.people.length ? "Somebody you know, or any username." : "Any username will do. They don't need Pocketpenny yet."}>Now send some to a friend</Tip>}>Send</Does>
-        <Does icon={<PlusIcon className="h-6 w-6" />} main={none} disabled={soon} onClick={() => void add()} lit={lit === "money" && !soon && <Tip side="below" nudge={20} onSkip={() => light(null)} more={REAL ? "A few dollars is plenty to start." : "It isn't real, so nothing can go wrong."}>{REAL ? "Put some money in" : "Have some practice money"}</Tip>}>{soon ? "On its way" : free ? "Take $20" : "Add money"}</Does>
+        <Does icon={<PlusIcon className="h-6 w-6" />} main={none} disabled={soon} onClick={() => void add()} lit={lit === "money" && !soon && <Tip side="below" nudge={20} onSkip={() => light(null)} more={REAL ? "A dollar is 100 pennies, and plenty to start." : "It isn't real, so nothing can go wrong."}>{REAL ? "Put some money in" : "Have some practice money"}</Tip>}>{soon ? "On its way" : free ? "Take 2,000" : "Add money"}</Does>
         <Does icon={<HandCoinsIcon className="h-6 w-6" />} onClick={() => askNext({})}>Ask</Does>
         <Does icon={<ArrowDownIcon className="h-6 w-6" />} disabled={none} onClick={() => open("out")}>Take out</Does>
       </div>
@@ -145,7 +145,7 @@ function Saved() {
       <Glass cents={s.cents} className="w-[46px] shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-bold text-ink/60">Savings</span>
-        <span className="amount block text-[28px]">{hidden ? "••••" : <Amount cents={shown} always />}</span>
+        <span className="amount block text-[28px]">{hidden ? "••••" : <Amount cents={shown} />}</span>
       </span>
       <span className="text-right text-[14px] font-medium leading-snug text-ink/60">{rate && <b className="block text-[17px] font-bold text-jade-600">{rate}</b>}{!s.cents ? (rate ? "a year right now" : "Start saving") : !rate ? "" : s.earning ? "a year right now" : "if you let it earn"}</span>
       <CaretRightIcon className="h-4 w-4 shrink-0 text-ink/40" />

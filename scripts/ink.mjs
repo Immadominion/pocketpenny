@@ -3,12 +3,16 @@
    Run it after a change: node scripts/ink.mjs            It writes public/ink/*.svg,
    and where the eyes and the string are for the page that moves them. */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import { SHAPES, TONES } from "../components/cast/shapes.ts";
 
-const HOME = fileURLToPath(new URL("..", import.meta.url)), OUT = process.argv[2] ?? join(HOME, "public/ink"), INK = "#17140f", CREAM = "#FFF6E0";
+const HOME = fileURLToPath(new URL("..", import.meta.url)), OUT = process.argv[2] ?? join(HOME, "public/ink"), CREAM = "#FFF6E0";
+/** What is in the pen. */
+let INK = "#17140f";
 const n1 = (n) => Math.round(n * 10) / 10;
 
 // ---------- lines ----------
@@ -133,6 +137,8 @@ class Page {
   marks(list, w = 5, color = INK) { for (const [x, y, long] of list) this.line(curve([[x, y], [x + long * 0.5, y - 2 - this.rnd() * 3], [x + long, y + this.rnd() * 2]]), w, { color, lift: [10, 26], shake: 0.8 }); return this; }
   sky(color) { this.out.unshift(`<path d="M0 0H${this.w}V${this.h}H0Z" fill="${color}"/>`); return this; }
   land(top, color, w = 8) { const p = curve(top); this.flat([...p, [this.w + 60, this.h + 60], [-60, this.h + 60]], color, 0, 5); return w ? this.line(p, w, { lift: [1, 1], shake: 2.2 }) : this; }
+  /** Colour that changes on the way down, or on the way out from a place. */
+  fade(name, stops, spot) { const all = stops.map((c, i) => `<stop offset="${n1(i / (stops.length - 1))}" stop-color="${c.slice(0, 7)}"${c.length > 7 ? ` stop-opacity="${parseInt(c.slice(7), 16) / 255}"` : ""}/>`).join(""); this.out.unshift(spot ? `<radialGradient id="${name}" gradientUnits="userSpaceOnUse" cx="${spot[0]}" cy="${spot[1]}" r="${spot[2]}">${all}</radialGradient>` : `<linearGradient id="${name}" x1="0" y1="0" x2="0" y2="1">${all}</linearGradient>`); return `url(#${name})`; }
   toString() { return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${this.w} ${this.h}">${this.out.join("")}</svg>\n`; }
 }
 
@@ -231,19 +237,21 @@ const PLACES = {
   },
   lake(g, aside = 0) {
     g.sky("#2F4C8C");
-    const [mx, my] = [890 + aside, 262], from = [mx - 46, my - 22], far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    const [mx, my] = aside ? [890 + aside, 262] : [1150, 280], from = [mx - 46, my - 22], far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
     const lit = round(mx, my, 104, 104, 200, 560).filter((p) => far(p, from) > 92), dark = round(...from, 92, 92, 180, 540).filter((p) => far(p, [mx, my]) < 104);
     const m = [...lit, ...dark.reverse(), lit[0]];
     g.both(m, "#FFE7A3", 7);
-    for (const [x, y, k] of aside ? [[330, 210, 1], [160, 340, 0.7], [250, 90, 0.6], [1180, 110, 0.7], [1500, 170, 1], [1470, 400, 0.6]] : [[740, 190, 1], [1180, 200, 0.8], [1290, 360, 1], [1120, 430, 0.6], [560, 120, 0.7], [250, 90, 0.6]]) { const a = 17 * k; g.line([[x - a, y], [x + a, y + 1]], 5, { color: CREAM, lift: [9, 9] }).line([[x, y - a], [x + 1, y + a]], 5, { color: CREAM, lift: [9, 9] }); }
-    g.flat([[-40, 700], ...curve([[-40, 610], [180, 590], [420, 640], [620, 560], [800, 450], [930, 560], [1040, 520], [1220, 620], [1430, 540], [1640, 610]]), [1640, 700]], "#4B6FB5", 0, 0);
-    g.line(curve([[-40, 610], [180, 590], [420, 640], [620, 560], [800, 450], [930, 560], [1040, 520], [1220, 620], [1430, 540], [1640, 610]]), 8, { lift: [1, 1] });
-    g.flat(curve([[800, 454], [756, 494], [782, 490], [802, 510], [824, 486], [850, 500]], true), CREAM, 0, 3);
-    if (!aside) g.hatch([[820, 474], [916, 566], [950, 650], [850, 660], [830, 560]], { gap: 16, angle: 62 });
+    for (const [x, y, k] of aside ? [[330, 210, 1], [160, 340, 0.7], [250, 90, 0.6], [1180, 110, 0.7], [1500, 170, 1], [1470, 400, 0.6]] : [[760, 110, 0.8], [930, 180, 1], [1390, 430, 0.9], [1360, 190, 0.6], [640, 60, 0.6], [330, 215, 0.7]]) { const a = 17 * k; g.line([[x - a, y], [x + a, y + 1]], 5, { color: CREAM, lift: [9, 9] }).line([[x, y - a], [x + 1, y + a]], 5, { color: CREAM, lift: [9, 9] }); }
+    // on a page there is a box in the middle, so the high one stands left of it
+    const hills = aside ? [[-40, 610], [70, 600], [240, 560], [420, 450], [550, 560], [660, 520], [840, 620], [1050, 570], [1240, 630], [1430, 540], [1640, 610]] : [[-40, 610], [180, 590], [420, 640], [620, 560], [800, 450], [930, 560], [1040, 520], [1220, 620], [1430, 540], [1640, 610]], to = aside ? -380 : 0;
+    g.flat([[-40, 700], ...curve(hills), [1640, 700]], "#4B6FB5", 0, 0);
+    g.line(curve(hills), 8, { lift: [1, 1] });
+    g.flat(curve([[800, 454], [756, 494], [782, 490], [802, 510], [824, 486], [850, 500]].map(([x, y]) => [x + to, y]), true), CREAM, 0, 3);
+    g.hatch([[820, 474], [916, 566], [950, 650], [850, 660], [830, 560]].map(([x, y]) => [x + to, y]), { gap: 16, angle: 62 });
     g.hatch([[1440, 552], [1590, 606], [1560, 660], [1450, 650]], { gap: 18, angle: 62 });
     g.land([[-40, 694], [500, 690], [1100, 696], [1640, 690]], "#3B62A6");
-    g.marks([[830, 728, 140], [860, 756, 90], [820, 786, 160], [870, 816, 70]].map(([x, y, w]) => [x + aside, y, w]), 7, "#FFE7A3");
-    g.marks([[240, 760, 150], [520, 810, 190], [120, 850, 170], ...(aside ? [[820, 750, 130], [930, 830, 180]] : [[1130, 750, 130], [1260, 830, 180]]), [1010, 868, 150]], 5);
+    g.marks([[830, 728, 140], [860, 756, 90], [820, 786, 160], [870, 816, 70]].map(([x, y, w]) => [x + (aside || 260), y, w]), 7, "#FFE7A3");
+    g.marks([[240, 760, 150], [520, 810, 190], [120, 850, 170], ...(aside ? [[820, 750, 130], [930, 830, 180]] : [[820, 750, 130], [1370, 770, 150]]), [1010, 868, 150]], 5);
   },
   dunes(g, aside = 0) {
     g.sky("#F6BFC4");
@@ -309,16 +317,54 @@ const PLACES = {
 
 // ---------- the way in ----------
 
-/** Behind both halves: a hill, a cloud, and the ground, which is 160 high. */
+/** A round tree. */
+function tree(g, x, y, h, color, shade) {
+  const r = h * 0.33, cy = y - h * 0.66, top = curve(Array.from({ length: 11 }, (_, i) => { const a = (i / 11) * Math.PI * 2 - 1.2, k = r * (i % 2 ? 1.1 : 0.9) * (0.96 + g.rnd() * 0.1); return [x + Math.cos(a) * k, cy + Math.sin(a) * k * 1.14]; }), true);
+  g.both([[x - h * 0.035, y], [x - h * 0.022, cy], [x + h * 0.022, cy], [x + h * 0.045, y], [x - h * 0.035, y]], "#E9B48F", 5.5);
+  g.both(top, color, 6.5, { dx: 3, dy: 3 });
+  g.hatch(curve([[x + r * 0.1, cy + r * 0.92], [x + r * 0.7, cy + r * 0.56], [x + r * 0.92, cy - r * 0.2], [x + r * 0.5, cy + r * 0.16]], true), { angle: 58, gap: 13, w: 4, color: shade, miss: 0 });
+  g.line(curve([[x - r * 0.5, cy - r * 0.1], [x - r * 0.32, cy - r * 0.42], [x + r * 0.02, cy - r * 0.36]]), 4.5, { shake: 0.6 });
+}
+/** A small house, seen from the front. */
+function house(g, x, y, w, h, wall, roof) {
+  g.box([[x, y - h], [x + w, y - h], [x + w, y], [x, y]], wall, 5);
+  g.box([[x + w * 0.66, y - h * 1.62], [x + w * 0.82, y - h * 1.62], [x + w * 0.82, y - h * 1.2], [x + w * 0.66, y - h * 1.2]], wall, 4.5);
+  g.both([[x - w * 0.12, y - h * 0.98], [x + w * 0.5, y - h * 1.62], [x + w * 1.12, y - h * 0.98], [x - w * 0.12, y - h * 0.98]], roof, 5.5, { dx: 2, dy: 2 });
+  g.box([[x + w * 0.16, y - h * 0.72], [x + w * 0.42, y - h * 0.72], [x + w * 0.42, y - h * 0.4], [x + w * 0.16, y - h * 0.4]], "#FFF8EC", 4);
+  g.box([[x + w * 0.58, y - h * 0.62], [x + w * 0.84, y - h * 0.62], [x + w * 0.84, y], [x + w * 0.58, y]], "#FFF8EC", 4);
+}
+/** A leaf, from where it grows. */
+function leaf(g, x, y, long, angle, color, wide = 0.2) {
+  const a = (angle * Math.PI) / 180, at = (u, v) => [x + (u * Math.cos(a) - v * Math.sin(a)) * long, y + (u * Math.sin(a) + v * Math.cos(a)) * long];
+  g.both([...curve([at(0, 0), at(0.3, -wide), at(0.68, -wide * 0.72), at(1, 0)]), ...curve([at(1, 0), at(0.62, wide * 0.8), at(0.26, wide * 0.7), at(0, 0)])], color, 6, { dx: 3, dy: 2 });
+  g.line(curve([at(0.02, 0), at(0.5, -0.02), at(0.88, 0)]), 4.5, { shake: 0.7 });
+  for (const u of [0.3, 0.48, 0.66]) g.line([at(u, 0), at(u + 0.11, -wide * 0.5)], 3.4, { lift: [4, 12] }).line([at(u, 0), at(u + 0.11, wide * 0.44)], 3.4, { lift: [4, 12] });
+}
+
+/** An early morning, behind all of it. Pale, and drawn in brown instead of black, so that nothing in it is as strong as the box. The light is where the box stands, and what there is to see is out at the sides. */
+const WAY = { w: 2400, h: 1350, ground: 1132 };
 function land(g) {
-  g.flat([[-40, 700], ...curve([[-40, 420], [320, 330], [760, 400], [1180, 470], [1560, 380], [1980, 300], [2440, 400]]), [2440, 700]], "#F6AE1F", 0, 0);
-  g.line(curve([[-40, 420], [320, 330], [760, 400], [1180, 470], [1560, 380], [1980, 300], [2440, 400]]), 7, { lift: [1, 1], shake: 2.4 });
-  g.hatch(curve([[1990, 312], [2200, 350], [2380, 410], [2300, 470], [2100, 420]], true), { gap: 24, w: 4, color: "#C87B06" });
-  g.hatch(curve([[340, 342], [560, 370], [740, 410], [640, 450], [440, 420]], true), { gap: 24, w: 4, color: "#C87B06" });
-  g.flat([[-40, 700], ...curve([[-40, 542], [600, 538], [1300, 544], [2440, 538]]), [2440, 700]], CREAM, 0, 0);
-  g.line(curve([[-40, 542], [600, 538], [1300, 544], [2440, 538]]), 9, { lift: [1, 1], shake: 2 });
-  g.marks([[120, 590, 90], [430, 640, 130], [880, 600, 70], [1240, 650, 120], [1560, 596, 90], [1900, 640, 130], [2160, 590, 80]], 6);
-  grass(g, [[70, 540, 30], [1130, 542, 34], [1210, 542, 24], [1760, 542, 32], [2290, 540, 28]]);
+  const high = curve([[-40, 800], [300, 716], [760, 800], [1200, 846], [1640, 796], [2100, 690], [2440, 770]]), mid = curve([[-40, 930], [360, 868], [900, 950], [1400, 992], [1900, 890], [2440, 940]]), low = curve([[-40, 1066], [600, 1050], [1300, 1076], [2440, 1052]]), end = [[2440, 1400], [-40, 1400]];
+  const sky = g.fade("s", ["#FFD3B0", "#FFE9D0", "#FFF3E2"]), light = g.fade("l", ["#FFFDF7", "#FFFBF0", "#FFF6E600"], [1200, 640, 760]), one = g.fade("a", ["#D3E9C4", "#E9F3DA"]), two = g.fade("b", ["#B2D9B0", "#D2E9C4"]), three = g.fade("c", ["#FFE3A8", "#FFCB78"]);
+  INK = "#B98672";
+  cloud(g, 400, 330, 1.25, "#FFF6E8", 6); cloud(g, 2010, 250, 1.45, "#FFF6E8", 6); cloud(g, 1590, 120, 0.7, "#FFF6E8", 5);
+  for (const [x, y, k] of [[870, 196, 1], [930, 166, 0.8]]) g.line(curve([[x - 22 * k, y - 8 * k], [x - 10 * k, y - 14 * k], [x, y], [x + 12 * k, y - 15 * k], [x + 24 * k, y - 10 * k]]), 5, { lift: [8, 12], shake: 0.5 });
+  INK = "#A9705C";
+  house(g, 1930, 742, 76, 84, "#FFE9CF", "#F4A98A"); house(g, 2034, 720, 92, 104, "#FFD9A0", "#EE8F72"); house(g, 2152, 722, 72, 78, "#F9C9C2", "#C98FB0");
+  g.flat([...high, ...end], one, 0, 0).line(high, 6.5, { lift: [1, 1], shake: 2.4 });
+  g.hatch(curve([[1990, 742], [2130, 716], [2330, 760], [2260, 830], [2080, 810]], true), { gap: 24, w: 4, color: "#A9CFA0" });
+  tree(g, 190, 836, 250, "#9FD2BC", "#71B49A"); tree(g, 340, 852, 180, "#BFE0A6", "#90C27E"); tree(g, 2290, 846, 200, "#9FD2BC", "#71B49A");
+  g.flat([...mid, ...end], two, 0, 0).line(mid, 7, { lift: [1, 1], shake: 2.2 });
+  g.hatch(curve([[300, 890], [520, 902], [760, 950], [660, 1010], [420, 960]], true), { gap: 24, w: 4, color: "#8CC08E" });
+  g.flat([...low, ...end], three, 0, 0).line(low, 8, { lift: [1, 1], shake: 2 });
+  INK = "#A5644A";
+  g.marks([[90, 1130, 80], [640, 1190, 120], [860, 1130, 70], [1260, 1240, 120], [1500, 1140, 90], [1740, 1210, 110], [2240, 1130, 80], [1060, 1290, 90]], 5.5, "#E0A050");
+  grass(g, [[96, 1060, 34], [760, 1058, 30], [1630, 1070, 32], [2300, 1056, 36], [900, 1230, 28], [1560, 1262, 30]], "#C98A45");
+  // what grows in the corners
+  for (const [x, y, long, a, c] of [[330, 1380, 250, -52, "#F7B896"], [250, 1390, 330, -84, "#F29C7C"], [180, 1390, 280, -116, "#F7B896"], [380, 1392, 190, -24, "#F29C7C"], [2090, 1384, 230, -128, "#BFE0C6"], [2170, 1392, 300, -96, "#9FD0B0"], [2250, 1390, 260, -62, "#BFE0C6"], [2040, 1394, 170, -152, "#9FD0B0"]]) leaf(g, x, y, long, a, c);
+  // the light goes over the hills, and under everything that is close
+  g.out.splice(g.out.length, 0, `<path d="M0 0H2400V1350H0Z" fill="${light}"/>`);
+  g.sky(sky);
 }
 
 /** Somebody, in ink. Their pupils are left out: the page draws those, and they move. */
@@ -347,30 +393,32 @@ function person(g, { tone, x, ground, k, eyes, mouth, legs, hand, far, shoes }) 
 /** A tin with a string in the bottom of it. `way` is where the string goes. */
 function tin(g, x, y, k, way, tilt) {
   const a = (tilt * Math.PI) / 180, at = (u, v) => [x + (u * Math.cos(a) - v * Math.sin(a)) * k * way, y + (u * Math.sin(a) + v * Math.cos(a)) * k];
-  g.both([at(-24, -25), at(26, -23), at(26, 23), at(-24, 25), at(-24, -25)], "#E9EDF2", 6 * k, { dx: 2, dy: 1 });
+  g.both([at(-24, -25), at(26, -23), at(26, 23), at(-24, 25), at(-24, -25)], "#FFF8EC", 6 * k, { dx: 2, dy: 1 });
   g.flat([at(-8, -23), at(14, -22), at(14, 22), at(-8, 23), at(-8, -23)], "#F04E37", 1, 1).line([at(-8, -24), at(-8, 24)], 4 * k, { lift: [4, 4], shake: 0.4 }).line([at(14, -23), at(14, 23)], 4 * k, { lift: [4, 4], shake: 0.4 });
-  g.both(curve([at(-24, -25), at(-32, 0), at(-24, 25), at(-17, 0)], true), "#AEB8C6", 5.5 * k, { dx: 1, dy: 0 });
+  g.both(curve([at(-24, -25), at(-32, 0), at(-24, 25), at(-17, 0)], true), "#E3C9B4", 5.5 * k, { dx: 1, dy: 0 });
   return at(27, 0);
 }
-const FRIENDS = { w: 900, h: 700, ground: 640 };
-function friends(g) {
-  const { ground } = FRIENDS;
-  const penny = person(g, {
-    tone: "copper", x: 206, ground, k: 1.3, shoes: "#fff", eyes: [[93, 110, 24], [148, 110, 24]],
+/** Both of them look at the string between them. The page draws that, because it knows how far apart they are. */
+const FRIEND = { w: 440, h: 440, ground: 420 }, seen = (at, eyes, k) => eyes.map(([u, v, r]) => [...at(u, v).map(n1), n1(r * k)]);
+function penny(g) {
+  const k = 1.3, eyes = [[93, 110, 24], [148, 110, 24]], at = person(g, {
+    tone: "copper", x: 196, ground: FRIEND.ground, k, shoes: "#FFF8EC", eyes,
     legs: [[98, 88, -1], [146, 158, 1]], far: [[44, 140], [14, 158], [20, 196]], hand: [[196, 156], [232, 172], [226, 140]],
     mouth: (q, at, k) => q.both(curve([at(92, 146), at(120, 153), at(149, 145), at(142, 172), at(120, 180), at(98, 172)], true), "#7A1420", 6 * k, { dx: 0, dy: 0 }).flat(curve([at(106, 172), at(120, 166), at(135, 171), at(120, 179)], true), "#FF8A70", 0, -1),
   });
-  const pal = person(g, {
-    tone: "violet", x: 706, ground: ground + 2, k: 1.14, shoes: "#F04E37", eyes: [[120, 102, 35]],
+  const end = tin(g, ...at(222, 118), 1.3, 1, -8);
+  g.both(round(...at(226, 142), 17), TONES.copper.base, 7, { dx: 2, dy: 1 });
+  return { eyes: seen(at, eyes, k), end: end.map(n1) };
+}
+function pal(g) {
+  const k = 1.14, eyes = [[120, 102, 35]], at = person(g, {
+    tone: "violet", x: 250, ground: FRIEND.ground, k, shoes: "#F04E37", eyes,
     legs: [[100, 92, -1], [142, 146, -1]], far: [[198, 132], [236, 108], [246, 66]], hand: [[44, 152], [8, 168], [16, 128]],
     mouth: (q, at, k) => q.line(curve([at(98, 158), at(120, 174), at(142, 156)]), 7 * k, { shake: 0.4 }),
   });
-  const [ax, ay] = tin(g, ...penny(222, 118), 1.3, 1, -8), [bx, by] = tin(g, ...pal(20, 108), 1.16, -1, -6);
-  g.both(round(...penny(226, 142), 17), TONES.copper.base, 7, { dx: 2, dy: 1 }).both(round(...pal(18, 130), 15), TONES.violet.base, 6.5, { dx: 2, dy: 1 });
-  // it hangs a little. The page sends a penny along it
-  const string = curve([[ax, ay], [(ax * 3 + bx) / 4, (ay * 3 + by) / 4 + 22], [(ax + bx) / 2, (ay + by) / 2 + 31], [(ax + bx * 3) / 4, (ay + by * 3) / 4 + 23], [bx, by]]);
-  g.line(string, 4.6, { lift: [1, 1], shake: 0.6 });
-  return { string: even(string, 40).map(([x, y]) => [n1(x), n1(y)]), eyes: [[93, 110, 24], [148, 110, 24]].map(([u, v, r]) => [...penny(u, v).map(n1), n1(r * 1.3)]).concat([[...pal(120, 102).map(n1), n1(35 * 1.14)]]) };
+  const end = tin(g, ...at(20, 108), 1.16, -1, -6);
+  g.both(round(...at(18, 130), 15), TONES.violet.base, 6.5, { dx: 2, dy: 1 });
+  return { eyes: seen(at, eyes, k), end: end.map(n1) };
 }
 
 mkdirSync(OUT, { recursive: true });
@@ -380,8 +428,14 @@ for (const [name, draw] of Object.entries(PLACES)) {
   seed += 1_009;
   for (const [end, aside] of [["", 0], ["-page", ASIDE]]) { const g = new Page(1600, 900, seed); draw(g, aside); put(name + end, g); }
 }
-const g = new Page(2400, 700, 77); land(g); put("land", g);
-const f = new Page(FRIENDS.w, FRIENDS.h, 4_242), live = friends(f); put("friends", f);
+const g = new Page(WAY.w, WAY.h, 77); land(g); put("land", g);
+INK = "#3A1D14";
+const live = Object.fromEntries([["friend", penny, 4_242], ["pal", pal, 4_343]].map(([name, draw, seed]) => { const f = new Page(FRIEND.w, FRIEND.h, seed), at = draw(f); put(name, f); return [name, at]; }));
+INK = "#17140f";
+// paper: a small piece of it, over and over
+const PAPER = 192, dots = Buffer.alloc(PAPER * PAPER * 4), chance = new Page(1, 1, 515);
+for (let i = 0; i < PAPER * PAPER; i++) { const v = chance.rnd(); dots.set(v < 0.5 ? [150, 84, 52, Math.round(chance.rnd() ** 2 * 30)] : [255, 252, 244, Math.round(chance.rnd() ** 2 * 54)], i * 4); }
+await sharp(dots, { raw: { width: PAPER, height: PAPER, channels: 4 } }).webp({ quality: 40, alphaQuality: 40 }).toFile(join(OUT, "paper.webp"));
 const c = new Page(100, 100, 99);
 c.flat(round(50, 50, 35), TONES.copper.deep, 6, 4).both(round(50, 50, 35), TONES.copper.base, 6, { dx: 0, dy: 0 }).ring(round(50, 50, 25), 2.6, { color: TONES.copper.deep });
 c.line([[40, 40], [52, 32], [52, 66]], 7, { lift: [4, 5], shake: 0.4 }).line([[41, 67], [62, 66]], 6, { lift: [4, 5], shake: 0.4 });
@@ -392,4 +446,10 @@ j.ring(curve([[46, 56], [26, 78], [20, 110], [21, 170], [24, 220], [50, 239], [1
 j.both(curve([[38, 24], [40, 14], [100, 11], [160, 14], [163, 26], [162, 48], [158, 56], [100, 58], [42, 56], [38, 46]], true), "#F04E37", 8, { dx: 3, dy: 2 }).line([[46, 42], [152, 43]], 4, { lift: [8, 14] });
 j.line(curve([[44, 92], [40, 116], [40, 146]]), 9, { color: "#fff", shake: 0.6 }).line([[41, 164], [42, 176]], 8, { color: "#fff", lift: [4, 6] });
 put("jar", j);
-if (!process.argv[2]) writeFileSync(join(HOME, "components/app/friends.json"), `${JSON.stringify(live)}\n`);
+if (!process.argv[2]) {
+  writeFileSync(join(HOME, "components/app/friends.json"), `${JSON.stringify(live)}\n`);
+  // browsers keep a drawing for a week, so a changed one needs another address
+  const all = createHash("sha256");
+  for (const f of readdirSync(OUT).sort()) all.update(f).update(readFileSync(join(OUT, f)));
+  writeFileSync(join(HOME, "components/sky/drawn.json"), `${JSON.stringify({ v: all.digest("hex").slice(0, 8) })}\n`);
+}

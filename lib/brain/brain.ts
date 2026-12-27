@@ -8,7 +8,7 @@
    - what is set aside for somebody can be neither spent nor crowded out of the day's limit. */
 
 import { inWords, type Handle } from "../handles.ts";
-import { toEurCents, usd, eur, type Cents } from "../money.ts";
+import { are, both, toEurCents, usd, eur, type Cents } from "../money.ts";
 import type { Person } from "../people.ts";
 import { read, type Amount, type Reading } from "./read.ts";
 import { whoPaid, type Received } from "./receive.ts";
@@ -23,7 +23,15 @@ const REPEAT_WINDOW = 10 * 60_000;
 
 /** `early`: typed before the read-back was on their screen, so it cannot be a yes to it. */
 export function handleText(account: Account, people: Person[], text: string, now = Date.now(), early = false): Outcome {
-  const r = read(text, people);
+  let r = read(text, people);
+  // "make it 15" about $20 is $15
+  const same = account.open ? !!account.open.dollars && !(r.verb && r.groups.some((g) => g.who.length && g.amount)) : !!account.draft?.dollars && !startsFresh(r, account.draft);
+  if (same) r = read(text, people, true);
+  const o = answer(account, people, text, r, now, early), { draft, open } = o.account;
+  if (!r.dollars && !same) return o;
+  return { ...o, account: { ...o.account, draft: draft && draft !== account.draft ? { ...draft, dollars: true } : draft, open: open && open !== account.open ? { ...open, dollars: true } : open } };
+}
+function answer(account: Account, people: Person[], text: string, r: Reading, now: number, early: boolean): Outcome {
   const { draft, open } = account;
 
   if (r.forwarded) return handleOther(account, FORWARDED);
@@ -36,8 +44,8 @@ export function handleText(account: Account, people: Person[], text: string, now
   // an address or a username was typed for that one, so words cannot turn it into something else
   const change = draft && !draft.legs[0].out && !draft.legs[0].to && !startsFresh(r, draft) ? changeDraft(account, draft, r, now) : null;
   if (change) return change;
-  const answer = open && answerOpen(account, open, r, people, now);
-  if (answer) return answer;
+  const filled = open && answerOpen(account, open, r, people, now);
+  if (filled) return filled;
   return newPayment(account, r, people, now);
 }
 
@@ -131,12 +139,24 @@ export function receive(account: Account, r: Received & { id: string }): Account
   return { ...account, ...paid, got: [...account.got, r].slice(-200) };
 }
 
+// ---------- tips ----------
+
+/** What "tip" sends without an amount: what they picked, or else the small amount they send the most. That is never more than a dollar. */
+export const FIRST_USUAL = 10, MOST_USUAL = 500;
+export function usual(a: Account): Cents {
+  if (a.usual) return a.usual;
+  const times = new Map<Cents, number>();
+  for (const p of [...a.sent.filter((s) => s.status !== "failed" && !s.out && !s.coin && !s.held && !s.every), ...a.held].filter((s) => s.cents <= 100).slice(-30)) times.set(p.cents, (times.get(p.cents) ?? 0) + 1);
+  const [most, n] = [...times].reduce((x, y) => (y[1] >= x[1] ? y : x), [0, 0]);
+  return n >= 3 ? most : FIRST_USUAL;
+}
+
 // ---------- savings ----------
 
 /** Put by, or back with less than nothing. Nothing leaves their account. `why` is what stops it. */
 export function putBy(account: Account, cents: Cents): { account: Account } | { why: string } {
-  if (cents > account.balance) return { why: `You have ${usd(account.balance)} to put in.` };
-  if (-cents > account.jar) return { why: `There's ${usd(account.jar)} in your savings.` };
+  if (cents > account.balance) return { why: `You have ${both(account.balance)} to put in.` };
+  if (-cents > account.jar) return { why: `You have ${both(account.jar)} in savings.` };
   return { account: { ...account, balance: account.balance - cents, jar: account.jar + cents } };
 }
 const putAway = (a: Account) => a.jar + (a.earning ?? 0);
@@ -162,7 +182,7 @@ function cannotWait(account: Account, leg: Leg, now: number): string | undefined
 }
 const roomLeft = (a: Account) => {
   const room = a.dailyLimit - a.sentToday;
-  return room > 0 ? `You can send ${usd(room)} more.` : a.held.length ? `${usd(total(a.held))} of it is set aside already.` : "Try me tomorrow.";
+  return room > 0 ? `You can send ${both(room)} more.` : a.held.length ? `${both(total(a.held))} of it ${are(total(a.held))} set aside already.` : "Try me tomorrow.";
 };
 
 /** Reads back a payment to a username nobody here has. */
@@ -186,7 +206,7 @@ export function holdFor(account: Account, { id, to, uid, code, cents, note }: Pi
 function setAside(account: Account, draft: Draft, now: number): Outcome {
   const [{ to, code, cents, note, person }] = draft.legs, cleared = { ...account, draft: null, open: null };
   const o = holdFor(cleared, { id: asideId(draft.id), to: to!, code: code!, cents, note }, now);
-  return "why" in o ? say(cleared, o.why) : { ...o, say: [`${usd(cents)} is set aside for ${person.name}. You can call it back until they claim it.`] };
+  return "why" in o ? say(cleared, o.why) : { ...o, say: [`${both(cents)} ${are(cents)} set aside for ${person.name}. You can call it back until they claim it.`] };
 }
 
 /** Somebody claimed it, so now it is a payment like any other. Its name comes from the one it was set aside under, and from which try this is:
@@ -264,6 +284,7 @@ function newPayment(account: Account, r: Reading, people: Person[], now: number)
   // a lone odd word is a name only if it is close to one
   if (r.stranger && (r.verb || groups.length || (!account.draft && mightBe(r.stranger.toLowerCase(), people)))) return unknownPerson(cleared, r, people);
   if (!groups.length) {
+    if (r.tip) return needs(cleared, { missing: "who", legs: [], cents: usual(account) });
     if (r.verb && !account.draft && !account.open) return say(cleared, "Who, and how much?");
     if (account.open) return say(account, question(account.open));
     return account.draft ? say(account, `I didn't get that. ${stillWaiting(account.draft)}`) : say(account, example(people));
@@ -289,12 +310,14 @@ function fromGroups(account: Account, r: Reading, now: number): Outcome {
     const parts = cents && r.share === "total" && g.who.length > 1 ? portions(cents, g.who.length) : g.who.map(() => cents);
     return g.who.map((person, i) => ({ person, cents: parts[i], note: g.note }));
   });
-  return review(account, wants, now, r.later, whyNoAmount(r));
+  if (!r.tip || r.unclear || groups.some((g) => g.amount)) return review(account, wants, now, r.later, whyNoAmount(r));
+  const o = review(account, wants.map((w) => ({ ...w, cents: usual(account) })), now, r.later);
+  return o.account.draft ? { ...o, say: [`Your usual. ${o.say[0]}`] } : o;
 }
 
 /** Why a number was there and still cannot be used. */
 function whyNoAmount(r: Reading): string {
-  if (r.groups.some((g) => g.amount && g.amount.currency !== "USD")) return "I send from your dollars.";
+  if (r.groups.some((g) => g.amount && g.amount.currency !== "USD")) return "I send pennies, or dollars.";
   return r.unclear ? "I couldn't read that amount." : "";
 }
 
@@ -315,7 +338,7 @@ function review(account: Account, wants: Want[], now: number, later = false, why
   const draft: Draft = { id: String(seq), legs, needs: takesFace(account, legs) ? "face" : "yes" };
   const next = { ...cleared, draft, seq };
   const before = lately(account, legs, now);
-  const lead = later ? "I can only send right now, not later. " : before ? `You sent ${before.person.name} ${usd(before.cents)} ${ago(before.at, now)}. Again? ` : "";
+  const lead = later ? "I can only send right now, not later. " : before ? `You sent ${before.person.name} ${both(before.cents)} ${ago(before.at, now)}. Again? ` : "";
   return { account: next, say: [lead + ask(draft, next)] };
 }
 
@@ -327,12 +350,12 @@ function stops(account: Account, legs: Leg[], now: number): { why: string; amoun
   if (often) return { why: often };
   if (legs[0].out) {
     const [{ coin, cents, eurCents }] = legs;
-    return (coin ? eurCents! > account.euros : cents > account.balance) ? { why: `You have ${coin ? eur(account.euros) : usd(account.balance)}.` } : undefined;
+    return (coin ? eurCents! > account.euros : cents > account.balance) ? { why: `You have ${coin ? eur(account.euros) : both(account.balance)}.` } : undefined;
   }
   const cents = total(legs), crumbs = account.rateMicros ? legs.find((l) => l.eurCents === 0) : undefined;
-  if (crumbs) return { why: `${usd(crumbs.cents)} is less than one euro cent. ${crumbs.person.name} gets euros.`, amount: true };
+  if (crumbs) return { why: `${both(crumbs.cents)} ${are(crumbs.cents)} less than one euro cent. ${crumbs.person.name} gets euros.`, amount: true };
   const moving = legs.map((l) => account.sent.find((s) => isMoving(s) && s.person.id === l.person.id && s.cents === l.cents)).find(Boolean);
-  if (moving) return { why: `${usd(moving.cents)} to ${moving.person.name} is still on its way. I won't send it twice.` };
+  if (moving) return { why: `${both(moving.cents)} to ${moving.person.name} ${are(moving.cents)} still on the way. I won't send it twice.` };
   if (cents > account.balance) return { why: tooMuch(account, cents)!, amount: true };
   if (account.most && legs.some((l) => l.cents > account.most!)) return { why: `I can send up to ${usd(account.most)} at a time.`, amount: true };
 }
@@ -352,15 +375,15 @@ function tooOften(account: Account, legs: Leg[], now: number): string | undefine
 export function tooMuch(account: Account, cents: Cents): string | undefined {
   if (cents > account.balance) {
     // the euros are theirs, so not a word that sounds as if they were gone
-    if (account.euros) return `You have ${usd(account.balance)} and ${eur(account.euros)}. I can only send friends dollars.`;
-    return !account.balance ? "You have $0. Add money in the app first." : `You have ${usd(account.balance)}.`;
+    if (account.euros) return `You have ${both(account.balance)} and ${eur(account.euros)}. I can only send friends pennies.`;
+    return !account.balance ? "You have no pennies yet. Add money in the app first." : `You have ${both(account.balance)}.`;
   }
   if (account.most && cents > account.most) return `I can send up to ${usd(account.most)} at a time.`;
   if (!over(account, cents)) return undefined;
   const room = account.dailyLimit - account.sentToday;
   if (room <= 0 && account.held.length) return `That's your ${usd(account.dailyLimit)} for today, with the ${usd(total(account.held))} you set aside.`;
   if (room <= 0) return `That's your ${usd(account.dailyLimit)} for today. Try me tomorrow.`;
-  return `That's over your ${usd(account.dailyLimit)} a day. You can send ${usd(room)}${account.sentToday ? " more" : ""} today.`;
+  return `That's over your ${usd(account.dailyLimit)} a day. You can send ${both(room)}${account.sentToday ? " more" : ""} today.`;
 }
 
 const over = (a: Account, cents: Cents) => a.sentToday + cents > a.dailyLimit;
@@ -369,7 +392,7 @@ const takesFace = (a: Account, legs: Leg[]) => over(a, total(legs)) || legs.some
 const isMoving = (s: Sent) => s.status === "going" || s.status === "unsure";
 /** What they just sent to somebody who is not here, if that was the last thing they sent. */
 const justAside = (a: Account, now: number) => { const h = a.held.at(-1); return h && now - h.at < REPEAT_WINDOW && h.at >= (a.sent.at(-1)?.at ?? 0) ? h : undefined; };
-const canCallBack = (h: Held) => `${inWords(h.to)} hasn't claimed the ${usd(h.cents)} yet. You can call it back in the app.`;
+const canCallBack = (h: Held) => `${inWords(h.to)} hasn't claimed the ${both(h.cents)} yet. You can call it back in the app.`;
 const lately = (a: Account, legs: Leg[], now: number) =>
   a.sent.findLast((s) => s.status === "landed" && now - s.at < REPEAT_WINDOW && legs.some((l) => l.person.id === s.person.id && l.cents === s.cents));
 
@@ -393,8 +416,8 @@ function needs(account: Account, open: Open, lead = ""): Outcome {
 
 function question(o: Open): string {
   if (o.missing === "which") return `Did you mean ${o.guess!.name}?`;
-  if (o.missing === "who") return o.cents ? `Who gets the ${usd(o.cents)}?` : "Who is it for?";
-  if (o.missing === "split") return o.cents ? `${usd(o.cents)} each, or ${usd(o.cents)} between them?` : `How much each for ${list(o.legs.map((l) => l.person.name))}?`;
+  if (o.missing === "who") return o.cents ? `Who gets the ${both(o.cents)}?` : "Who is it for?";
+  if (o.missing === "split") return o.cents ? `${both(o.cents)} each, or ${both(o.cents)} between them?` : `How much each for ${list(o.legs.map((l) => l.person.name))}?`;
   const without = o.legs.filter((l) => !l.cents).map((l) => l.person.name);
   return without.length === 1 ? `How much for ${without[0]}?` : `How much each for ${list(without)}?`;
 }
@@ -421,7 +444,7 @@ function answerOpen(account: Account, open: Open, r: Reading, people: Person[], 
     if (group && !who.length) {
       const blank = open.legs.filter((l) => !l.cents);
       const cents = dollars(account, group.amount, blank.map((l) => l.person));
-      if (!cents) return say(account, `I send from your dollars. ${question(open)}`);
+      if (!cents) return say(account, `I send pennies, or dollars. ${question(open)}`);
       const parts = r.share === "total" ? portions(cents, blank.length) : blank.map(() => cents);
       return review(clear, open.legs.map((l) => ({ ...l, cents: l.cents ?? parts[blank.indexOf(l)], note: note ?? l.note })), now);
     }
@@ -452,7 +475,7 @@ function unknownPerson(account: Account, r: Reading, people: Person[], open?: Op
 /** "send sam 5" while something else waits is a new payment. "make it 5" is a change. */
 function startsFresh(r: Reading, draft: Draft): boolean {
   const who = r.groups.flatMap((g) => g.who);
-  if (r.stranger) return true;
+  if (r.stranger || r.tip) return true;
   if (r.adds || r.drops.length || r.keeps) return false;
   return r.verb && who.length > 0 && (r.groups.some((g) => g.amount) || !who.every((p) => draft.legs.some((l) => l.person.id === p.id)) ) && !(r.groups.every((g) => !g.amount) && draft.legs.length === 1);
 }
@@ -522,14 +545,14 @@ function onQuestion(account: Account, r: Reading, people: Person[], now: number)
   const about = r.groups.flatMap((g) => g.who)[0];
   const moving = sent.filter(isMoving);
   const last = sent.findLast((s) => !about || s.person.id === about.id);
-  const going = moving.length ? ` ${much(moving)} is still on its way to ${list([...new Set(moving.map((s) => s.person.name))])}.` : "";
+  const going = moving.length ? ` Still on the way to ${list([...new Set(moving.map((s) => s.person.name))])}: ${much(moving)}.` : "";
   const room = Math.max(0, account.dailyLimit - account.sentToday), waits = total(account.held);
 
   switch (r.asks) {
     case "balance":
-      return aside(account, `You have ${usd(account.balance)}${account.euros ? ` and ${eur(account.euros)}` : ""}.${putAway(account) ? ` ${usd(putAway(account))} is in savings.` : ""}${waits ? ` Another ${usd(waits)} is set aside for people who aren't here yet.` : ""}${going}`);
+      return aside(account, `You have ${both(account.balance)}${account.euros ? ` and ${eur(account.euros)}` : ""}.${putAway(account) ? ` ${both(putAway(account))} ${are(putAway(account))} in savings.` : ""}${waits ? ` Another ${both(waits)} ${are(waits)} set aside for people who aren't here yet.` : ""}${going}`);
     case "limit":
-      return aside(account, room ? `${usd(room)} more today on just a yes. Above that, Face ID.` : `You've used your ${usd(account.dailyLimit)} for today. Face ID sends more.`);
+      return aside(account, room ? `${both(room)} more today on just a yes. Above that, Face ID.` : `You've used your ${usd(account.dailyLimit)} for today. Face ID sends more.`);
     case "landed": {
       if (draft && (!about || draft.legs.some((l) => l.person.id === about.id)) && !(last && isMoving(last))) return say(account, `Not yet. It needs your ${draft.needs === "face" ? "Face ID" : "yes"}. ${stillWaiting(draft)}`);
       if (!last) return aside(account, about ? `I haven't sent ${about.name} anything yet.` : "Nothing has gone out yet.");
@@ -546,7 +569,7 @@ function onQuestion(account: Account, r: Reading, people: Person[], now: number)
       return say(account, account.open ? question(account.open) : last ? whereIs(last, now) : "Nothing is waiting.");
     case "rate": {
       const cents = dollars(account, r.groups.find((g) => g.amount)?.amount) ?? (draft ? total(draft.legs) : 2_000);
-      return aside(account, `${usd(cents)} lands as ${eur(toEurCents(cents, account.rateMicros))} right now.`);
+      return aside(account, `${eur(toEurCents(cents, account.rateMicros))} right now, for ${both(cents)}.`);
     }
     case "undo":
       if (draft) return say(account, `Nothing has gone yet. ${stillWaiting(draft)}`);
@@ -566,7 +589,7 @@ function onQuestion(account: Account, r: Reading, people: Person[], now: number)
 }
 
 function whereIs(s: Sent, now: number): string {
-  const what = `${s.eurCents != null ? eur(s.eurCents) : usd(s.cents)}${s.note ? ` for ${s.note}` : ""}`;
+  const what = `${s.eurCents != null ? eur(s.eurCents) : both(s.cents)}${s.note ? ` for ${s.note}` : ""}`;
   if (s.status === "landed") return `Yes. ${s.person.name} got ${what} ${ago(s.at, now)}.`;
   if (s.status === "going") return `Not yet. It's on its way to ${s.person.name}.`;
   if (s.status === "unsure") return "I can't tell yet. The network is slow, and I'll say as soon as I know.";

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Someone, type Handle } from "@/components/cast/Someone";
 import { TAIL_AT, Tube } from "@/components/cast/Tube";
+import { P } from "@/components/app/Money";
 import { clamp, easeInOut, easeOut, mix, onFrame, part, still } from "@/lib/motion/frame";
 import { onScroll } from "@/lib/motion/scroll";
 
@@ -115,7 +116,7 @@ export default function HowItWorks() {
           <div aria-hidden className="how-press"><img ref={cap} src="/people/keycap.webp" alt="" decoding="async" className="how-cap" /><div className="how-hand"><img ref={finger} src="/people/finger.webp" alt="" decoding="async" className="how-finger" /></div></div>
           <div aria-hidden className="how-bird" style={{ bottom: h - L.wire + L.tube * 0.26 }}>
             <div ref={bird} className="origin-bottom"><img src="/people/pigeon.webp" alt="" decoding="async" loading="lazy" /></div>
-            <div ref={said} className="how-said">Maya sent you <b>$35</b></div>
+            <div ref={said} className="how-said">Maya sent you <b><P cents={350} /></b><small>100 pennies = $1</small></div>
           </div>
           <div aria-hidden ref={key} className="how-key"><i /><img src="/people/atkey.webp" alt="" decoding="async" loading="lazy" /></div>
           <img ref={ada} aria-hidden src="/people/ada.webp" alt="" decoding="async" loading="lazy" className="how-ada" style={{ left: L.adaX, height: L.ada.h }} />

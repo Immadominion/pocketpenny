@@ -20,8 +20,8 @@ test("a bill is divided to the last penny", () => {
   }
 });
 test("every week and every month are not what it is for", () => {
-  assert.deepEqual(draftOf("maya 20 every month", all), { who: { person: maya }, cents: 2_000, note: undefined, every: "month" });
-  assert.deepEqual(draftOf("maya 20 for rent every week", all), { who: { person: maya }, cents: 2_000, note: "rent", every: "week" });
-  assert.deepEqual(draftOf("maya 20 monthly for rent", all), { who: { person: maya }, cents: 2_000, note: "rent", every: "month" });
+  assert.deepEqual(draftOf("maya $20 every month", all), { who: { person: maya }, cents: 2_000, note: undefined, every: "month" });
+  assert.deepEqual(draftOf("maya $20 for rent every week", all), { who: { person: maya }, cents: 2_000, note: "rent", every: "week" });
+  assert.deepEqual(draftOf("maya $20 monthly for rent", all), { who: { person: maya }, cents: 2_000, note: "rent", every: "month" });
   assert.equal(draftOf("maya 20 for rent", all)!.every, undefined);
 });

@@ -273,3 +273,11 @@ Until now it could send, receive and keep. A bank app does more, so we went thro
 **The one way a login pays by itself is a post on X.** Joel wants that on from the start, at $20 a day at most. So whoever gets into somebody's X can post as them, up to that. Their own page turns it off or lowers it, and both ask for the key.
 
 **Looked at and left out:** a key of ours that could bring in a new passkey. It would get everybody's money back, and it would mean that whoever breaks into our server has everybody's money.
+
+**Money is counted in pennies.** Joel: "what I see is $2 on my portfolio, instead of pocket sign 200". So there is one unit, one sign, and one line that says what it is worth, "100 pennies = $1", wherever somebody meets it first: under the balance, under an amount while it is typed, on a pay link and on a claim. A plain number means pennies everywhere, because the same number meaning one thing in the app and another in a post would cost somebody money. Whoever forgets and types 20 for twenty dollars sends too little, never too much. From 100 pennies on, sentences say both.
+
+**What stays in dollars:** money that comes in from outside or goes back out, because the other side counts in them, and the limits.
+
+**A tip needs no amount.** Only the word "tip" does that. "send maya" still asks how much. In a chat the usual amount is read back like any other. In a post it goes at once, so it is never more than 500 pennies, and it starts at 10.
+
+**The way in is one picture.** The two halves with grey over one of them are gone: the drawing was as strong as the box. Now it is pale, its lines are brown, it fades into light behind the box, and what there is to see is out at the sides.

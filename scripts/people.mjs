@@ -208,7 +208,7 @@ try {
   const desk = new Phone("Ada's computer");
   await desk.login(ada.address);
   check(desk.view?.me.name === "Ada" && !desk.view.unlocked, "the same login opens Ada's account on her computer, for looking only");
-  const everyday = await Promise.all([{ do: "text", text: "send ben 1" }, { do: "pay", to: { app: "x", name: "made_up_leo" }, cents: 100 }].map((b) => desk.ask(b)));
+  const everyday = await Promise.all([{ do: "text", text: "send ben $1" }, { do: "pay", to: { app: "x", name: "made_up_leo" }, cents: 100 }].map((b) => desk.ask(b)));
   check(everyday.every((x) => x.status === 428 && x.error === "pin" && x.pin === "type" && !x.keys), "to pay from there takes her PIN", JSON.stringify(everyday));
   desk.pin = ada.pin;
   check((await desk.types()).status === 200 && (await desk.ask({ do: "text", text: "how much do i have" })).status === 200 && !desk.view.unlocked, "which works there too, without her key");
@@ -230,8 +230,8 @@ try {
   const v = await ada.until((x) => x.balance > 0, "her money");
   check(v.balance === 5_000 && v.lines.filter((l) => l.outside).length === 1, "$50 from outside is hers, and told once", v.balance);
 
-  await ada.text("send ben 10 for dinner");
-  check(/^\$10 to Ben for dinner\. They get €\d/.test(ada.last), ada.last);
+  await ada.text("send ben $10 for dinner");
+  check(/^1,000 pennies \(\$10\) to Ben for dinner\. They get €\d/.test(ada.last), ada.last);
   await ada.text("yes");
   check(ada.view.waiting?.needs === "face" && !ada.view.moving, "euros take more than a yes");
   await ada.face();
@@ -243,20 +243,20 @@ try {
   const fresh = new Phone("Ada's new phone"), work = "ada.work@example.com";
   await ada.login(work);
   await fresh.login(work);
-  await fresh.ask({ do: "text", text: "send ben 10" });
+  await fresh.ask({ do: "text", text: "send ben $10" });
   check(!fresh.view.waiting && (await fresh.types("480216")).left === 4, "her new phone reads nothing back before her PIN, and a wrong one says how many are left");
   check((await fresh.types(ada.pin)).left == null, "her PIN is right on it");
-  await fresh.text("send ben 10");
+  await fresh.text("send ben $10");
   check((await fresh.ask({ do: "yes", id: fresh.view.waiting.id })).status === 200, "he asked for dollars from now on, and for those a yes is enough");
   await fresh.until((x) => !x.moving, "the payment");
   await ben.until((x) => x.balance === 1_000, "his dollars", 20);
   await ada.ask();
   check(ada.view.balance === 3_000, "Ben has $10 from a phone that never saw her key", ada.view.balance);
   await fresh.must({ do: "sign out" });
-  await ben.text("send ada 1");
+  await ben.text("send ada $1");
   check(!ben.view.waiting && /picked that name/.test(ben.last), "Ben never said who Ada is to him, so her name takes no payments");
   await ben.must({ do: "call", id: ben.view.me.people[0].id, name: "Ada" });
-  await ben.text("send ada 1");
+  await ben.text("send ada $1");
   check(!ben.view.me.people[0].given && !/picked that name/.test(ben.last), "now he has, and it does");
 
   const less = await ada.must({ do: "limit", cents: 1_500 });
@@ -270,13 +270,13 @@ try {
   await desk.must({ do: "limit", cents: 1_400, answer: desk.signs((await desk.must({ do: "limit", cents: 1_400 })).prove) });
   check((await ourKey(ada, ben, 1_401)).limit === 1_400, "her computer's key changes her limit too, on the ledger");
   await ada.must({ do: "limit", cents: 1_500, answer: ada.signs((await ada.must({ do: "limit", cents: 1_500 })).prove) });
-  await ada.text("send ben 8");
+  await ada.text("send ben $8");
   await ada.text("yes");
   check(ada.view.waiting?.needs === "face" && !ada.view.moving, "above her limit, yes is not enough");
   await ada.face(eve);
   await ada.until((x) => !x.moving, "a refusal");
   check(ada.view.balance === 3_000, `with somebody else's face nothing moves: "${ada.last}"`, ada.view.balance);
-  if (!ada.view.waiting) await ada.text("send ben 8");
+  if (!ada.view.waiting) await ada.text("send ben $8");
   // from her computer this time, where only the second key is
   await desk.ask();
   check((await desk.face()).status === 200, "it waits on her computer too, and she says yes there");
@@ -303,7 +303,7 @@ try {
   check(Array.isArray(news), "they may ask for the news");
   check((await ada.ask({ do: "not lost" })).status === 200 && !ada.view.me.lost, "Ada stops it all the same");
   // they do not know her PIN, so they guess
-  await ada.text("send ben 3");
+  await ada.text("send ben $3");
   const tries = [await thief.types("902746"), await thief.types("135791")];
   check(tries.map((x) => x.left).join() === "4,3" && (await thief.ask({ do: "yes", id: ada.view.waiting.id })).status === 428, "two guesses at her PIN, and her payment does not go for them", JSON.stringify(tries.map((x) => x.left)));
   await ada.types();
@@ -353,7 +353,14 @@ try {
   check(ada.view.balance === 1_900, "Ada does");
   check(!ada.view.me.lost && (await thief.ask({ do: "text", text: "hello" })).status === 428, "and with her key shown again, a login is only for looking");
   check((await thief.ask({ do: "swap", cents: 1 })).status === 428, "and swaps nothing of hers");
-  await ada.text("send ben 1");
+  await ada.text("tip ben");
+  check(/^Your usual\. 10 pennies to Ben\b/.test(ada.last), `a tip needs no amount: ${ada.last}`);
+  await ada.text("send ben 25");
+  check(/^25 pennies to Ben\b/.test(ada.last), `a plain number is pennies: ${ada.last}`);
+  await ada.must({ do: "usual", cents: 40 });
+  await ada.text("tip ben");
+  check(/^Your usual\. 40 pennies to Ben\b/.test(ada.last) && ada.view.me.usual === 40, `and it is the one she picked: ${ada.last}`);
+  await ada.text("send ben $1");
   const { id: waits } = ada.view.waiting, shutPin = [await ada.ask({ do: "yes", id: waits }), await thief.ask({ do: "yes", id: waits })];
   check(shutPin[0].pin === "pick" && shutPin[1].error === "key" && shutPin[1].pin === "off", "with her PIN off nothing goes on a yes: she picks another, and they would need her key for it", JSON.stringify(shutPin.map((x) => [x.error, x.pin])));
   await Promise.all(Array.from({ length: 30 }, () => thief.types("902745")));

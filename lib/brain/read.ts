@@ -5,7 +5,7 @@ import type { Cents } from "../money.ts";
 import type { Person } from "../people.ts";
 import { ALSO_NAMES, isKnown, plainWord, tidy, whoIs } from "./words.ts";
 
-export type Amount = { cents: Cents; currency: "USD" | "EUR" | "other" };
+export type Amount = { cents: Cents; currency: "USD" | "EUR" | "other"; /** how it was said, while it is being read: a plain number, or in dollars */ as?: "plain" | "dollars" };
 export type Group = { who: Person[]; amount?: Amount; note?: string };
 
 export type Question =
@@ -21,6 +21,10 @@ export type Reading = {
   later: boolean;
   /** a word like send or pay */
   verb: boolean;
+  /** "tip maya": without an amount it is their usual */
+  tip: boolean;
+  /** an amount was said in dollars */
+  dollars: boolean;
   /** "and sam 5 too" */
   adds: boolean;
   /** people named after "not", "remove" or "without" */
@@ -82,7 +86,8 @@ function tokenize(text: string): Token[] {
       if (/\d(?:st|nd|rd|th|am|pm)\s?$/.test(m[0])) tokens.push({ kind: "when", at, end });
       else {
         const cents = m[0].includes("-") ? null : toCents(m[0].trim());
-        tokens.push({ kind: "amount", amount: cents ? { cents, currency: currencyIn(m[0]) } : null, at, end });
+        // a plain number is counted in pennies, which is decided once it is known what else was said
+        tokens.push({ kind: "amount", amount: cents ? { cents, currency: currencyIn(m[0]), as: /[$€£₦.]/.test(m[0].trim()) ? "dollars" : "plain" } : null, at, end });
       }
     } else tokens.push({ kind: "ask", at, end });
   }
@@ -113,7 +118,7 @@ function withNumberWords(tokens: Token[]): Token[] {
     }
     // "the last one" and "the two of them" are not amounts
     if (n && (n > 2 || word(j) in COINS || word(j) === "penny")) {
-      out.push({ kind: "amount", amount: { cents: n * 100, currency: "USD" }, at: tokens[i].at, end: tokens[j - 1].end });
+      out.push({ kind: "amount", amount: { cents: n * 100, currency: "USD", as: "plain" }, at: tokens[i].at, end: tokens[j - 1].end });
       i = j;
     } else out.push(tokens[i++]);
   }
@@ -133,7 +138,7 @@ function withCurrencies(tokens: Token[]): Token[] {
     // Penny is a name too, so it is only money when there is one of them
     } else if (t.kind === "amount" && (after in COINS || (after === "penny" && t.amount?.cents === 100))) {
       const coin = after === "penny" ? "cents" : COINS[after];
-      const amount = t.amount && (coin === "cents" ? (t.amount.cents % 100 ? null : { ...t.amount, cents: t.amount.cents / 100 }) : { ...t.amount, currency: coin });
+      const amount = t.amount && (coin === "cents" ? (t.amount.cents % 100 ? null : { cents: t.amount.cents / 100, currency: "USD" as const }) : { ...t.amount, currency: coin, as: "dollars" as const });
       out.push({ kind: "amount", amount, at: t.at, end: next.end });
       i++;
     } else out.push(t);
@@ -195,15 +200,17 @@ const LATER_OUTSIDE_NOTE = /\b(?:tomorrow|tonight|later|next (?:week|month|year)
 
 // ---------- who gets what ----------
 
-/** Turns a text into who, how much and what for, in the order it was written. */
-export function read(raw: string, people: Person[]): Reading {
+/** Turns a text into who, how much and what for, in the order it was written.
+    A plain number is pennies, so whoever forgets to say which sends too little and never too much.
+    It is dollars next to another amount that is, or with `dollars`: about something that was said in them. */
+export function read(raw: string, people: Person[], dollars = false): Reading {
   const original = raw.slice(0, 300);
   // a thumb is a word here, padded so every position still matches the original
   const text = flatten(original.replace(/👍(?:\ud83c[\udffb-\udfff])?/gu, (m) => " k".padEnd(m.length)).replace(/👎/gu, " n"));
   const tokens = tokenize(text);
   const reading: Reading = {
     forwarded: /^\s*(?:fwd?|fw|forwarded(?: message)?)\b\s*:?|^\s*>|\bwrote:/.test(text),
-    later: false, verb: false, adds: false, drops: [], keeps: false, groups: [], unclear: false, others: [],
+    later: false, verb: false, tip: false, dollars: false, adds: false, drops: [], keeps: false, groups: [], unclear: false, others: [],
   };
   if (reading.forwarded) return reading;
 
@@ -220,6 +227,11 @@ export function read(raw: string, people: Person[]): Reading {
   if (reading.answer) return reading;
 
   const { notes, inNote } = findNotes(tokens, named);
+  reading.dollars = tokens.some((t, i) => t.kind === "amount" && !inNote[i] && t.amount?.as === "dollars" && t.amount.currency === "USD");
+  for (const t of tokens) if (t.kind === "amount" && t.amount) {
+    const { as, ...amount } = t.amount;
+    t.amount = as === "plain" && !dollars && !reading.dollars ? { ...amount, cents: amount.cents / 100 } : amount;
+  }
   const outside = tokens.filter((_, i) => !inNote[i]);
   const plain = outside.flatMap((t) => {
     if (t.kind === "amount") return ["AMOUNT"];
@@ -229,11 +241,12 @@ export function read(raw: string, people: Person[]): Reading {
   const line = plain.filter((w, i) => w !== "pocketpenny" && !(i === 0 && /^(?:hey|hi|hello|yo|ok|so|and)$/.test(w) && plain.length > 2)).join(" ");
 
   reading.later = LATER.test(words.join(" ")) || LATER_OUTSIDE_NOTE.test(line) || outside.some((t) => t.kind === "when");
-  const asksPolitely = /^(?:please )?(?:can|could|will|would) (?:you|u|i|we)\b.*\b(?:send|pay|give|transfer)\b/.test(line);
+  const asksPolitely = /^(?:please )?(?:can|could|will|would) (?:you|u|i|we)\b.*\b(?:send|pay|tip|give|transfer)\b/.test(line);
   if (!asksPolitely) reading.asks = QUESTIONS.find(([, re]) => re.test(line))?.[0];
-  reading.verb = /\b(?:send|pay|give|transfer|wire|shoot)\b/.test(line);
+  reading.verb = /\b(?:send|pay|tip|give|transfer|wire|shoot)\b/.test(line);
+  reading.tip = /^(?:.*\b(?:you|u|please|to|and|lets) )?tip\b/.test(line);
   // "don't send maya 20" must never become a payment
-  if (/\b(?:dont|do not|never)\b.*\b(?:send|pay|give|transfer)\b/.test(line)) return { ...reading, asks: undefined, answer: "no" };
+  if (/\b(?:dont|do not|never)\b.*\b(?:send|pay|tip|give|transfer)\b/.test(line)) return { ...reading, asks: undefined, answer: "no" };
 
   reading.adds = /^(?:NAME (?:too|also|as well)|also|add|plus|and)\b|^(?:yes |yeah |ok |okay |yh )?(?:and|also|plus|add)\b|\btoo$|\bas well$/.test(words.length ? firstWords(tokens, named) : "");
   reading.keeps = /\b(?:just|only) NAME\b/.test(line);
@@ -255,7 +268,7 @@ export function read(raw: string, people: Person[]): Reading {
 function nameGoes(tokens: Token[], i: number) {
   const before = tokens[i - 1], after = tokens[i + 1];
   if (after?.kind === "amount" || (before?.kind === "word" && /^(?:did|has|is|was)$/.test(before.w))) return true;
-  return (!before || before.kind === "comma" || (before.kind === "word" && /^(?:send|pay|give|to|and|not|just|only|meant)$/.test(tidy(before.w))))
+  return (!before || before.kind === "comma" || (before.kind === "word" && /^(?:send|pay|tip|give|to|and|not|just|only|meant)$/.test(tidy(before.w))))
     && (!after || after.kind === "comma" || (after.kind === "word" && /^(?:and|for|each|too|instead|please|pls)$/.test(after.w)));
 }
 
@@ -299,7 +312,7 @@ function findNotes(tokens: Token[], named: (Person | undefined)[]) {
   function startsAnother(i: number) {
     if (word(i) !== "and" && word(i) !== "also" && word(i) !== "plus" && tokens[i].kind !== "comma") return false;
     let n = i + 1;
-    while (/^(?:and|also|then|send|pay|give|my|to)$/.test(word(n))) n++;
+    while (/^(?:and|also|then|send|pay|tip|give|my|to)$/.test(word(n))) n++;
     if (named[n]) return tokens[n + 1]?.kind === "amount";
     return tokens[n]?.kind === "amount" && (!!named[n + 1] || (word(n + 1) === "to" && !!named[n + 2]));
   }
@@ -367,7 +380,7 @@ function couldBeName(tokens: Token[], i: number, r: Reading) {
   if (before.kind !== "word") return false;
   // "send flowers to maya": flowers are not a person
   if (tidy(before.w) !== "to" && tokens.slice(i).some((x, n, rest) => x.kind === "word" && tidy(x.w) === "to" && rest[n + 1]?.kind === "word")) return false;
-  return /^(?:send|pay|give|transfer|wire|shoot|to|and|not|meant)$/.test(tidy(before.w)) && (r.verb || tidy(before.w) === "to" || tidy(before.w) === "meant");
+  return /^(?:send|pay|tip|give|transfer|wire|shoot|to|and|not|meant)$/.test(tidy(before.w)) && (r.verb || tidy(before.w) === "to" || tidy(before.w) === "meant");
 }
 
 /** Anything a phone might turn into a link: a slash, or a dot of any alphabet with something on both sides. "3.5" and "a.m." are not. */

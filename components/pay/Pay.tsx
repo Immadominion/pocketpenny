@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ComeIn, LogIn } from "@/components/app/Enter";
 import { KeySheet } from "@/components/app/Key";
-import { Amount } from "@/components/app/Money";
+import { Amount, P, RATE } from "@/components/app/Money";
 import { PennywiseProvider, startTour, useHere } from "@/components/app/Provider";
 import { Thing } from "@/components/app/tags";
 import { usePlace } from "@/components/app/usePlace";
@@ -12,7 +12,7 @@ import { Coin, PENNYWISE } from "@/components/coin/Coin";
 import { Sky } from "@/components/sky/Sky";
 import { forgetAsk, keepAsk, payAsk } from "@/lib/app/usePennywise";
 import { tagOf } from "@/lib/looks";
-import { usd } from "@/lib/money";
+import { usdExact } from "@/lib/money";
 import { SITE_NAME } from "@/lib/site";
 
 export default function Pay() { return <PennywiseProvider><Slip /></PennywiseProvider>; }
@@ -55,7 +55,7 @@ function Slip() {
                 <span className="slip-from"><Coin look={ask.look} size={132} /></span>
                 <div className="slip">
                   <h1 className="text-balance break-words font-display text-[30px] font-semibold leading-[1.05] tracking-[-0.02em]">{ask.mine ? "This is your link" : ask.cents ? `${ask.from} asks for` : `Pay ${ask.from}`}</h1>
-                  {ask.cents ? <Amount cents={ask.cents} className="mt-4 block text-[84px]" /> : <p className="mx-auto mt-2 max-w-[24ch] text-[17px] leading-snug text-ink/60">{ask.mine ? "Send it to anybody, and they can pay you." : "As much as you like."}</p>}
+                  {ask.cents ? <><Amount cents={ask.cents} className="mt-4 block text-[84px]" /><p className="mt-2 text-[16px] font-medium tabular-nums text-ink/60">{usdExact(ask.cents)}. {RATE}</p></> : <p className="mx-auto mt-2 max-w-[24ch] text-[17px] leading-snug text-ink/60">{ask.mine ? "Send it to anybody, and they can pay you." : "As much as you like."}</p>}
                   {ask.note && <p className="mt-4 flex items-center justify-center gap-2.5 text-[18px] font-medium"><Thing tag={tagOf(ask.note)} size={30} /><span className="min-w-0 break-words">{ask.note}</span></p>}
                   {!ask.mine && !ask.person && <p className="mt-5 border-t border-dashed border-ink/20 pt-4 text-[15px] leading-snug text-ink/60">That&apos;s what they call themselves. Only pay if you know them.</p>}
                 </div>
@@ -65,7 +65,7 @@ function Slip() {
               ) : (
                 <div className="mt-8 grid justify-items-center gap-1">
                   {ask.paid && <p className="mb-3 text-[18px] font-bold">You paid this already.</p>}
-                  {view || !guest!.soon ? <button type="button" disabled={wants && !!view} onClick={() => { setWants(true); if (!view) setMaking(true); }} className="btn min-w-[220px]" data-kind={ask.paid ? "soft" : undefined}>{ask.paid ? "Pay it again" : ask.cents ? `Pay ${usd(ask.cents)}` : `Pay ${ask.from}`}</button>
+                  {view || !guest!.soon ? <button type="button" disabled={wants && !!view} onClick={() => { setWants(true); if (!view) setMaking(true); }} className="btn min-w-[220px]" data-kind={ask.paid ? "soft" : undefined}>{ask.paid ? "Pay it again" : ask.cents ? <>Pay <P cents={ask.cents} /></> : `Pay ${ask.from}`}</button>
                     : <p className="mb-3 text-[18px] leading-snug">Just waking up.</p>}
                 </div>
               )}

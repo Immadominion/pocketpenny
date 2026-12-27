@@ -214,11 +214,11 @@ test("using a key says that it isn't lost, whatever it was used for", async () =
 test("a payment that a key approved says so too, and one on a yes does not", async () => {
   const p = pretend(), { ada } = await two(p);
   ada.me.lost = { until: 1 };
-  await says(p, ada, "send benji 5");
+  await says(p, ada, "send benji $5");
   yes(p, ada);
   await done(p, ada);
   assert.ok(ada.me.lost);
-  await says(p, ada, "send benji 60");
+  await says(p, ada, "send benji $60");
   const { id } = p.accounts.view(ada).waiting!;
   await p.accounts.faceAsk(ada, id);
   p.accounts.faceSend(ada, id, [by(phone("ada's"))]);

@@ -19,7 +19,8 @@ import { read } from "../brain/read.ts";
 import { isPlain, whoIs } from "../brain/words.ts";
 import { isBusy, type Accounts, type Member } from "../accounts/accounts.ts";
 import type { Keep } from "../keep.ts";
-import { usd, type Cents } from "../money.ts";
+import { usual } from "../brain/brain.ts";
+import { both, count, usd, type Cents } from "../money.ts";
 import type { Person } from "../people.ts";
 import { TelegramSaid, type Api } from "./api.ts";
 import type { Entity, Message, Update, Who } from "./bot.ts";
@@ -45,6 +46,8 @@ type Order = {
   text: string;
   /** the account it was read back from */
   account?: string;
+  /** they said it in dollars, so a plain number about it is dollars, too */
+  dollars?: true;
 };
 type Kept = { id: number; orders: Order[] };
 type Group = Kept & {
@@ -70,12 +73,12 @@ const INVITES = 3;
 const AWAY = "I was away for a bit. Say that again?";
 const SLOW = "Slow down a little. Try me again in a minute.";
 const OLD = "That one's old, so I left it.";
-const HELLO = "Hi, I'm Pocketpenny. Reply to someone with /pay 10 and they have $10.";
+const HELLO = "Hi, I'm Pocketpenny. Reply to someone with /tip and they get your usual, or with /pay 10 and they get 10 pennies. 100 pennies make a dollar.";
 /** Stand in for the people Telegram marked, while the words around them are read. */
 const NAMES = ["quillova", "brimzeth", "dorvanik"];
 const ABOUT_THEM = ["balance", "limit", "history", "received"];
 /** What people write around an amount that is nobody's name. "Will" and "An" are not here on purpose. */
-const AROUND = new Set(`pay send give transfer to a the me it that this is make change actually just only no not nah wait sorry instead please pls plz now
+const AROUND = new Set(`pay send give transfer to a the me it that this is tip make change actually just only no not nah wait sorry instead please pls plz now
   him her them they you u your my share about around back also ok okay yes yeah oh and but so mate man bro sis`.split(/\s+/));
 
 const same = (a?: string, b?: string) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
@@ -91,7 +94,7 @@ const LONG = "That's a lot. Just tell me who and how much.";
 /** Enough to tell two people with one name apart. */
 const label = (t: To) => (t.username && t.name !== `@${t.username}` ? `${t.name} (@${t.username})` : t.full ?? t.name);
 const forNote = (o: Order) => (o.note ? ` for ${o.note}` : "");
-const what = (o: Order) => `${usd(o.cents!)} to ${label(o.to!)}${forNote(o)}`;
+const what = (o: Order) => `${both(o.cents!)} to ${label(o.to!)}${forNote(o)}`;
 /** "Ada joined" and the start of a topic look like messages of theirs, and are not. */
 const isNotice = (m: Message) => !!m.sender_chat || Object.keys(m).some((k) => /^(new_chat|left_chat|forum_topic|general_forum|group_chat|supergroup_chat|migrate|pinned|video_chat|message_auto)/.test(k));
 
@@ -229,14 +232,14 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
   // ---------- what was said ----------
 
   /** Where the words for us start, if there are any. Everything else in the group is none of our business. */
-  function forUs(m: Message): { command?: "pay" | "hello"; from: number } | undefined {
+  function forUs(m: Message): { command?: "pay" | "tip" | "hello"; from: number } | undefined {
     const text = m.text ?? "", name = me();
     if (!text || !name || m.forward_origin || m.via_bot) return;
     const c = /^\/(\w+)(?:@(\w+))?\s*/.exec(text);
     if (c) {
       if (c[2] && !same(c[2], name)) return;
       const command = c[1].toLowerCase();
-      return command === "pay" ? { command, from: c[0].length } : command === "start" || command === "help" ? { command: "hello", from: 0 } : undefined;
+      return command === "pay" || command === "tip" ? { command, from: c[0].length } : command === "start" || command === "help" ? { command: "hello", from: 0 } : undefined;
     }
     // Telegram may keep this one to itself. If it does come, it is a payment too.
     const called = /^@(\w+)[\s,:]*/.exec(text);
@@ -250,7 +253,7 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
   function understand(m: Message, { from, command }: { from: number; command?: string }, on: Order | undefined, names: Set<string>, s?: Member) {
     const asked = on?.step === "asking";
     const text = m.text!, marked: To[] = [];
-    let words = command || asked ? "pay " : "", at = from;
+    let words = command === "tip" ? "tip " : command || asked ? "pay " : "", at = from;
     for (const e of [...(m.entities ?? [])].sort((a, b) => a.offset - b.offset)) {
       if ((e.type !== "mention" && e.type !== "text_mention") || e.offset < at) continue;
       const end = e.offset + e.length, username = text.slice(e.offset + 1, end);
@@ -263,15 +266,17 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
     }
     words += text.slice(at);
     // "10 for lunch to @ada": she is who, not part of what for
-    words = words.replace(new RegExp(`^(pay )?(.*\\bfor\\b.*?)\\s+to (${NAMES.join("|")})\\b`, "is"), "$1$3 $2");
+    words = words.replace(new RegExp(`^((?:pay|tip) )?(.*\\bfor\\b.*?)\\s+to (${NAMES.join("|")})\\b`, "is"), "$1$3 $2");
 
     const r0 = m.reply_to_message;
     // in a topic, a message that answers nobody can still point at the topic's own first message
     const picked = command && r0?.from && !r0.from.is_bot && !isNotice(r0) && !(m.is_topic_message && r0.message_id === m.message_thread_id) ? person(r0.from, "here") : undefined;
     const marks = marked.slice(0, NAMES.length).map((_, n) => ({ id: NAMES[n], name: NAMES[n] }) as Person);
-    let r = read(words, marks);
+    // "make it 5" about a payment that was said in dollars is dollars. Said in full it is a new one
+    const reads = (of: Person[]) => { const r = read(words, of); return on?.dollars && !(r.verb && r.groups.some((x) => x.who.length && x.amount)) ? read(words, of, true) : r; };
+    let r = reads(marks);
     const paid = picked ? [] : paidBefore(s, r.others.map((o) => o.word));
-    if (paid.length) r = read(words, [...marks, ...paid]);
+    if (paid.length) r = reads([...marks, ...paid]);
 
     const who = [...new Set(r.groups.flatMap((x) => x.who.map((p) => p.id)))], amounts = r.groups.flatMap((x) => (x.amount ? [x.amount] : []));
     const known = paid.find((p) => p.id === who[0]);
@@ -295,10 +300,11 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
     const note = (written || (says ? tail.map((o) => o.word).join(" ") : ""))
       .replace(new RegExp(NAMES.join("|"), "gi"), (n) => marked[NAMES.indexOf(n.toLowerCase())]?.name ?? "").replaceAll("@", "");
     return {
-      to: which ? undefined : said ?? picked, which, note: note || undefined, asks: r.asks, verb: r.verb, later: r.later, scale: r.scale,
+      to: which ? undefined : said ?? picked, which, note: note || undefined, asks: r.asks, verb: r.verb, later: r.later, scale: r.scale, dollars: r.dollars,
       many: who.length > 1 || amounts.length > 1 || marked.length > NAMES.length || (!!said && (!!which || (!!picked && said.id !== picked.id && /\b(?:and|both)\b|&/i.test(words)))) || (marksInNote && !!(picked ?? on?.to)),
-      cents: amounts[0]?.currency === "USD" && !r.scale ? amounts[0].cents : undefined,
-      why: amounts[0] && amounts[0].currency !== "USD" ? "I send from your dollars. " : r.unclear ? "I couldn't read that amount. " : "",
+      // a tip without an amount is their usual, which only their own account knows
+      cents: amounts[0]?.currency === "USD" && !r.scale ? amounts[0].cents : r.tip && !amounts.length && !r.unclear && s ? usual(s.account) : undefined,
+      why: amounts[0] && amounts[0].currency !== "USD" ? "I send pennies, or dollars. " : r.unclear ? "I couldn't read that amount. " : "",
     };
   }
 
@@ -346,6 +352,7 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
     await next(g, {
       id: randomUUID(), by: by.id, from: nameOf(by), step: "asking", at: 0, reply: m.message_id, message: 0, thread, text: "",
       to: r.which ? undefined : r.to ?? was?.to, cents: r.cents ?? (r.why || r.scale ? undefined : was?.cents), note: r.note ?? was?.note,
+      ...(r.dollars || was?.dollars ? { dollars: true as const } : {}),
     }, r.why || (r.later ? "I can only send right now, not later. " : ""), r.which);
   }
 
@@ -371,9 +378,9 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
 
     const mine = account(o.by);
     if (!mine) return put("opening", "You're not on Pocketpenny yet, so nothing was sent.", { buttons: openChat() });
-    const whoIsIt = (name: string) => put("asking", `${lead}Which ${name}? Type @ and pick them, or reply to them with /pay ${o.cents ? usd(o.cents).slice(1) : 10}.`, { hint: "@name" });
+    const whoIsIt = (name: string) => put("asking", `${lead}Which ${name}? Type @ and pick them, or reply to them with /pay ${!o.cents ? 10 : o.dollars ? usd(o.cents) : count(o.cents)}.`, { hint: "@name" });
     if (which) return whoIsIt(which);
-    if (!o.to) return o.cents ? put("asking", `${lead}Who gets the ${usd(o.cents)}?`, { hint: "@name" }) : put("asking", `${lead}Who, and how much?`, { hint: "@name 10 for lunch" });
+    if (!o.to) return o.cents ? put("asking", `${lead}Who gets the ${both(o.cents)}?`, { hint: "@name" }) : put("asking", `${lead}Who, and how much?`, { hint: "@name 10 for lunch" });
 
     if (o.to.id == null) {
       const met = [...people.values()].findLast((p) => same(p.username, o.to!.username));
@@ -402,13 +409,13 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
     await put("waiting", text, {
       buttons: [[{ text: "Not now", callback_data: `no ${o.id}` }, { text: "Yes", callback_data: `yes ${o.id}`, style: "success" }]],
       // without a @username, their name still opens their profile
-      ...(to.username ? {} : { entities: [{ type: "text_mention", offset: lead.length + usd(o.cents).length + 4, length: name.length, user: { id: to.id!, is_bot: false, first_name: to.name } }] }),
+      ...(to.username ? {} : { entities: [{ type: "text_mention", offset: lead.length + both(o.cents).length + 4, length: name.length, user: { id: to.id!, is_bot: false, first_name: to.name } }] }),
     });
   }
 
   /** Too much for today, or more than they have: they read why in their own chat. */
   async function stopped(g: Group, o: Order, s: Member, why: string) {
-    accounts.other(s, `${why} I left the ${usd(o.cents!)} to ${o.to!.name}.`, "telegram");
+    accounts.other(s, `${why} I left the ${both(o.cents!)} to ${o.to!.name}.`, "telegram");
     await inTheirChat(g, o.reply, o.thread);
   }
 
@@ -446,7 +453,7 @@ export function createGroups({ accounts, api, keep, kind, me, account, people }:
     // the account is gone, and with it how this ended: better to say nothing
     if (!s) { drop(g, o); return void await takeButtons(g, o); }
     const text = !p || p.status === "failed" ? `Not sent: ${what(o)}. It never left.`
-      : p.status === "landed" ? `${o.from} sent ${o.to!.name} ${usd(o.cents!)}${forNote(o)}.`
+      : p.status === "landed" ? `${o.from} sent ${o.to!.name} ${both(o.cents!)}${forNote(o)}.`
       : `${p.status === "unsure" ? "Still on its way" : "Sending"}: ${what(o)}.`;
     try {
       // somebody deleted our message, or the group is a new one: how it ended is told anyway

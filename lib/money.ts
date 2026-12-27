@@ -15,10 +15,13 @@ export const usdExact = (c: Cents) => fmt(c, "$", true);
 export const eurExact = (c: Cents) => fmt(c, "€", true);
 export const eur = (c: Cents) => fmt(c, "€", c % 100 !== 0);
 
-/** Less than a dollar, counted in pennies: "1 penny", "5 pennies". There are 100 in a dollar. */
-export const pennies = (c: Cents) => (c > 0 && c < 100 ? `${c} ${c === 1 ? "penny" : "pennies"}` : "");
-/** 5¢ where there is little room, and $5 from a dollar on. */
-export const short = (c: Cents) => (c < 100 ? `${c}¢` : usd(c));
+/** Pennies are what everybody here counts in, and 100 of them are a dollar. "200", for next to the sign. */
+export const count = (c: Cents) => Math.abs(c).toLocaleString("en-US");
+/** "1 penny", "200 pennies": in a sentence. */
+export const pennies = (c: Cents) => `${count(c)} ${Math.abs(c) === 1 ? "penny" : "pennies"}`;
+/** "200 pennies ($2)": where somebody decides something, or has never seen a penny of ours. */
+export const both = (c: Cents) => (Math.abs(c) < 100 ? pennies(c) : `${pennies(c)} (${usd(c)})`);
+export const are = (c: Cents) => (c === 1 ? "is" : "are");
 
 /** Euros a dollar amount lands as, rounded down so we never promise too much.
     The rate is in millionths of a euro per dollar. */

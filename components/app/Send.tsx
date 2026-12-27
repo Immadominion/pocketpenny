@@ -3,16 +3,16 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Coin } from "@/components/coin/Coin";
 import { inked } from "@/components/sky/Ink";
-import { centsOf, type Draft, type Who } from "@/lib/app/draft";
+import { centsOf, inDollars, type Draft, type Who } from "@/lib/app/draft";
 import { faceWord } from "@/lib/app/face-word";
 import type { Every, Friend, Held, Leg, MoneyLine, TextLine } from "@/lib/app/types";
 import { dayOf } from "@/lib/app/when";
 import { APPS, appOf, handleOf, inWords, shown, type AppId, type Handle } from "@/lib/handles";
 import { lookOf, tagOf } from "@/lib/looks";
-import { eur, pennies, short, usd } from "@/lib/money";
+import { both, eur, pennies, usd } from "@/lib/money";
 import { AppMark } from "./AppMark";
 import { Hold } from "./Hold";
-import { Amount } from "./Money";
+import { Amount, P, RATE, Sign } from "./Money";
 import { useMine } from "./Provider";
 import { SayIt } from "./SayIt";
 import { ShareClaim } from "./ShareClaim";
@@ -93,7 +93,7 @@ export function SendSheet() {
             <div className="mt-6 grid gap-1">
               {why && <p role="alert" className="enter pb-3 text-center text-[16px] font-medium leading-snug text-[#B3372B]">{why}</p>}
               {check.needs === "yes"
-                ? <Hold disabled={busy} onMove={(p) => road.current?.style.setProperty("--p", `${p}`)} onDone={approve}><span>{busy ? "Sending" : `Hold to send ${legs[0].coin ? eur(legs[0].eurCents!) : usd(legs.reduce((n, l) => n + l.cents, 0))}`}</span></Hold>
+                ? <Hold disabled={busy} onMove={(p) => road.current?.style.setProperty("--p", `${p}`)} onDone={approve}><span>{busy ? "Sending" : <>Hold to send {legs[0].coin ? eur(legs[0].eurCents!) : <P cents={legs.reduce((n, l) => n + l.cents, 0)} />}</>}</span></Hold>
                 : <button type="button" disabled={busy || face} onClick={approve} className="btn">{face ? "Waiting" : `Use ${faceWord()}`}</button>}
               <button type="button" disabled={busy} onClick={() => void leave(!!typed.current)} className="quiet mx-auto px-4">{typed.current ? "Change it" : "Not now"}</button>
             </div>
@@ -169,28 +169,30 @@ function Naming({ person, onNamed }: { person: Friend; onNamed(p: Friend): void 
 
 /** What is one tap away, by what they have. With little in there, it is pennies. */
 export const quick = (have: number) => (have < 500 ? [5, 25, 100, 200] : have < 5_000 ? [100, 500, 1_000, 2_000] : [500, 1_000, 2_000, 5_000]);
-/** Dollars, the way they are typed. */
-export const dollars = (cents: number) => (cents % 100 ? (cents / 100).toFixed(2) : `${cents / 100}`);
-const typing = (v: string) => { const t = v.replace(",", "."); return /^\d{0,4}(\.\d{0,2})?$/.test(t) ? t : null; };
+/** Pennies, or dollars for whoever starts with a $ or needs a point. */
+export const typing = (v: string) => { const t = v.replace(",", "."); return /^(?:\d{0,6}|\$?\d{0,4}(\.\d{0,2})?)$/.test(t) ? t : null; };
+/** What it is the other way round. With nothing typed, what one is worth. */
+export const Worth = ({ typed, className = "" }: { typed: string; className?: string }) => { const cents = centsOf(typed); return <p className={`font-medium tabular-nums text-ink/60 ${className}`}>{!cents ? RATE : inDollars(typed) ? `= ${pennies(cents)}` : `= ${usd(cents)}`}</p>; };
 /** A big amount to type, with a few of them one tap away. */
 export function Much({ value, onChange, label, among, autoFocus }: { value: string; onChange(v: string): void; label: string; among: number[]; autoFocus?: boolean }) {
   const cents = centsOf(value), field = useRef<HTMLInputElement>(null);
   return (
     <>
       <div className="much" onPointerDown={(e) => { if (e.target !== field.current) { e.preventDefault(); field.current?.focus(); } }}>
-        <span className={value ? "" : "opacity-25"}>$</span>
+        {!value.startsWith("$") && <span className={value ? "" : "opacity-25"}>{inDollars(value) ? "$" : <Sign />}</span>}
         <input ref={field} autoFocus={autoFocus} inputMode="decimal" autoComplete="off" value={value} placeholder="0" aria-label={label} style={{ width: `${Math.max(1, value.length) * 0.64 - (value.includes(".") ? 0.3 : 0)}em` }} onChange={(e) => { const v = typing(e.target.value); if (v != null) onChange(v); }} />
       </div>
+      <Worth typed={value} className="-mt-1 mb-4 text-center text-[16px]" />
       <div className="flex flex-wrap items-center justify-center gap-1.5">
-        {among.map((q) => <button key={q} type="button" aria-pressed={cents === q} onClick={() => onChange(dollars(q))} className="press h-11 rounded-full bg-mist px-4 text-[16px] font-bold tabular-nums text-ink/70 aria-pressed:bg-night aria-pressed:text-white">{short(q)}</button>)}
+        {among.map((q) => <button key={q} type="button" aria-pressed={cents === q} onClick={() => onChange(`${q}`)} className="press h-11 rounded-full bg-mist px-4 text-[16px] font-bold tabular-nums text-ink/70 aria-pressed:bg-night aria-pressed:text-white"><P cents={q} /></button>)}
       </div>
     </>
   );
 }
 
 function MuchStep({ draft, busy, why, setWhy, onGo, onBack }: { draft: Draft; busy: boolean; why: string | null; setWhy(w: string | null): void; onGo(d: Draft): void; onBack(d: Draft): void }) {
-  const { view, open } = useMine(), who = draft.who!, set = !!draft.ask;
-  const [much, setMuch] = useState(draft.cents ? dollars(draft.cents) : ""), [note, setNote] = useState(draft.note ?? ""), [every, setEvery] = useState<Every | undefined>(who.person ? draft.every : undefined);
+  const { view, me, open } = useMine(), who = draft.who!, set = !!draft.ask;
+  const [much, setMuch] = useState(draft.cents ? `${draft.cents}` : ""), [note, setNote] = useState(draft.note ?? ""), [every, setEvery] = useState<Every | undefined>(who.person ? draft.every : undefined);
   const cents = centsOf(much), d: Draft = { ...draft, cents: cents || undefined, note: note.trim() || undefined, every };
   const short = cents > view.balance || !!why?.includes("have");
   return (
@@ -200,8 +202,8 @@ function MuchStep({ draft, busy, why, setWhy, onGo, onBack }: { draft: Draft; bu
         <span className="min-w-0 flex-1"><span className="block truncate text-[18px] font-bold leading-snug tracking-[-0.01em]">{whoName(who)}</span>{who.handle && <span className="block truncate text-[14px] leading-snug text-ink/60">{appOf(who.handle.app)!.label}</span>}</span>
         {!set && <span className="flex items-center gap-1 text-[15px] font-bold text-ink/60"><CaretLeftIcon className="h-4 w-4" />Change</span>}
       </button>
-      <Much value={much} onChange={(v) => { setMuch(v); setWhy(null); }} label="How much, in dollars" among={set ? [] : quick(view.balance)} autoFocus />
-      <p className="mt-3 text-center text-[15px] font-medium tabular-nums text-ink/60">{pennies(cents) || `You have ${usd(view.balance)}`}</p>
+      <Much value={much} onChange={(v) => { setMuch(v); setWhy(null); }} label="How many pennies" among={set ? [] : [...new Set([me.usual, ...quick(view.balance)])].slice(0, 4).sort((a, b) => a - b)} autoFocus />
+      <p className="mt-3 text-center text-[15px] font-medium tabular-nums text-ink/60">You have {both(view.balance)}</p>
       <label className="field mt-4 flex items-center gap-3 !px-3">
         <Thing key={tagOf(note)} tag={tagOf(note)} size={30} className="enter" />
         <input value={note} maxLength={60} placeholder="What's it for?" aria-label="What it is for" autoComplete="off" onChange={(e) => setNote(e.target.value)} className="h-full min-w-0 flex-1 bg-transparent outline-none" />
@@ -233,16 +235,16 @@ export function HowOften({ value, onPick, never = OFTEN[""] }: { value?: Every; 
 /** Exactly what will happen, before it does. */
 function ReadBack({ legs }: { legs: Leg[] }) {
   const [l] = legs, total = legs.reduce((n, x) => n + x.cents, 0), same = legs.every((x) => x.cents === l.cents);
-  const who = l.to ? inWords(l.to) : l.out ? "your own wallet" : list(legs.map((x) => (same ? x.name : `${x.name} ${usd(x.cents)}`)));
+  const who = l.to ? inWords(l.to) : l.out ? "your own wallet" : list(legs.map((x) => (same ? x.name : `${x.name} ${pennies(x.cents)}`)));
   return (
     <div className="enter px-8 text-center">
-      <Amount cents={l.coin ? l.eurCents! : total} sign={l.coin ? "€" : "$"} className="text-[76px]" />
+      <Amount cents={l.coin ? l.eurCents! : total} euros={!!l.coin} className="text-[76px]" />
       <p className="mx-auto mt-2 max-w-[34ch] break-words text-[21px] font-bold leading-snug tracking-[-0.02em]">to {who}{l.note && !l.out ? ` for ${l.note}` : ""}</p>
       <p className="mx-auto mt-1.5 max-w-[42ch] text-balance text-[16px] leading-snug text-ink/60">
         {l.to ? `It stays in your account until they log in as ${shown(l.to)}. You can call it back any time before that.`
           : l.out ? <>It can&apos;t come back. <span className="break-all">{l.out}</span></>
-          : legs.length > 1 && same ? `${usd(l.cents)} each.`
-          : l.eurCents != null ? `They get ${eur(l.eurCents)}.` : pennies(total)}
+          : legs.length > 1 && same ? `${both(l.cents)} each.`
+          : l.eurCents != null ? `They get ${eur(l.eurCents)}.` : l.coin ? "" : `${pennies(total)}, ${usd(total)} in dollars.`}
         {l.every && <span className="block">Then the same every {l.every}, until you stop it.</span>}
       </p>
     </div>
@@ -251,13 +253,13 @@ function ReadBack({ legs }: { legs: Leg[] }) {
 
 const ENDS: Record<MoneyLine["status"], (n: string, much: string) => string> = {
   going: (n) => `On its way to ${n}.`, unsure: (n) => `Still on its way to ${n}.`, landed: (n) => `${n} has it.`,
-  failed: (_, much) => `That didn't go through. Your ${much} never left.`, held: (n) => `It's waiting for ${n}.`, back: (_, much) => `Your ${much} is back.`,
+  failed: (_, much) => `That didn't go through. Your ${much} never left.`, held: (n) => `It's waiting for ${n}.`, back: (_, much) => `${much} back with you.`,
 };
 function Went({ lines, legs, held }: { lines: MoneyLine[]; legs: Leg[]; held: Held[] }) {
   const [l] = lines, bad = lines.find((x) => x.status === "failed"), moving = lines.some((x) => x.status === "going" || x.status === "unsure");
-  const names = l.to ? shown(l.to) : legs[0].out ? "your wallet" : list(lines.map((x) => x.name)), much = l.coin ? eur(l.eurCents!) : usd(lines.reduce((n, x) => n + x.cents, 0));
+  const names = l.to ? shown(l.to) : legs[0].out ? "your wallet" : list(lines.map((x) => x.name)), much = l.coin ? eur(l.eurCents!) : both(lines.reduce((n, x) => n + x.cents, 0));
   const { view } = useMine(), next = legs[0].every && l.status === "landed" ? view.repeats.find((r) => r.person === l.person && r.cents === l.cents)?.next : undefined;
-  const said = bad ? ENDS.failed(bad.name, usd(bad.cents)) : !moving && lines.length > 1 ? `${names} have it.` : ENDS[l.status](names, much);
+  const said = bad ? ENDS.failed(bad.name, both(bad.cents)) : !moving && lines.length > 1 ? `${names} have it.` : ENDS[l.status](names, much);
   const mine = l.status === "held" ? held.find((h) => l.to && h.to.app === l.to.app && h.to.name === l.to.name && h.cents === l.cents) : undefined;
   // an address does not break, so the words are as big as the longest one lets them be
   const long = Math.max(...said.split(" ").map((w) => w.length));

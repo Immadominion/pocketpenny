@@ -66,10 +66,12 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
 
 ## Connecting your accounts
 
-You, then "Your accounts": a row for every app that is on, with Connect, or the username and Take off. The ones that are not on yet are
-shown grey under them. Money sent to a username that is connected comes straight in. Under it, "Pay from your chats" links Telegram or
-iMessage, so you can text a payment. X is there too, once Penny has an account on it: a switch, on as soon as yours is connected, a slider for
-how much a day, and an example of a post that pays. Home says that it is on, and why when a post paid nobody, until "Got it". Whoever opened Pocketpenny also sees "Penny's own X", and connects her
+"You" is one screen. Your card stays on the left. On the right is a list of everything else, each with how it stands today, and pressing one opens it in the same place, with a way back. On a phone the card is the first thing on the list. Every one has an address of its own, like `/app/you#limit`, so the back button works.
+
+"Accounts" has a row for every app that is on, with Connect, or the username and Take off. The ones that are coming soon are
+grey under them. Money sent to a username that is connected comes straight in. "Pay from a chat" links Telegram or
+iMessage, so you can text a payment. "Pay with a post" is there once Penny has an account on X: a switch, on as soon as yours is connected, a slider for
+how much a day, and an example of a post that pays. "Usual tip" is what goes when nobody says how much. Home says that it is on, and why when a post paid nobody, until "Got it". Whoever opened Pocketpenny also sees "Penny's own X", and connects her
 account there. Home has a row that leads here until the first one is connected.
 
 ## Getting in without money waiting
@@ -113,7 +115,7 @@ Who, how much, read it back, hold. "Who" is somebody you know, or an app and a u
 
 ## First time in
 
-Logging in is a page of its own: the screen in two halves. Two of them on a tin-can phone on the left, a penny rolling along the string, and one card to press on the right, with a little grey over that half. On a phone the drawing is on top. The card (name, coin, sky, Face ID) is made there too.
+Logging in is a page of its own: a white box in the middle of a pale morning, drawn in brown. Two of them stand at the sides with a tin each, and a penny rolls along the string between them, behind the box. On a phone they stand on top of the box. The card (name, coin, sky, Face ID) is made there too.
 Then the real Home, dimmed, with one thing lit at a time and an arrow at it: your PIN, then money, then Send. Doing the thing moves the light. "Skip" is always there.
 
 ## Names

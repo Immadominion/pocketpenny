@@ -7,6 +7,8 @@ const US = { id: "1", name: "heypocketpenny" }, ADA = { id: "2", name: "ada_test
 const post = (text: string, more: Partial<Post> = {}): Post => ({ id: "100", was: ["100"], by: ADA, at: 0, text, tails: [], named: [US, LEO, BO], ...more });
 const reads = (text: string, more?: Partial<Post>) => readPost(post(text, more), US);
 const pays = (cents: number, note?: string, to = LEO) => ({ order: { to, cents, ...(note ? { note } : {}) } });
+/** No amount: what they usually tip, which only their account knows. */
+const tips = (note?: string, to = LEO) => ({ order: { to, ...(note ? { note } : {}) } });
 
 test("one person and one amount, said the ways people say it", () => {
   for (const [text, cents, note] of [
@@ -17,6 +19,35 @@ test("one person and one amount, said the ways people say it", () => {
     ["@heypocketpenny send $5 to @leo_test for lunch", 500, "lunch"], ["@heypocketpenny send @leo_test $5 for the good pizza 🍕", 500, "the good pizza 🍕"],
     ["@heypocketpenny send @leo_test $5 for 🍕", 500, "🍕"], ["@heypocketpenny send $5 to @leo_test for salt &amp; pepper, thanks", 500, "salt & pepper"], ["@heypocketpenny send $5 to @leo_test for lunch.", 500, "lunch"],
   ] as [string, number, string?][]) assert.deepEqual(reads(text), pays(cents, note), text);
+});
+
+test("a plain number is pennies, and with a point in it it is dollars", () => {
+  for (const [text, cents] of [
+    ["send 5 to @leo_test", 5], ["send @leo_test 5", 5], ["tip @leo_test 200", 200], ["send 20p to @leo_test", 20], ["send 5¢ to @leo_test", 5], ["send 0.02 to @leo_test", 2], ["send .5 to @leo_test", 50],
+    ["send 1.50 to @leo_test", 150], ["send 2.5 to @leo_test", 250], ["send $0.02 to @leo_test", 2], ["send 0.02 dollars to @leo_test", 2], ["send $2 to @leo_test", 200],
+  ] as [string, number][]) assert.deepEqual(reads(`@heypocketpenny ${text}`), pays(cents), text);
+  for (const text of ["send 0 to @leo_test", "send 0.00 to @leo_test", "tip @leo_test 0"]) assert.deepEqual(reads(`@heypocketpenny ${text}`), { no: "amount" }, text);
+  for (const text of ["send 0.025 to @leo_test", "send 2.5 pennies to @leo_test", "send 5,000 to @leo_test", "send 2k to @leo_test", "tip @leo_test 5 10"]) assert.deepEqual(reads(`@heypocketpenny ${text}`), { no: "how" }, text);
+});
+
+test("without an amount it is their usual", () => {
+  for (const text of ["tip @leo_test", "Tip @Leo_Test!", "please tip @leo_test 🎉", "tip @leo_test thanks", "send @leo_test", "pay @leo_test", "give @leo_test"]) assert.deepEqual(reads(`@heypocketpenny ${text}`), tips(), text);
+  assert.deepEqual(reads("@heypocketpenny tip @leo_test for the thread"), tips("the thread"));
+  assert.deepEqual(reads("@heypocketpenny pay @leo_test for lunch"), { no: "amount" }, "that has a price, and they forgot it");
+  assert.deepEqual(reads("@heypocketpenny tip"), { no: "who" });
+  assert.deepEqual(reads("@heypocketpenny tip leo_test"), { no: "how" });
+  assert.deepEqual(reads("@heypocketpenny tip @leo_test tomorrow"), { no: "how" });
+  for (const text of ["tip @leo_test @bo_test", "tip @leo_test and @bo_test", "tip @leo_test, @bo_test 5", "send @leo_test & @bo_test $5"]) assert.deepEqual(reads(`@heypocketpenny ${text}`), { no: "many" }, text);
+});
+
+test("our name can come last, when everything before it is an order", () => {
+  assert.deepEqual(reads("tip @leo_test @heypocketpenny"), tips());
+  assert.deepEqual(reads("Tip @leo_test 5 @heypocketpenny!"), pays(5));
+  assert.deepEqual(reads("send $5 to @leo_test for lunch @heypocketpenny"), pays(500, "lunch"));
+  for (const text of ["tip @leo_test with @heypocketpenny", "send @heypocketpenny", "tip your waiter @heypocketpenny", "send help @heypocketpenny", "I tip @leo_test @heypocketpenny", "don't tip @leo_test @heypocketpenny", "tip @leo_test and @bo_test @heypocketpenny", "tip @heypocketpenny"])
+    assert.equal(reads(text), null, text);
+  assert.deepEqual(reads("tip them @heypocketpenny", { under: LEO.id, from: 0 }), tips());
+  assert.equal(reads("tip @heypocketpenny", { under: LEO.id, from: 0 }), null);
 });
 
 test("anything that is not all understood pays nobody, and says so", () => {
@@ -32,7 +63,7 @@ test("anything that is not all understood pays nobody, and says so", () => {
   assert.deepEqual(reads("@heypocketpenny send"), { no: "who" });
   assert.deepEqual(reads("@heypocketpenny send $5"), { no: "who" });
   assert.deepEqual(reads("@heypocketpenny send him $5"), { no: "who" });
-  for (const text of ["@heypocketpenny send @leo_test", "@heypocketpenny send 5 to @leo_test", "@heypocketpenny send @leo_test 5", "@heypocketpenny send $0 to @leo_test", "@heypocketpenny pay @leo_test for lunch"]) assert.deepEqual(reads(text), { no: "amount" }, text);
+  for (const text of ["@heypocketpenny send $0 to @leo_test", "@heypocketpenny pay @leo_test for lunch"]) assert.deepEqual(reads(text), { no: "amount" }, text);
   assert.deepEqual(reads("@heypocketpenny send $5 to @heypocketpenny"), { no: "us" });
   assert.deepEqual(reads("@heypocketpenny send $5 to @ada_test", { named: [US, ADA] }), { no: "you" });
   assert.deepEqual(reads("@heypocketpenny send $5 to @nobody_test"), { no: "nobody", name: "nobody_test" }, "X linked nobody to that name");
@@ -57,9 +88,12 @@ test("under somebody's post it goes to them, and what X put in front was not typ
   assert.deepEqual(reads("@heypocketpenny send $5", { under: "77", from: 0 }), { no: "who" }, "X does not say who that is");
   assert.deepEqual(reads("@heypocketpenny send $5", { under: ADA.id, from: 0 }), { no: "you" }, "their own post");
   assert.deepEqual(reads("@heypocketpenny send $5", { under: US.id, from: 0 }), { no: "us" });
-  assert.deepEqual(reads("@heypocketpenny tip him", { ...under, from: 0 }), { no: "how" });
-  for (const text of ["send $5 for bo", "send $5 for lunch to bo", "send him $5 for lunch"]) assert.deepEqual(reads(`@heypocketpenny ${text}`, { ...under, from: 0 }), { no: "how" }, `${text}: that could be a person`);
-  assert.deepEqual(reads("@heypocketpenny tip", { ...under, from: 0 }), { no: "amount" });
+  for (const text of ["tip him", "tip them", "tip", "tip!", "send them"]) assert.deepEqual(reads(`@heypocketpenny ${text}`, { ...under, from: 0 }), tips(), text);
+  for (const text of ["tip 5", "tip them 5", "send 5 to her"]) assert.deepEqual(reads(`@heypocketpenny ${text}`, { ...under, from: 0 }), pays(5), text);
+  for (const text of ["send $5 for bo", "send $5 for Bill", "send $5 for lunch to bo", "send 5 for the ride to bo", "send 5 for bo pizza"]) assert.deepEqual(reads(`@heypocketpenny ${text}`, { ...under, from: 0 }), { no: "how" }, `${text}: that could be a person`);
+  for (const [text, note] of [["tip 3 for the laugh", "the laugh"], ["send $5 for lunch", "lunch"], ["send him $5 for lunch", "lunch"], ["tip for this", "this"]]) assert.equal((reads(`@heypocketpenny ${text}`, { ...under, from: 0 }) as { order: { note?: string } }).order?.note, note, `${text}: that is a reason`);
+  assert.deepEqual(reads("@heypocketpenny send", { ...under, from: 0 }), { no: "amount" });
+  assert.deepEqual(reads("@heypocketpenny tip", { under: ADA.id, from: 0 }), { no: "you" }, "nobody tips themselves");
 });
 
 test("X calls some of it by two names, and what is missing is never guessed", () => {

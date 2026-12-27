@@ -20,7 +20,7 @@ import type { Usernames } from "../accounts/usernames.ts";
 import type { Held } from "../brain/brain.ts";
 import { handleOf, inWords, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
-import { usd } from "../money.ts";
+import { both, pennies } from "../money.ts";
 import { TelegramSaid, type Api } from "./api.ts";
 import { createGroups, firstName } from "./group.ts";
 
@@ -106,9 +106,9 @@ export function createBot(accounts: Accounts, api: Api, keep: Keep, { app, kind 
     const who = c.who!, h = theirs(who), waits = h ? names!.waiting(h) : [], hello = `Hello ${firstName(who) || "there"}.`;
     if (!start && !waits.length) return false;
     if (!h) return !!await chats.put(c, `${hello} You need a username first. Pick one in Telegram's settings, then come back and text me.`);
-    const lines = waits.slice(0, 5).map((w) => `${w.from} sent you ${usd(w.cents)}${w.note ? ` for ${w.note}` : ""}.`), all = waits.reduce((sum, w) => sum + w.cents, 0);
+    const lines = waits.slice(0, 5).map((w) => `${w.from} sent you ${both(w.cents)}${w.note ? ` for ${w.note}` : ""}.`), all = waits.reduce((sum, w) => sum + w.cents, 0);
     const code = start?.[1] ?? names!.codeFor(h);
-    await offer(c, `${hello} ${lines.join(" ") || "Tap to go on."}`, waits.length ? `Get my ${usd(all)}` : "Go on", `${site}/claim#in=${names!.links.make({ ...h, uid: `${who.id}` })}${code ? `&c=${code}` : ""}`);
+    await offer(c, `${hello} ${lines.join(" ") || "Tap to go on."}`, waits.length ? `Get my ${pennies(all)}` : "Go on", `${site}/claim#in=${names!.links.make({ ...h, uid: `${who.id}` })}${code ? `&c=${code}` : ""}`);
     return true;
   }
   /** Telegram takes no button that leads to an address without https, such as your own machine's. */

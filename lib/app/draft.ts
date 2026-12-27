@@ -7,11 +7,16 @@ import type { Every, Friend } from "./types.ts";
 export type Who = { handle: Handle; person?: undefined } | { person: Friend; handle?: undefined };
 export type Draft = { who?: Who; cents?: Cents; note?: string; /** the ask that this pays */ ask?: string; every?: Every };
 
-const AMOUNT = /(^|[\s,])\$?(\d{1,5}(?:[.,]\d{1,2})?)(?:\s?(?:dollars?|bucks|usd|\$))?(?=$|[\s,.!?])/i;
-export const centsOf = (s: string): Cents => {
-  const m = /^\$?(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(s.trim());
+const AMOUNT = /(^|[\s,])(\$?\d{1,5}(?:[.,]\d{1,2})?)(\s?(?:dollars?|bucks|usd|\$))?(?=$|[\s,.!?])/i;
+/** "2", "$2" and "2.50", all in dollars (or in euros). */
+export const wholeOf = (s: string): Cents => {
+  const m = /^\$?(\d{0,6})(?:[.,](\d{0,2}))?$/.exec(s.trim());
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : 0;
 };
+/** Said in dollars, and not in pennies. */
+export const inDollars = (s: string) => /[$.,]/.test(s);
+/** A plain number is pennies, everywhere. "$2" and "2.50" are dollars. */
+export const centsOf = (s: string): Cents => (inDollars(s) ? wholeOf(s) : /^\d{1,6}$/.test(s.trim()) ? Number(s) : 0);
 /** "5 pennies", "5 cents", "5p", "50¢" and "a penny" */
 const PENNIES = /(^|[\s,])(?:(\d{1,5})\s?(?:pennies|pennys|cents?|p|c|¢)|(?:a|one|1)\s?penny)(?=$|[\s,.!?])/i;
 /** Something nobody should guess about: more than one person, a question, a yes. Pocketpenny answers those. */
@@ -42,17 +47,17 @@ export function draftOf(text: string, people: Friend[], usual?: AppId): Draft | 
   let note = said?.[1];
   if (said) rest = `${rest.slice(0, said.index)} `;
   const small = PENNIES.exec(rest), much = small ?? AMOUNT.exec(rest);
-  let cents = small ? Number(small[2] ?? 1) : much ? centsOf(much[2]) : undefined;
+  let cents = small ? Number(small[2] ?? 1) : much ? (much[3] ? wholeOf : centsOf)(much[2]) : undefined;
   if (much) rest = rest.replace(much[0], " ");
   else if (note) {
     // "send leo for lunch 20"
-    const late = /\s\$?(\d{1,5}(?:[.,]\d{1,2})?)$/.exec(note), few = PENNIES.exec(note);
+    const late = /\s(\$?\d{1,5}(?:[.,]\d{1,2})?)$/.exec(note), few = PENNIES.exec(note);
     if (late) { cents = centsOf(late[1]); note = note.slice(0, late.index); }
     else if (few && few.index + few[0].length === note.length) { cents = Number(few[2] ?? 1); note = note.slice(0, few.index); }
   }
   if (!who && TALK.test(` ${rest} ${note ?? ""}`)) return null;
   if (who && /\b(and|each|both|split)\b/i.test(rest)) return null;
-  const left = rest.replace(/\b(send|pay|give|to|please|pls|wire|transfer|for|a|the)\b/gi, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const left = rest.replace(/\b(send|pay|tip|give|to|please|pls|wire|transfer|for|a|the)\b/gi, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   // "@leo 20 lunch": what is left over is what it is for
   if (!note && who && left) note = left;
   if (!who && !cents) return null;

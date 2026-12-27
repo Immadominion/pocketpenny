@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { centsOf } from "@/lib/app/draft";
+import { wholeOf } from "@/lib/app/draft";
 import type { Code, Invited, MoneyLine } from "@/lib/app/types";
 import { invitation, forget } from "@/lib/app/usePennywise";
 import { nameTrouble, tidyName } from "@/lib/brain/names";
@@ -45,7 +45,7 @@ function OutSheet() {
   const open = sheet === "out", balance = view.balance, euros = me.euros;
   const [coin, setCoin] = useState<"USD" | "EUR">("USD"), [much, setMuch] = useState(""), [to, setTo] = useState(""), [why, setWhy] = useState<string | null>(null);
   useEffect(() => { if (open) { setMuch(""); setTo(""); setWhy(null); setCoin(!balance && euros ? "EUR" : "USD"); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const have = coin === "EUR" ? euros : balance, cents = centsOf(much.replace("€", ""));
+  const have = coin === "EUR" ? euros : balance, cents = wholeOf(much.replace("€", ""));
   const go = async () => { if (await act({ do: "take out", cents, coin, to: to.trim() }, setWhy)) show(null); };
   return (
     <Sheet open={open} onClose={() => show(null)} art="money" title="Take money out">

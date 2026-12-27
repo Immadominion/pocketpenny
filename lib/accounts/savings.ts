@@ -13,7 +13,7 @@
 import { randomBytes } from "node:crypto";
 import { putBy, type Every } from "../brain/brain.ts";
 import { GOAL_THINGS, type GoalThing } from "../looks.ts";
-import { usd, type Cents } from "../money.ts";
+import { both, usd, type Cents } from "../money.ts";
 import type { Change, FaceAnswer } from "../pay/send.ts";
 import type { Accounts, Member, Passkey } from "./accounts.ts";
 import { No } from "./no.ts";
@@ -189,7 +189,7 @@ export function createSavings(accounts: Accounts, house: Lender) {
       else { r.next = now + DAY; r.tries = tries; }
       if (why) {
         r.why = why;
-        accounts.news(s, { title: `Didn't save ${usd(r.cents)}`, body: why, to: "/app/savings" });
+        accounts.news(s, { title: `Didn't save ${both(r.cents)}`, body: why, to: "/app/savings" });
       } else { delete r.why; wrote(s, r.cents, r.goal, true); }
       accounts.touch(s);
     }
@@ -227,12 +227,12 @@ export function createSavings(accounts: Accounts, house: Lender) {
     still(s);
     const g = goalIn(s, goal), has = g ? goalsOf(s).find((x) => x.id === goal)!.cents : loose(s);
     if (answer) return void (await carry(s, "out", answer, cents));
-    if (cents > has) throw new No(`There's ${usd(has)} in ${g?.name ?? (s.me.saves?.goals.length ? "there without a goal" : "your savings")}.`);
+    if (cents > has) throw new No(`You have ${both(has)} in ${g?.name ?? (s.me.saves?.goals.length ? "there without a goal" : "your savings")}.`);
     const waiting = Math.min(s.account.jar, cents), rest = cents - waiting;
     if (!rest) { fit(s); toGoal(s, goal, -cents); s.account = { ...s.account, jar: s.account.jar - cents, balance: s.account.balance + cents }; return void wrote(s, -cents, goal); }
     const { account } = await accounts.walletOf(s);
     await fresh();
-    if (pool && pool.free < rest) throw new No(pool.free ? `Nearly all of it is lent out right now. ${usd(pool.free)} can come back today.` : "All of it is lent out right now. Try again later.");
+    if (pool && pool.free < rest) throw new No(pool.free ? `Nearly all of it is lent out right now. ${both(pool.free)} can come back today.` : "All of it is lent out right now. Try again later.");
     mayMove(s);
     const change = await house.takeFor(account, rest >= earning(s) ? { all: unitsOf(s) } : rest, by.publicKey, by.rule);
     asked.set(s.id, { way: "out", cents: rest, waiting, goal, change });

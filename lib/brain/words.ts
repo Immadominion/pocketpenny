@@ -6,7 +6,7 @@ import type { Person } from "../people.ts";
 const KNOWN = new Set(
   `yes yeah yea yep yup yh ye ya yah sure ok okay okey k kk fine alright aight confirm confirmed approve approved correct
   no n nope nah na naa nay cancel stop abort dont not never nevermind nvm later leave forget scrap skip drop wait hold hang
-  send pay give transfer wire shoot sent paid gave spend spent
+  send pay tip give transfer wire shoot sent paid gave spend spent
   actually make change instead meant mean only just rather sorry oops sry add also plus and or remove without
   each apiece both between split total altogether them share shared everyone person per
   how much many what whats who whos when where why is it its that this do does did done has have had was will would can could

@@ -76,7 +76,7 @@ test("what does not earn comes out first, and for that nothing is signed", async
   await p.m.savings.take(ada, 1_400, undefined, face(ada), ada.passkey);
   assert.deepEqual(sums(p, ada), [7_000, 3_000, 0, 3_000]);
   assert.equal((await ask(3_000))!.prove, "take all", "so that no crumbs stay behind");
-  await assert.rejects(ask(3_001), refused(/\$30 in your savings/));
+  await assert.rejects(ask(3_001), refused(/3,000 pennies \(\$30\) in your savings/));
 });
 
 test("what goes in and comes back is in their list, once, and not among their payments", async () => {
@@ -155,7 +155,7 @@ test("only so much earns, only while the pool takes more, and only what is there
   p.pool.free = 1_000;
   const q = pretend({ keep: p.keep, net: p.net }), again = q.accounts.find(ada.id)!;
   Object.assign(q.pool, { shares: p.pool.shares, free: 1_000, open: false });
-  await assert.rejects(q.m.savings.take(again, 40_000, undefined, undefined, again.passkey), refused(/\$10 can come back today/));
+  await assert.rejects(q.m.savings.take(again, 40_000, undefined, undefined, again.passkey), refused(/1,000 pennies \(\$10\) can come back today/));
   await assert.rejects(q.m.savings.earn(again, undefined, again.passkey), refused(/Nothing new can earn/));
   await take(q, again, 30_500);
   assert.deepEqual(sums(q, again), [40_500, 49_500, 0, 49_500]);
@@ -190,7 +190,7 @@ test("goals are drawn over one pot: each has its own, and interest is nobody's",
   Object.assign(q.pool, { per: p.pool.per, shares: p.pool.shares });
   const cents = () => [saves(q, again).cents, ...saves(q, again).goals.map((g) => g.cents)];
   assert.deepEqual(cents(), [4_950, 3_000, 1_000]);
-  await assert.rejects(q.m.savings.take(again, 3_001, lisbon.id, undefined, again.passkey), refused(/\$30 in Lisbon in May/));
+  await assert.rejects(q.m.savings.take(again, 3_001, lisbon.id, undefined, again.passkey), refused(/3,000 pennies \(\$30\) in Lisbon in May/));
   await take(q, again, 1_200, lisbon.id);
   assert.deepEqual(cents().slice(1), [1_800, 1_000]);
   const had = cents()[0];
@@ -251,13 +251,13 @@ test("the same goes in every week, and a week without enough is tried again and 
   on(7 * DAY); m.run();
   assert.equal(saves(p, ada).cents, 9_500);
   on(7 * DAY); m.run();
-  assert.match(heard[0], /Didn't save \$75\. You have \$5/);
-  assert.match(saves(p, ada).every!.why!, /You have \$5/);
+  assert.match(heard[0], /Didn't save 7,500 pennies \(\$75\)\. You have 500 pennies \(\$5\)/);
+  assert.match(saves(p, ada).every!.why!, /You have 500 pennies \(\$5\)/);
   for (let i = 0; i < 6; i++) { on(DAY / 2); m.run(); }
   assert.equal(heard.length, 3, "three tries for one week");
   m.regular(ada, 0, "week");
   assert.equal(saves(p, ada).every, undefined);
-  assert.throws(() => m.regular(ada, 600, "month"), refused(/You have \$5 to put in/));
+  assert.throws(() => m.regular(ada, 600, "month"), refused(/You have 500 pennies \(\$5\) to put in/));
   assert.equal(saves(p, ada).every, undefined, "nothing goes by itself when the first one could not");
 });
 
@@ -267,5 +267,5 @@ test("asked what they have, all of it is said", async () => {
   await earn(p, ada);
   p.m.savings.save(ada, 100);
   await says(p, ada, "what's my balance");
-  assert.match(last(ada), /You have \$49\. \$51 is in savings\./);
+  assert.match(last(ada), /You have 4,900 pennies \(\$49\)\. 5,100 pennies \(\$51\) are in savings\./);
 });

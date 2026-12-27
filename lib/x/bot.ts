@@ -1,5 +1,5 @@
-/* Penny on X. Somebody posts "@heypocketpenny send $5 to @leo", and that post is the order
-   and the yes in one. So:
+/* Penny on X. Somebody posts "@heypocketpenny tip @leo", or "send 20 pennies to @leo", and that
+   post is the order and the yes in one. So:
    - it only counts from the account on X that somebody showed us is theirs, after they
      turned this on in the app, and only up to a little a day;
    - one post pays once, however often X shows it to us, whatever it is edited into, and
@@ -11,11 +11,12 @@
 import { postsFrom, postsUpTo, type Accounts, type Member } from "../accounts/accounts.ts";
 import { often } from "../accounts/often.ts";
 import type { Usernames } from "../accounts/usernames.ts";
+import { usual } from "../brain/brain.ts";
 import { cleanNote } from "../brain/read.ts";
 import { inWords, handleOf, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
 import { REAL } from "../mode.ts";
-import { usd, type Cents } from "../money.ts";
+import { are, both, usd, type Cents } from "../money.ts";
 import { Lost, XSaid, type Api } from "./api.ts";
 import { postIn, readPost, type Order, type Post, type Who } from "./order.ts";
 
@@ -52,15 +53,15 @@ export function byPosts(s: Member, now = Date.now()): Cents {
     .reduce((n, p) => (now - p.at < DAY ? n + p.cents : n), 0);
 }
 
-const TRY = "Try: send $5 to, and then their @.";
+const TRY = "Try: tip, and then their @. Or: send 20 pennies to, and then their @.";
 /** X turns down the same words twice, so there are a few ways to say it. */
-const LANDED = [(n: string, m: string) => `Sent. ${n} has your ${m}.`, (n: string, m: string) => `Done. ${m} is with ${n}.`, (n: string, m: string) => `${n} has your ${m} now.`];
+const LANDED = [(n: string, m: string) => `Sent. ${n} has your ${m}.`, (n: string, m: string) => `Done. ${n} got ${m}.`, (n: string, m: string) => `${n} has your ${m} now.`];
 const HELD = [
-  (n: string, m: string) => `${m} is waiting for ${n}. They log in with X at the link in my bio, and it's theirs.`,
-  (n: string, m: string) => `I'm holding ${m} for ${n}. It's theirs once they log in with X, at the link in my bio.`,
+  (n: string, m: string) => `I'm holding ${m} for ${n}. They log in with X at the link in my bio, and it's theirs.`,
+  (n: string, m: string) => `${n} isn't here yet, so I'm holding ${m}. It's theirs once they log in with X, at the link in my bio.`,
 ];
 /** Everybody reads these, so practice money is called that. */
-const much = (c: Cents) => `${usd(c)}${REAL ? "" : " of practice money"}`;
+const much = (c: Cents) => `${both(c)}${REAL ? "" : " of practice money"}`;
 const pick = <T>(all: T[], id: string) => all[Number(BigInt(id) % BigInt(all.length))];
 
 export type Outside = {
@@ -103,7 +104,7 @@ export function createBot({ accounts, names, api, keep, me, renamed, on = () => 
   /** What X calls somebody now, in the way we write a username down. */
   const known = (w: Who): Handle | null => { const h = handleOf("x", w.name); if (h) names.nowCalled("x", w.id, w.name); return h; };
 
-  async function pay(p: Post, first: string, s: Member, { to, cents, note: said }: Order): Promise<void> {
+  async function pay(p: Post, first: string, s: Member, { to, cents = usual(s.account), note: said }: Order): Promise<void> {
     const handle = known(to), mine = known({ id: p.by.id, name: p.by.name || (s.me.handles?.find((h) => h.app === "x" && h.uid === p.by.id)?.name ?? "") });
     const nope = (why: string) => {
       write(first, { by: p.by.id, at: p.at, post: p.id, step: "no" });
@@ -137,7 +138,7 @@ export function createBot({ accounts, names, api, keep, me, renamed, on = () => 
     } catch (e) { nope("Try it again in a minute."); throw e; }
     if (why) return nope(why);
     delete s.me.unpaid;
-    if (!them) accounts.say(s, `${usd(cents)} is set aside for ${inWords(handle)}, from your post. You can call it back until they claim it.`);
+    if (!them) accounts.say(s, `${both(cents)} ${are(cents)} set aside for ${inWords(handle)}, from your post. You can call it back until they claim it.`);
     accounts.save(s);
     follow(s);
   }
@@ -161,7 +162,7 @@ export function createBot({ accounts, names, api, keep, me, renamed, on = () => 
     if (!s) return no(strangers(p.by.id, now()) ? undefined : "You need a Pocketpenny first. The link's in my bio.");
     if (postsFrom(s)?.uid !== p.by.id) return no("Paying with a post is off for this X. Turn it on in your Pocketpenny first.");
     if ("no" in r) return no({
-      how: `I didn't get all of that, so I sent nothing. ${TRY}`, who: `Who gets it? ${TRY}`, amount: `How much, in dollars or pennies? ${TRY}`,
+      how: `I didn't get all of that, so I sent nothing. ${TRY}`, who: `Who gets it? ${TRY}`, amount: `How much? A plain number is pennies, and 100 of them are $1. ${TRY}`, many: `One person in each post, so I sent nothing. ${TRY}`,
       us: "That's me. Pick somebody else.", you: "That's you. Pick somebody else.", nobody: `I can't find ${r.name} on X, so I sent nothing.`,
     }[r.no]);
     if (age > FRESH) return no("I was away. Post it again if you still want it.");

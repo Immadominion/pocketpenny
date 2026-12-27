@@ -29,7 +29,7 @@ test("a yes sets it aside: nothing goes out, and it is not theirs to spend anymo
   const p = world(), maya = await rich(p, "Maya");
   await p.m.pay(maya, leo, 1_000, "lunch");
   const { waiting } = p.accounts.view(maya);
-  assert.equal(last(maya), "$10 to @leo_test on X for lunch. They aren't here yet, so it waits for them, for a week. Send it?");
+  assert.equal(last(maya), "1,000 pennies ($10) to @leo_test on X for lunch. They aren't here yet, so it waits for them, for a week. Send it?");
   assert.deepEqual([waiting!.needs, waiting!.legs[0].to, waiting!.legs[0].person, waiting!.legs[0].cents], ["yes", leo, undefined, 1_000]);
   yes(p, maya);
   await tick();
@@ -52,14 +52,14 @@ test("it is claimed once, however often somebody asks, and both can pay each oth
   await done(p, maya, mine);
   assert.deepEqual(p.orders.map((o) => [o.to, o.cents]), [["C salt key Leo", 1_000]]);
   assert.deepEqual([maya.account.balance, maya.account.held, mine.account.balance], [9_000, [], 1_000]);
-  assert.equal(last(maya), "Leo has your $10.");
+  assert.equal(last(maya), "Leo has your 1,000 pennies ($10).");
   const [out, ...rest] = moneyOf(maya), [got] = moneyOf(mine);
   assert.deepEqual([rest.length, out.status, out.name, out.person], [0, "landed", "Leo", mine.id], "the same line goes on");
   assert.deepEqual([got.name, got.note, got.person], ["Maya", "lunch", maya.id]);
-  await says(p, mine, "send maya 5");
+  await says(p, mine, "send maya $5");
   assert.match(last(mine), /picked that name themselves/);
   p.m.call(mine, maya.id, "Maya");
-  await says(p, mine, "send maya 5");
+  await says(p, mine, "send maya $5");
   await says(p, mine, "yes");
   await done(p, maya, mine);
   assert.equal(maya.account.balance, 9_500);
@@ -81,7 +81,7 @@ test("called back and claimed: only the first of them counts", async () => {
   const late = comes(p, "Leo", { ticket: p.m.names.ticket(LEO) });
   await done(p, maya, late);
   assert.deepEqual([p.orders.length, maya.account.balance, late.account.balance, maya.account.sentToday], [0, 10_000, 0, 0]);
-  assert.deepEqual([moneyOf(maya)[0].status, last(maya)], ["back", "Your $10 for @leo_test is back."]);
+  assert.deepEqual([moneyOf(maya)[0].status, last(maya)], ["back", "Your 1,000 pennies ($10) for @leo_test are back."]);
   assert.throws(() => p.m.callBack(maya, id), refused(/isn't waiting/));
   assert.throws(() => p.m.callBack(maya, "h99"), refused(/isn't waiting/));
 });
@@ -112,25 +112,25 @@ test("nobody claims it for a week: it is theirs again, once, and a claim after t
   p.accounts.sweep();
   await done(p, maya, late);
   assert.deepEqual([p.orders.length, maya.account.balance, late.account.balance], [0, 10_000, 0]);
-  assert.equal(last(maya), "@leo_test didn't claim it, so your $10 is back.");
-  assert.equal(maya.lines.filter((l) => l.kind === "text" && /is back/.test(l.text)).length, 1);
+  assert.equal(last(maya), "@leo_test didn't claim it, so your 1,000 pennies ($10) are back.");
+  assert.equal(maya.lines.filter((l) => l.kind === "text" && /are back/.test(l.text)).length, 1);
 });
 
 test("what waits counts for the daily limit as long as it waits, so there is always room for it", async (t) => {
   const p = world(), maya = await rich(p, "Maya"), to = clock(t);
   await aside(p, maya, 3_000);
-  await assert.rejects(p.m.pay(maya, { app: "x", name: "sam_test" }, 2_001), refused(/has to fit in your \$50 a day\. You can send \$20 more\./));
+  await assert.rejects(p.m.pay(maya, { app: "x", name: "sam_test" }, 2_001), refused(/has to fit in your \$50 a day\. You can send 2,000 pennies \(\$20\) more\./));
   to(3 * DAY);
   await says(p, maya, "limit");
   assert.equal(maya.account.sentToday, 3_000, "days later too");
-  await assert.rejects(p.m.pay(maya, { app: "x", name: "sam_test" }, 2_001), refused(/\$20 more/));
+  await assert.rejects(p.m.pay(maya, { app: "x", name: "sam_test" }, 2_001), refused(/2,000 pennies \(\$20\) more/));
   await aside(p, maya, 2_000, { app: "x", name: "sam_test" });
   const mine = comes(p, "Leo", { ticket: p.m.names.ticket(LEO) });
   await done(p, maya, mine);
   assert.deepEqual([mine.account.balance, maya.account.sentToday], [3_000, 5_000], "it still counts after it left");
   // anything on top of that takes a face
   p.m.call(maya, mine.id, "Leo");
-  await says(p, maya, "send leo 1");
+  await says(p, maya, "send leo $1");
   assert.equal(maya.account.draft?.needs, "face");
 });
 
@@ -139,11 +139,11 @@ test("the limit cannot go below what waits, nor below what was just claimed", as
   const p: P = world({ money: { sendOnYes: (v, o) => new Promise<Result>((r) => { land = () => r(p.move(v.account, o)); }) } });
   const maya = await rich(p, "Maya");
   await aside(p, maya, 3_000);
-  await assert.rejects(p.m.setLimit(maya, 2_900), refused(/You set \$30 aside/));
+  await assert.rejects(p.m.setLimit(maya, 2_900), refused(/You set 3,000 pennies \(\$30\) aside/));
   assert.ok(await p.m.setLimit(maya, 3_000));
   const mine = comes(p, "Leo", { ticket: p.m.names.ticket(LEO) });
   await tick(5);
-  await assert.rejects(p.m.setLimit(maya, 1_000), refused(/You set \$30 aside/));
+  await assert.rejects(p.m.setLimit(maya, 1_000), refused(/You set 3,000 pennies \(\$30\) aside/));
   land();
   await done(p, maya, mine);
   assert.ok(await p.m.setLimit(maya, 1_000));
@@ -187,7 +187,7 @@ test("neither a payment nor taking out can touch it", async () => {
   p.accounts.befriend(maya, kim);
   p.m.call(maya, kim.id, "Kim");
   await assert.rejects(p.m.pay(maya, { person: kim.id }, 600), refused(/\$5/));
-  await says(p, maya, "send kim 6");
+  await says(p, maya, "send kim $6");
   assert.equal(maya.account.draft, null);
   assert.equal(p.orders.length, 0);
 });
@@ -199,7 +199,7 @@ test("the payment fails for good: it waits for the same person, nobody is told i
   const maya = await rich(p, "Maya"), to = clock(t), { id } = await aside(p, maya), mine = comes(p, "Leo", { ticket: p.m.names.ticket(LEO) });
   await done(p, maya, mine);
   assert.deepEqual([maya.account.balance, maya.account.held.length, maya.account.sentToday, moneyOf(maya)[0].status], [9_000, 1, 1_000, "held"]);
-  assert.match(last(maya), /^\$10 is set aside/, "not a word about it");
+  assert.match(last(maya), /^1,000 pennies \(\$10\) are set aside/, "not a word about it");
   assert.equal(maya.account.draft, null, "and nothing is offered again");
   await p.m.fetch(mine, 0);
   assert.equal(tried.length, 1, "not at once");
@@ -215,7 +215,7 @@ test("the payment fails for good: it waits for the same person, nobody is told i
   await p.m.fetch(mine, 0);
   await done(p, maya, mine);
   assert.equal(new Set(tried).size, 3, "a name of its own for each try, because the network takes each once");
-  assert.deepEqual([p.orders.length, maya.account.balance, mine.account.balance, last(maya)], [1, 9_000, 1_000, "Leo has your $10."]);
+  assert.deepEqual([p.orders.length, maya.account.balance, mine.account.balance, last(maya)], [1, 9_000, 1_000, "Leo has your 1,000 pennies ($10)."]);
   assert.equal(maya.account.sentToday, 1_000, "counted once");
 });
 
@@ -231,7 +231,7 @@ test("a restart in the middle of a claim: it goes on, and goes once", async () =
   const after: P = world({ keep, net, money: { begun: (id) => signed.has(id), carryOn: async (v, o) => after.move(v.account, o), sendOnYes: async () => { throw new Error("signed twice"); } } });
   const [m, l] = ["Maya", "Leo"].map((n) => after.accounts.all().find((s) => s.me.name === n)!);
   await done(after, m, l);
-  assert.deepEqual([after.orders.length, m.account.balance, l.account.balance, m.account.held.length, last(m)], [1, 9_000, 1_000, 0, "Leo has your $10."]);
+  assert.deepEqual([after.orders.length, m.account.balance, l.account.balance, m.account.held.length, last(m)], [1, 9_000, 1_000, 0, "Leo has your 1,000 pennies ($10)."]);
 });
 
 test("a restart before anything was signed, and hours later: the claim still counts", async (t) => {

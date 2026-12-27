@@ -1,19 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { centsOf } from "@/lib/app/draft";
+import { centsOf, inDollars } from "@/lib/app/draft";
 import { faceWord } from "@/lib/app/face-word";
 import type { Every, Savings } from "@/lib/app/types";
 import { dayOf } from "@/lib/app/when";
 import { GOAL_THINGS, thingOf, type GoalThing } from "@/lib/looks";
 import { REAL } from "@/lib/mode";
-import { usd } from "@/lib/money";
+import { both } from "@/lib/money";
 import { inked } from "@/components/sky/Ink";
 import { Glass } from "./Glass";
-import { Amount, useCount } from "./Money";
+import { Amount, P, Sign, useCount } from "./Money";
 import { useMine } from "./Provider";
 import { rateOf } from "./rate";
-import { Much, dollars, quick } from "./Send";
+import { Much, quick, typing, Worth } from "./Send";
 import { Sheet } from "./Sheet";
 import { Either, Why, Words } from "./Sheets";
 import { Switch } from "./Switch";
@@ -70,22 +70,22 @@ export function SaveSheet() {
     <Sheet open={open} onClose={() => show(null)} title={done ? (into ? "It's in" : "It's back") : into ? "Put money in" : "Take money out"}>
       {done ? (
         <div className="enter">
-          <div className="mt-4 flex items-end justify-center gap-6"><Glass cents={s.cents} className="w-[118px]" /><p className="pb-4"><span className="sr-only">In savings: </span><Amount cents={shown} always className="text-[46px]" /></p></div>
-          <p className="mt-5 text-center text-[17px] leading-snug text-ink/60">{!into ? `${usd(done.cents)} is with the rest of your money again.` : done.earns ? `It earns ${rate} a year from now on.` : can && s.waiting ? "It's safe in your account, and not earning yet." : "Nothing spends it until you take it out."}</p>
+          <div className="mt-4 flex items-end justify-center gap-6"><Glass cents={s.cents} className="w-[118px]" /><p className="pb-4"><span className="sr-only">In savings: </span><Amount cents={shown} className="text-[46px]" /></p></div>
+          <p className="mt-5 text-center text-[17px] leading-snug text-ink/60">{!into ? `${both(done.cents)} back with the rest of your money.` : done.earns ? `It earns ${rate} a year from now on.` : can && s.waiting ? "It's safe in your account, and not earning yet." : "Nothing spends it until you take it out."}</p>
           <Why>{why}</Why>
           {into && !done.earns && can && s.waiting > 0 && earn && <button type="button" disabled={busy} onClick={async () => { if (await start()) setDone({ ...done, earns: true }); }} className="btn mb-2 w-full">{busy ? "Waiting" : `Let it earn with ${faceWord()}`}</button>}
           <button type="button" onClick={() => show(null)} className="btn w-full" data-kind="soft">Done</button>
         </div>
       ) : (
         <form onSubmit={go} className="enter mt-2">
-          <Much value={much} onChange={(v) => { setMuch(v); setWhy(null); }} label="How much, in dollars" among={among} autoFocus />
-          <p className="mb-4 mt-3 text-center text-[15px] font-medium tabular-nums text-ink/60">{into ? `You have ${usd(has)}` : `${usd(has)} in ${goal ? s.goals.find((g) => g.id === goal)?.name : "there"}`}</p>
+          <Much value={much} onChange={(v) => { setMuch(v); setWhy(null); }} label="How many pennies" among={among} autoFocus />
+          <p className="mb-4 mt-3 text-center text-[15px] font-medium tabular-nums text-ink/60">{into ? `You have ${both(has)}` : `${both(has)} in ${goal ? s.goals.find((g) => g.id === goal)?.name : "there"}`}</p>
           <Into goals={s.goals} value={goal} onPick={(g) => { setGoal(g); setWhy(null); }} word={into ? "Into" : "From"} />
           {into && can && <div className="mt-4"><Switch on={earn} onTurn={setEarn} label={`Earn ${rate} a year`} words="Lent out, so it isn't insured." /></div>}
           {into && can && <button type="button" onClick={() => show("earns")} className="quiet -mb-1">How it earns</button>}
           <Why>{why}</Why>
           {into && !view.balance ? <button type="button" onClick={() => show("add")} className="btn w-full"><PlusIcon />Add money first</button>
-            : <button type="submit" disabled={busy || !cents || cents > has} className="btn w-full">{busy ? "One moment" : into ? `Put ${cents ? usd(cents) : "it"} in` : `Take ${cents ? usd(cents) : "it"} out`}</button>}
+            : <button type="submit" disabled={busy || !cents || cents > has} className="btn w-full">{busy ? "One moment" : <>{into ? "Put" : "Take"} {cents ? <P cents={cents} /> : "it"} {into ? "in" : "out"}</>}</button>}
         </form>
       )}
     </Sheet>
@@ -98,7 +98,7 @@ export function GoalSheet() {
   const [name, setName] = useState(""), [thing, setThing] = useState<GoalThing | null>(null), [much, setMuch] = useState(""), [why, setWhy] = useState<string | null>(null), [sure, setSure] = useState(false), [busy, setBusy] = useState(false);
   const now = useRef(was);
   now.current = was;
-  useEffect(() => { if (!open) return; const g = now.current; setName(g?.name ?? ""); setThing(g?.thing ?? null); setMuch(g?.target ? dollars(g.target) : ""); setWhy(null); setSure(false); }, [open, id]);
+  useEffect(() => { if (!open) return; const g = now.current; setName(g?.name ?? ""); setThing(g?.thing ?? null); setMuch(g?.target ? `${g.target}` : ""); setWhy(null); setSure(false); }, [open, id]);
   const pic = thing ?? thingOf(name);
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true);
@@ -114,7 +114,7 @@ export function GoalSheet() {
           <button type="button" aria-label="Another picture" onClick={() => setThing(GOAL_THINGS[(GOAL_THINGS.indexOf(pic) + 1) % GOAL_THINGS.length])} className="press grid h-[72px] w-[72px] shrink-0 place-items-center rounded-[22px] bg-mist"><span key={pic} className="enter"><Pic thing={pic} size={50} /></span></button>
           <input value={name} maxLength={24} autoComplete="off" aria-label="What it is for" placeholder="Lisbon in May" onChange={(e) => { setName(e.target.value); setWhy(null); }} className="field" />
         </div>
-        <label className="field mt-2.5 flex items-center gap-1.5"><span className="text-ink/60">$</span><input value={much} inputMode="decimal" autoComplete="off" maxLength={8} aria-label="How much you need, in dollars" placeholder="How much you need, if you know" onChange={(e) => { setMuch(e.target.value); setWhy(null); }} className="h-full min-w-0 flex-1 bg-transparent outline-none" /></label>
+        <label className="field mt-2.5 flex items-center gap-1.5">{!much.startsWith("$") && <span className="text-ink/60">{inDollars(much) ? "$" : <Sign />}</span>}<input value={much} inputMode="decimal" autoComplete="off" maxLength={8} aria-label="How many pennies you need" placeholder="How much you need, if you know" onChange={(e) => { const v = typing(e.target.value); if (v != null) { setMuch(v); setWhy(null); } }} className="h-full min-w-0 flex-1 bg-transparent outline-none" />{centsOf(much) > 0 && <Worth typed={much} className="shrink-0 text-[15px]" />}</label>
         <Why>{why}</Why>
         <button type="submit" disabled={busy || !name.trim()} className="btn w-full">{was ? "Save it" : "Start it"}</button>
         {was && <button type="button" data-sure={sure} onBlur={() => setSure(false)} onClick={() => void drop()} className="quiet mx-auto mt-1 flex">{sure ? (was.cents ? "Sure? What's in it stays in savings" : "Sure?") : "Take it off"}</button>}
@@ -130,13 +130,13 @@ export function RegularSheet() {
   const [much, setMuch] = useState(""), [every, setEvery] = useState<Every>("week"), [goal, setGoal] = useState<string>(), [why, setWhy] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const now = useRef(was);
   now.current = was;
-  useEffect(() => { if (!open) return; const w = now.current; setMuch(w ? dollars(w.cents) : ""); setEvery(w?.every ?? "week"); setGoal(w?.goal); setWhy(null); }, [open]);
+  useEffect(() => { if (!open) return; const w = now.current; setMuch(w ? `${w.cents}` : ""); setEvery(w?.every ?? "week"); setGoal(w?.goal); setWhy(null); }, [open]);
   const cents = centsOf(much);
   const set = async (n: number) => { setBusy(true); const ok = await act({ do: "save every", cents: n, every, goal }, setWhy); setBusy(false); if (ok) show(null); };
   return (
     <Sheet open={open} onClose={() => show(null)} title="Save automatically">
       <form onSubmit={(e) => { e.preventDefault(); if (cents) void set(cents); }} className="mt-2">
-        <Much value={much} onChange={(v) => { setMuch(v); setWhy(null); }} label="How much each time, in dollars" among={[100, 500, 1_000, 2_000]} autoFocus />
+        <Much value={much} onChange={(v) => { setMuch(v); setWhy(null); }} label="How many pennies each time" among={[100, 500, 1_000, 2_000]} autoFocus />
         <div className="mb-4 mt-5 text-center"><Either label="How often" all={EVERY} value={every} onPick={(e) => setEvery(e)} /></div>
         <Into goals={goals} value={goal} onPick={setGoal} />
         <p className="mt-4 text-center text-[16px] leading-snug text-ink/60">{was && was.every === every ? `The next one goes in on ${dayOf(was.next)}.` : `The first one goes in now, then the same every ${every}.`}</p>

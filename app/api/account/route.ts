@@ -304,6 +304,10 @@ async function inside(req: NextRequest, s: Member, body: Body) {
       if (!Number.isSafeInteger(body.cents)) break;
       m.postsMost(s, body.cents as number);
       return done();
+    case "usual":
+      if (!Number.isSafeInteger(body.cents)) break;
+      m.setUsual(s, body.cents as number);
+      return done();
     case "saw why": m.sawWhy(s); return done();
     case "saw posts": m.sawPosts(s); return done();
     // only whoever opened Pocketpenny gave Penny her account on X

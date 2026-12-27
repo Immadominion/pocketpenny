@@ -4,9 +4,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { MoneyLine, SavedLine } from "@/lib/app/types";
 import { monthOf } from "@/lib/app/when";
 import { sheetOf, spent } from "@/lib/app/books";
-import { usd } from "@/lib/money";
+import { both } from "@/lib/money";
 import type { Tag } from "@/lib/looks";
-import { Amount } from "./Money";
+import { Amount, P } from "./Money";
 import { PageName } from "./PageName";
 import { useHere, useMine } from "./Provider";
 import { AskedRow, AskingRow, HeldRow, LinkRow, MoneyRow, RepeatRow, SavedRow, nameOn, useLink } from "./Rows";
@@ -94,10 +94,10 @@ function Month({ name, lines, onTag }: { name: string; lines: Row[]; onTag(t: Ta
       {parts.length > 0 && (
         <div className="mt-8 flex gap-1 px-3">
           {parts.map(({ tag, cents }) => (
-            <button key={tag} type="button" title={`${TAG_WORDS[tag]} ${usd(cents)}`} onClick={() => onTag(tag)} className="group relative h-[58px] min-w-[46px] text-left" style={{ flexGrow: cents, flexBasis: 0 }}>
+            <button key={tag} type="button" title={`${TAG_WORDS[tag]} ${both(cents)}`} onClick={() => onTag(tag)} className="group relative h-[58px] min-w-[46px] text-left" style={{ flexGrow: cents, flexBasis: 0 }}>
               <Thing tag={tag} size={40} className="absolute left-1/2 top-0 z-[1] -translate-x-1/2 transition-transform duration-200 ease-out group-hover:-translate-y-1.5" />
               <span className="absolute inset-x-0 bottom-0 h-7 rounded-[10px]" style={{ background: TINT[tag] }} />
-              <span className="absolute inset-x-0 top-full truncate pt-1.5 text-center text-[14px] font-bold tabular-nums">{usd(cents)}<span className="sr-only"> {TAG_WORDS[tag]}</span></span>
+              <span className="absolute inset-x-0 top-full truncate pt-1.5 text-center text-[14px] font-bold tabular-nums"><P cents={cents} /><span className="sr-only"> {TAG_WORDS[tag]}</span></span>
             </button>
           ))}
         </div>

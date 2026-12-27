@@ -18,14 +18,14 @@ test("a friend is asked, pays, and it is not asked for anymore", async () => {
   const [ask] = p.m.view(ada).asks;
   assert.deepEqual([ask.name, ask.cents, ask.note, ask.person], ["Benji", 1_200, "lunch", ben.id]);
   assert.equal(p.m.view(ben).asking[0].name, "Ada");
-  assert.deepEqual(news[0], ["Ada", { title: "Benji asks for $12", body: "For lunch" }]);
+  assert.deepEqual(news[0], ["Ada", { title: "Benji asks for 1,200 pennies ($12)", body: "For lunch" }]);
   await p.m.pay(ada, { person: ben.id }, 1_200, "lunch", { ask: ask.id });
   assert.equal(p.m.view(ada).asks.length, 1, "reading it back is not paying it");
   yes(p, ada);
   assert.equal(p.m.view(ada).asks.length, 0, "on its way, so it cannot be paid twice");
   await paid(p, ada);
   assert.equal(p.m.view(ben).asking.length, 0);
-  assert.deepEqual(news.at(-1), ["Ben", { title: "Ada sent you $12", body: "For lunch" }]);
+  assert.deepEqual(news.at(-1), ["Ben", { title: "Ada sent you 1,200 pennies ($12)", body: "For lunch" }]);
 });
 
 test("paying less leaves it open, and a payment that failed does too", async () => {
@@ -49,7 +49,7 @@ test("not now is said to whoever asked, and nobody else can touch it", async () 
   assert.throws(() => p.m.asks.off(eve, id), refused(/isn't open/));
   assert.equal(p.m.asks.look(id), undefined, "what was meant for one friend is no link");
   p.m.asks.off(ada, id);
-  assert.equal(last(ben), "Ada said not now to the $3 for coffee.");
+  assert.equal(last(ben), "Ada said not now to the 300 pennies ($3) for coffee.");
   assert.equal(p.m.view(ben).asking.length, 0);
 });
 
@@ -112,12 +112,12 @@ test("what is put by is theirs, and cannot be spent by mistake", async () => {
   const p = pretend(), { ada, ben } = await friends(p), take = (cents: number) => p.m.savings.take(ada, cents, undefined, undefined, ada.passkey);
   p.m.savings.save(ada, 9_500);
   assert.deepEqual([p.m.view(ada).balance, p.m.view(ada).savings.cents], [500, 9_500]);
-  await assert.rejects(p.m.pay(ada, { person: ben.id }, 600), refused(/You have \$5/));
+  await assert.rejects(p.m.pay(ada, { person: ben.id }, 600), refused(/You have 500 pennies \(\$5\)/));
   await assert.rejects(p.m.out(ada, 600, "USD", "GSOMEWHERE0000ELSE"), refused(/more than you have/));
-  assert.throws(() => p.m.savings.save(ada, 501), refused(/You have \$5 to put in/));
-  await assert.rejects(take(9_501), refused(/\$95 in your savings/));
+  assert.throws(() => p.m.savings.save(ada, 501), refused(/You have 500 pennies \(\$5\) to put in/));
+  await assert.rejects(take(9_501), refused(/9,500 pennies \(\$95\) in your savings/));
   await says(p, ada, "what's my balance");
-  assert.match(last(ada), /You have \$5\. \$95 is in savings\./);
+  assert.match(last(ada), /You have 500 pennies \(\$5\)\. 9,500 pennies \(\$95\) are in savings\./);
   assert.equal(await take(9_500), undefined, "none of it was lent out, so there is nothing to sign");
   assert.equal(p.m.view(ada).balance, 10_000);
 });
@@ -195,7 +195,7 @@ test("one that cannot go is said, tried again the next day, and never goes over 
   await paid(p, ada);
   p.m.savings.save(ada, ada.account.balance - 300);
   await on(7);
-  assert.match(last(ada), /The \$10 for Benji didn't go\. You have \$3\. I'll try again tomorrow\./);
+  assert.match(last(ada), /The 1,000 pennies \(\$10\) for Benji didn't go\. You have 300 pennies \(\$3\)\. I'll try again tomorrow\./);
   assert.equal(p.orders.length, 1);
   await p.m.savings.take(ada, 5_000, undefined, undefined, ada.passkey);
   await on(1);
@@ -226,11 +226,11 @@ test("more than a yes may send in a day never repeats", async () => {
 test("what somebody asked for is paid, also when it was typed and not tapped", async () => {
   const p = pretend(), { ada, ben } = await friends(p);
   p.m.asks.askThem(ben, [{ person: ada.id, cents: 1_200 }]);
-  await says(p, ada, "send benji 11");
+  await says(p, ada, "send benji $11");
   yes(p, ada);
   await paid(p, ada);
   assert.equal(p.m.view(ada).asks.length, 1);
-  await says(p, ada, "send benji 12");
+  await says(p, ada, "send benji $12");
   yes(p, ada);
   await paid(p, ada);
   assert.equal(p.m.view(ada).asks.length, 0);

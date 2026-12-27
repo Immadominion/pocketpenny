@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Coin } from "@/components/coin/Coin";
 import { shares } from "@/lib/app/ask";
-import { centsOf } from "@/lib/app/draft";
+import { centsOf, inDollars } from "@/lib/app/draft";
 import type { Friend } from "@/lib/app/types";
 import type { Look } from "@/lib/looks";
 import { tagOf } from "@/lib/looks";
-import { pennies, usd } from "@/lib/money";
+import { both, pennies } from "@/lib/money";
+import { P, Sign } from "./Money";
+import { typing, Worth } from "./Send";
 import { useMine } from "./Provider";
 import { Qr } from "./Qr";
 import { Sheet } from "./Sheet";
@@ -64,7 +66,7 @@ export function AskSheet() {
   useEffect(() => {
     if (!open) return;
     const { people = [], cents, note } = asking;
-    setMuch(cents ? `${cents % 100 ? (cents / 100).toFixed(2) : cents / 100}` : ""); setNote(note ?? ""); setIds(people.map((p) => p.id)); setMine(false);
+    setMuch(cents ? `${cents}` : ""); setNote(note ?? ""); setIds(people.map((p) => p.id)); setMine(false);
     setAnyone(alone); setWhy(null); setAsked(null);
     // the last answer was still on it when it opened, so the amount was not there yet to start in
     const t = window.setTimeout(() => amount.current?.focus({ preventScroll: true }), 0);
@@ -75,7 +77,7 @@ export function AskSheet() {
   const cents = centsOf(much), people = me.people.filter((p) => ids.includes(p.id)), split = shares(cents, people.length, mine);
   const each = split && new Set(split.theirs).size === 1 ? split.theirs[0] : 0;
   const names = people.length === 1 ? people[0].name : `${people.length} people`;
-  const label = !cents ? "How much?" : anyone ? `Make a link for ${usd(cents)}` : !people.length ? "Pick who" : each ? `Ask ${names} for ${usd(each)}${people.length > 1 ? " each" : ""}` : `Ask ${names}`;
+  const label = !cents ? "How much?" : anyone ? <>Make a link for <P cents={cents} /></> : !people.length ? "Pick who" : each ? <>Ask {names} for <P cents={each} />{people.length > 1 ? " each" : ""}</> : `Ask ${names}`;
   const go = async () => {
     if (!cents) return amount.current?.focus();
     if (!anyone && !split) return setWhy("That's too little to split.");
@@ -88,16 +90,16 @@ export function AskSheet() {
   const chip = "press winks flex h-12 items-center gap-2 rounded-full bg-mist pl-2 pr-4 text-[16px] font-bold aria-pressed:bg-night aria-pressed:text-white";
   const forWhat = note.trim() ? ` for ${note.trim()}` : "";
   return (
-    <Sheet open={open} onClose={() => show(null)} title={asked ? (asked.code ? `${usd(cents)}${forWhat}` : "Asked") : "Ask for money"}>
+    <Sheet open={open} onClose={() => show(null)} title={asked ? (asked.code ? `${both(cents)}${forWhat}` : "Asked") : "Ask for money"}>
       {asked?.code ? (
-        <><Words>Whoever opens it can pay you. It works for two weeks.</Words><LinkCard code={asked.code} look={me.look} words={`${me.name} asks for ${usd(cents)}${forWhat}`} /></>
+        <><Words>Whoever opens it can pay you. It works for two weeks.</Words><LinkCard code={asked.code} look={me.look} words={`${me.name} asks for ${both(cents)}${forWhat}`} /></>
       ) : asked ? <Waiting people={asked.people!} onDone={() => show(null)} /> : (
         <form onSubmit={(e) => { e.preventDefault(); void go(); }}>
           <label className="mt-3 flex items-baseline">
-            <span className={`amount text-[72px] ${much ? "" : "opacity-25"}`}>$</span>
-            <input ref={amount} inputMode="decimal" value={much} placeholder="0" aria-label="How much altogether, in dollars" maxLength={6} autoComplete="off" onChange={(e) => { const v = e.target.value.replace(",", "."); if (/^\d{0,3}(\.\d{0,2})?$/.test(v)) { setMuch(v); setWhy(null); } }} className="amount h-[82px] min-w-0 flex-1 bg-transparent text-[72px] outline-none placeholder:text-ink/25" />
+            {!much.startsWith("$") && <span className={`amount text-[72px] ${much ? "" : "opacity-25"}`}>{inDollars(much) ? "$" : <Sign />}</span>}
+            <input ref={amount} inputMode="decimal" value={much} placeholder="0" aria-label="How many pennies altogether" maxLength={7} autoComplete="off" onChange={(e) => { const v = typing(e.target.value); if (v != null) { setMuch(v); setWhy(null); } }} className="amount h-[82px] min-w-0 flex-1 bg-transparent text-[72px] outline-none placeholder:text-ink/25" />
           </label>
-          <p className="min-h-[24px] text-[16px] text-ink/60">{split && !anyone && people.length + (mine ? 1 : 0) > 1 ? (each ? `${usd(each)} each${mine && split.mine !== each ? `, and ${usd(split.mine)} from you` : ""}` : `About ${usd(split.theirs[0])} each`) : pennies(cents)}</p>
+          {split && !anyone && people.length + (mine ? 1 : 0) > 1 ? <p className="text-[16px] font-medium text-ink/60">{each ? `${both(each)} each${mine && split.mine !== each ? `, and ${pennies(split.mine)} from you` : ""}` : `About ${both(split.theirs[0])} each`}</p> : <Worth typed={much} className="text-[16px]" />}
           <label className="mt-3 flex items-center gap-3 border-t border-ink/10 pt-3">
             <Thing key={tagOf(note)} tag={tagOf(note)} size={30} className="enter" />
             <input value={note} maxLength={60} placeholder="What's it for?" aria-label="What it is for" autoComplete="off" onChange={(e) => setNote(e.target.value)} className="h-11 min-w-0 flex-1 bg-transparent text-[19px] font-medium outline-none placeholder:text-ink/40" />

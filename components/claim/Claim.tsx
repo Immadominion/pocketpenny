@@ -6,7 +6,7 @@ import { AppMark } from "@/components/app/AppMark";
 import { ComeIn, LogIn, Prove } from "@/components/app/Enter";
 import { KeySheet } from "@/components/app/Key";
 import { PinSheet } from "@/components/app/Pin";
-import { Amount } from "@/components/app/Money";
+import { Amount, P } from "@/components/app/Money";
 import { PennywiseProvider, startTour, useHere } from "@/components/app/Provider";
 import { usePlace } from "@/components/app/usePlace";
 import { Coin, PENNYWISE } from "@/components/coin/Coin";
@@ -14,7 +14,7 @@ import { Sky } from "@/components/sky/Sky";
 import { forget } from "@/lib/app/usePennywise";
 import type { Claim as Waits } from "@/lib/app/types";
 import { appOf, sameHandle, shown } from "@/lib/handles";
-import { usd } from "@/lib/money";
+import { are, both, usdExact } from "@/lib/money";
 import { SITE_NAME } from "@/lib/site";
 
 /** Bitten all round, the way stamps are. */
@@ -41,7 +41,7 @@ function Envelope() {
   const making = proved && !view && !guest!.here && !mine;
   /** their link says that this username is theirs. Links get passed on, so they say so too before it goes on their account */
   const offered = view?.offered, takes = !!offered && (!claim || sameHandle(offered, claim.to));
-  const takeOn = <button type="button" className="btn enter" onClick={async () => { if (await act({ do: "take on" }) && !claim) { forget(); router.push("/app/you"); } }}>{claim ? `Get my ${usd(claim.cents)}` : "It's mine"}</button>;
+  const takeOn = <button type="button" className="btn enter" onClick={async () => { if (await act({ do: "take on" }) && !claim) { forget(); router.push("/app/you"); } }}>{claim ? <>Get my <P cents={claim.cents} /></> : "It's mine"}</button>;
   const shownOn = claim ?? (other && { ...other, to: guest!.proved[0], state: "waiting" as const });
   return (
     <div className="app">
@@ -65,13 +65,13 @@ function Envelope() {
             <>
               <div className="flex w-full flex-col items-center">
               <h1 className="max-w-[16ch] text-balance font-display text-[40px] font-semibold leading-[1] tracking-[-0.03em] sm:text-[56px]">{landed || mine ? "It's yours" : `${shownOn.from} sent you money`}</h1>
-              <p className="mt-3 min-h-[26px] text-[18px] on-wall">{landed || mine ? `${usd(shownOn.cents)} is in your account.` : `For ${shown(shownOn.to)}${shownOn.to.app === "email" ? "" : ` on ${appOf(shownOn.to.app)!.label}`}, nobody else.`}</p>
+              <p className="mt-3 min-h-[26px] text-[18px] on-wall">{landed || mine ? `${both(shownOn.cents)} ${are(shownOn.cents)} in your account.` : `For ${shown(shownOn.to)}${shownOn.to.app === "email" ? "" : ` on ${appOf(shownOn.to.app)!.label}`}, nobody else.`}</p>
               <div className={proved ? "pt-[34vw] sm:pt-[176px]" : "pt-10"}><div className="env winks" data-open={proved}>
                 <span className="env-back" />
                 <span className="env-letter flex flex-col items-center justify-start pt-[6%]">
-                  <span className="sr-only">{usd(shownOn.cents)}</span>
+                  <span className="sr-only">{both(shownOn.cents)}</span>
                   <Amount cents={shownOn.cents} className="text-[clamp(54px,14vw,84px)]" />
-                  <span className="mt-1 max-w-[90%] truncate text-[17px] font-medium text-ink/60">{shownOn.note ? `for ${shownOn.note}` : `from ${shownOn.from}`}</span>
+                  <span className="mt-1 max-w-[90%] truncate text-[17px] font-medium text-ink/60">{usdExact(shownOn.cents)} {shownOn.note ? `for ${shownOn.note}` : `from ${shownOn.from}`}</span>
                 </span>
                 <span className="env-front" /><span className="env-flap" />
                 <span className="env-stamp"><svg aria-hidden viewBox="0 0 60 70" className="absolute inset-0"><path d={STAMP} fill="#fff" /></svg><AppMark app={shownOn.to.app} size={40} className="relative" /></span>

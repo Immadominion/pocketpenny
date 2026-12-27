@@ -18,14 +18,14 @@
    - What somebody has is what the network says they have. */
 
 import { randomBytes } from "node:crypto";
-import { takeOut, type Account, type Every } from "../brain/brain.ts";
+import { MOST_USUAL, takeOut, usual, type Account, type Every } from "../brain/brain.ts";
 import { fitting, nameTrouble, tidyName } from "../brain/names.ts";
 import { cleanNote } from "../brain/read.ts";
 import { total } from "../brain/say.ts";
 import { appOf, inWords, sameHandle, type AppId, type Handle } from "../handles.ts";
 import type { Keep } from "../keep.ts";
 import { tidyLook, type Look } from "../looks.ts";
-import { eur, usd, type Cents } from "../money.ts";
+import { both, eur, usd, type Cents } from "../money.ts";
 import { written, type Key } from "../pay/signing.ts";
 import type { FaceAnswer, Change } from "../pay/send.ts";
 import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, postsFrom, postsUpTo, WAYS, type Accounts, type Me, type Member, type Passkey, type Way } from "./accounts.ts";
@@ -444,7 +444,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     accounts.hear(s);
     const { account } = await accounts.walletOf(s), cents = Math.min(Math.max(0, said), MOST_A_DAY), waits = spokenFor(s);
     // it could not go anymore once somebody claims it
-    if (cents < waits) throw new No(`You set ${usd(waits)} aside for people. Call that back first, or pick more.`);
+    if (cents < waits) throw new No(`You set ${both(waits)} aside for people. Call that back first, or pick more.`);
     if (!answer) {
       if (cents === s.account.dailyLimit) return;
       const change = await house.limitFor(account, cents, by.publicKey, by.rule);
@@ -606,6 +606,13 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     s.me.postsUpTo = Math.min(Math.max(100, cents), MOST_A_DAY);
     accounts.touch(s);
   }
+  /** What "tip" sends without an amount. */
+  function setUsual(s: Member, cents: Cents) {
+    accounts.hear(s);
+    if (cents < 1 || cents > MOST_USUAL) throw new No(`A usual tip is 1 to ${MOST_USUAL} pennies.`);
+    s.account = { ...s.account, usual: cents };
+    accounts.touch(s);
+  }
   function sawWhy(s: Member) { delete s.me.unpaid; accounts.touch(s); }
   function sawPosts(s: Member) { delete s.me.newPosts; accounts.touch(s); }
 
@@ -653,7 +660,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     accounts.touch(s);
   }
   const came = (s: Member, cents: Cents, eurCents?: Cents) => {
-    accounts.news(s, { title: `${eurCents != null ? eur(eurCents) : usd(cents)} came in` });
+    accounts.news(s, { title: `${eurCents != null ? eur(eurCents) : both(cents)} came in` });
     accounts.add(s, { id: s.nextLine++, kind: "money", dir: "in", at: Date.now(), name: "", cents, ...(eurCents != null ? { eurCents } : {}), status: "landed", outside: true });
     if (eurCents == null) accounts.cameIn(s, s.nextLine - 1);
   };
@@ -776,14 +783,14 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     savings: savings.view(s), repeats: repeats.view(s), ...(toSwap(s) ? { swap: { much: coins(toSwap(s)!.own), cents: toSwap(s)!.cents } } : {}),
     me: {
       name: s.me.name, coin: s.me.coin, ready: !!s.wallet, euros: s.account.euros, look: lookFor(s.me), handles: handlesOf(s).map(bare), logins: (s.me.logins ?? []).map(bare), keys: keysOf(s).map((k) => ({ id: k.credentialId, at: k.at ?? 0 })), ...(pinOf(s) ? { pin: pinOf(s) } : {}), ...(s.me.lost ? { lost: s.me.lost.until } : {}), practised: !!s.me.practised, wants: s.me.wants ?? [],
-      posts: postsFrom(s)?.name, canPost: canPost(s)?.name, postsUpTo: postsUpTo(s), ...(postsFrom(s) && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
+      posts: postsFrom(s)?.name, canPost: canPost(s)?.name, postsUpTo: postsUpTo(s), usual: usual(s.account), ...(postsFrom(s) && s.me.newPosts ? { newPosts: true as const } : {}), ...(s.me.unpaid && Date.now() - s.me.unpaid.at < 86_400_000 ? { unpaid: s.me.unpaid.why } : {}),
       people: s.me.friends.flatMap((f) => { const them = accounts.find(f.chat); return them ? [{ id: f.chat, name: f.name, look: lookFor(them.me), ...(f.given ? { given: f.given } : {}), ...foundBy(them, f.handle) }] : []; }),
     },
   });
 
   return {
     first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, heard, unlocked, mayPay, trusted, pinOf, tryPin, setPin, unlock, looks, keysOf, keyIn, addKey, lose, found, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
-    pay, meetAsker, callBack, posts, postsMost, sawWhy, sawPosts, practice, add, swap, want, out, look, fetch, rounds, view, names, asks, repeats, savings,
+    pay, meetAsker, callBack, posts, postsMost, setUsual, sawWhy, sawPosts, practice, add, swap, want, out, look, fetch, rounds, view, names, asks, repeats, savings,
   };
 }
 export type Members = ReturnType<typeof createMembers>;

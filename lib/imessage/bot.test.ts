@@ -62,42 +62,42 @@ test("the first text, a read-back, a typed yes, and a receipt", async () => {
   const t = linked({}, {}, undefined, undefined, { site: "https://pennywise.test" });
   await t.text("hi");
   assert.deepEqual(t.said.map(({ to, text }) => [to, text]), [[ADA, "Hi. Who are we paying?"]]);
-  await t.text("send maya 20 for dinner");
-  assert.equal(t.last(), "$20 to Maya for dinner. Send it?");
+  await t.text("send maya $20 for dinner");
+  assert.equal(t.last(), "2,000 pennies ($20) to Maya for dinner. Send it?");
   await t.text("Yes");
   assert.deepEqual(t.paid, ["maya 2000"]);
   // nothing here can be rewritten, so the payment is told once it has landed, and never as on its way
-  assert.deepEqual(t.words().slice(2), ["Sent. Maya has it.", `You sent Maya $20 for dinner.\nhttps://pennywise.test/receipt/${TX}`]);
+  assert.deepEqual(t.words().slice(2), ["Sent. Maya has it.", `You sent Maya 2,000 pennies ($20) for dinner.\nhttps://pennywise.test/receipt/${TX}`]);
 });
 
 test("somebody who starts with what they want gets that", async () => {
   const t = linked();
-  await t.text("send dad 5");
-  assert.deepEqual(t.words(), ["$5 to Dad. Send it?"]);
+  await t.text("send dad $5");
+  assert.deepEqual(t.words(), ["500 pennies ($5) to Dad. Send it?"]);
   await t.text("not now");
   await t.text("hi");
   assert.equal(t.last(), "Hi. Who are we paying?");
-  for (const word of ["Start", "help"]) { await t.text(word); assert.equal(t.last(), "Tell me who and how much. Like: send maya 20 for dinner."); }
+  for (const word of ["Start", "help"]) { await t.text(word); assert.equal(t.last(), "Tell me who and how much. Like: send maya 20 pennies, or $20 for dinner."); }
 });
 
 test("a yes counts for the last read-back only, by both clocks", async () => {
   const t = linked();
   // sent together: the yes was there before the question
   wait(5_000);
-  t.drop("send maya 20");
+  t.drop("send maya $20");
   t.drop("yes");
   await t.bot.quiet();
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $20 to Maya. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: 2,000 pennies ($20) to Maya. Send it?"]);
   // it got here after the read-back, but was sent before it
   const before = Date.now();
   await t.text("make it 10");
   await t.text("yes", { date_sent: new Date(before + 4_000).toISOString() });
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $10 to Maya. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: 1,000 pennies ($10) to Maya. Send it?"]);
   // a phone whose clock is wrong cannot say it was later than it was
   t.drop("make it 15");
   t.drop("yes", { date_sent: new Date(Date.now() + 60_000).toISOString() });
   await t.bot.quiet();
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $15 to Maya. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: 1,500 pennies ($15) to Maya. Send it?"]);
   await t.text("yh");
   assert.deepEqual(t.paid, ["maya 1500"]);
 });
@@ -105,39 +105,39 @@ test("a yes counts for the last read-back only, by both clocks", async () => {
 test("a yes that got here while the read-back was going out was not to it, whatever the phone's clock says", async () => {
   let slow = 0;
   const said: string[] = [], t = linked({}, { send: async (_to, text) => { await soon(slow); said.push(text); return `h${said.length}`; }, fate: async () => "sent" });
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   slow = 30;
   wait(5_000);
   t.drop("make it 15");
   await soon(10);
   t.drop("yes", { date_sent: new Date(Date.now() + 60_000).toISOString() });
   await t.bot.quiet();
-  assert.deepEqual([t.paid, said.at(-1)], [[], "Still waiting: $15 to Dad. Send it?"]);
+  assert.deepEqual([t.paid, said.at(-1)], [[], "Still waiting: 1,500 pennies ($15) to Dad. Send it?"]);
 });
 
 test("nobody reads and answers in half a second", async () => {
   const t = linked();
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   wait(500);
   t.drop("yes");
   await t.bot.quiet();
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $5 to Dad. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: 500 pennies ($5) to Dad. Send it?"]);
 });
 
 test("a reply to an older text is not a yes to the newest", async () => {
   const t = linked();
-  await t.text("send maya 20");
+  await t.text("send maya $20");
   const old = t.said.at(-1)!.handle;
   await t.text("make it 10");
   await t.text("yes", { reply_to: { message_handle: old } });
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $10 to Maya. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: 1,000 pennies ($10) to Maya. Send it?"]);
   await t.text("yes", { reply_to: { message_handle: t.said.at(-1)!.handle } });
   assert.deepEqual(t.paid, ["maya 1000"]);
 });
 
 test("the same text told twice, and two yeses, pay once", async () => {
   const t = linked();
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   wait(5_000);
   const yes = t.row("yes"), said = t.said.length;
   await Promise.all([t.bot.receive(yes), t.bot.receive(yes), t.drop("yes")]);
@@ -155,7 +155,7 @@ test("the same text told twice, and two yeses, pay once", async () => {
 
 test("groups, our own texts, other numbers and hearts are passed over, and nobody's number is kept", async () => {
   const t = linked();
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   const n = t.said.length;
   for (const more of [
     { group_id: "g1" }, { message_type: "group" }, { participants: [ADA, BEN, OURS] }, { is_outbound: true }, { status: "SENT" }, { from_number: OURS },
@@ -172,10 +172,10 @@ test("groups, our own texts, other numbers and hearts are passed over, and nobod
 
 test("an SMS does nothing, and says why at most once a minute", async () => {
   const t = linked();
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   // what somebody could send in Ada's name
   for (const service of ["SMS", "sms", "RCS", "", undefined]) await t.text("yes", { service });
-  await t.text("send maya 20", { service: "SMS" });
+  await t.text("send maya $20", { service: "SMS" });
   assert.deepEqual([t.paid, t.words().slice(1)], [[], ["SMS can be faked, so I only act on iMessage. Turn it on and send that again."]]);
   // nor can they wear out her chat with it, or hush what else we have to say there
   for (let i = 0; i < 200; i++) t.drop("yes", { service: "SMS" });
@@ -200,14 +200,14 @@ test("SMS in many names: twenty answers a minute, and nothing is kept of any", a
 
 test("old texts, texts without a date, pictures and long ones never approve", async () => {
   const t = linked();
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   await t.text("yes", { date_sent: new Date(Date.now() - 6 * 60_000).toISOString() });
   assert.equal(t.last(), "I was away for a bit. Say that again?");
   wait(60_000);
   await t.text("yes", { date_sent: undefined });
   assert.equal(t.last(), "I was away for a bit. Say that again?");
   await t.text("yes", { media_url: "https://example.test/bill.jpg" });
-  assert.deepEqual(t.words().slice(-2), ["I only read texts.", "Still waiting: $5 to Dad. Send it?"]);
+  assert.deepEqual(t.words().slice(-2), ["I only read texts.", "Still waiting: 500 pennies ($5) to Dad. Send it?"]);
   await t.text("yes ".repeat(4_000));
   assert.equal(t.words().at(-2), "That's a lot. Just tell me who and how much.");
   // and the rest of a long one is not even written down
@@ -219,15 +219,15 @@ test("old texts, texts without a date, pictures and long ones never approve", as
 
 test("make it 10, then yes, and only the yes got here: nothing goes", async () => {
   const t = linked();
-  await t.text("send maya 20");
+  await t.text("send maya $20");
   wait(5_000);
   const change = t.row("make it 10");
   t.inbox.push(change);
   await t.text("yes");
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $20 to Maya. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: 2,000 pennies ($20) to Maya. Send it?"]);
   await t.bot.receive(change);
   await t.bot.quiet();
-  assert.equal(t.last(), "$10 to Maya. Send it?");
+  assert.equal(t.last(), "1,000 pennies ($10) to Maya. Send it?");
   // a text we have, listed under another handle, is not one we miss
   t.inbox.splice(0, 1, { ...change, message_handle: "another" });
   // nor is somebody else's, an SMS, or one sent after the yes
@@ -238,7 +238,7 @@ test("make it 10, then yes, and only the yes got here: nothing goes", async () =
 
 test("a yes to a read-back that never went out is not a yes", async () => {
   const t = linked();
-  await t.text("send dad 20");
+  await t.text("send dad $20");
   await t.text("make it 30");
   for (const fate of ["lost", "going"] as const) {
     t.said.at(-1)!.fate = fate;
@@ -256,11 +256,11 @@ test("a yes to a read-back that never went out is not a yes", async () => {
 
 test("a reply to the read-back itself says that it got there", async () => {
   const t = linked({}, { fate: async () => "going" });
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   await t.text("yes");
-  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: $5 to Dad. Send it?"]);
+  assert.deepEqual([t.paid, t.last()], [[], "Still waiting: 500 pennies ($5) to Dad. Send it?"]);
   const two = linked({}, { fate: async () => "going" });
-  await two.text("send dad 5");
+  await two.text("send dad $5");
   await two.text("yes", { reply_to: { message_handle: two.said.at(-1)!.handle } });
   assert.deepEqual(two.paid, ["dad 500"]);
 });
@@ -268,16 +268,16 @@ test("a reply to the read-back itself says that it got there", async () => {
 test("asking Sendblue: no answer is not a yes, and not being allowed to ask is no reason to stop", async (c) => {
   const lines = quietly(c);
   const deaf = linked({}, { fate: async () => { throw new SendblueSaid(503, "status: 503"); } });
-  await deaf.text("send dad 5");
+  await deaf.text("send dad $5");
   await deaf.text("yes");
-  assert.deepEqual([deaf.paid, deaf.last(), lines], [[], "Still waiting: $5 to Dad. Send it?", ["pocketpenny on imessage: status: 503"]]);
+  assert.deepEqual([deaf.paid, deaf.last(), lines], [[], "Still waiting: 500 pennies ($5) to Dad. Send it?", ["pocketpenny on imessage: status: 503"]]);
   const plain = linked({}, { fate: async () => null, since: async () => null });
-  await plain.text("send dad 5");
+  await plain.text("send dad $5");
   await plain.text("yes");
   assert.deepEqual(plain.paid, ["dad 500"]);
   // taken, but without a handle to ask about
   const bare = linked({}, { send: async () => undefined, fate: async () => { throw new Error("asked about nothing"); } });
-  await bare.text("send dad 5");
+  await bare.text("send dad $5");
   await bare.text("yes");
   assert.deepEqual(bare.paid, ["dad 500"]);
 });
@@ -287,11 +287,11 @@ test("a text that never arrived goes once more, and a yes is then to that one", 
   const t = linked({}, {}, undefined, undefined, { waits: [5, 5] });
   const send = t.said;
   wait(5_000);
-  t.drop("send dad 5");
+  t.drop("send dad $5");
   while (!send.length) await soon();
   send[0].fate = "lost";
   while (send.length < 2) await soon();
-  assert.deepEqual(t.words(), ["$5 to Dad. Send it?", "$5 to Dad. Send it?"]);
+  assert.deepEqual(t.words(), ["500 pennies ($5) to Dad. Send it?", "500 pennies ($5) to Dad. Send it?"]);
   await t.text("yes", { reply_to: { message_handle: send[1].handle } });
   assert.deepEqual(t.paid, ["dad 500"]);
   // twice is enough
@@ -304,7 +304,7 @@ test("a text that never arrived goes once more, and a yes is then to that one", 
   // not known yet at the first look
   const w = linked({}, {}, undefined, undefined, { waits: [5, 40] });
   wait(5_000);
-  w.drop("send dad 5");
+  w.drop("send dad $5");
   while (!w.said.length) await soon();
   w.said[0].fate = "going";
   await soon(20);
@@ -314,19 +314,19 @@ test("a text that never arrived goes once more, and a yes is then to that one", 
   assert.equal(w.said.length, 2);
   // and one that was lost while we were stopped
   const x = linked();
-  await x.text("send dad 5");
+  await x.text("send dad $5");
   x.said[0].fate = "lost";
   const back = strange({}, {}, x.keep, x.phone, { waits: [5] });
   await soon(40);
-  assert.deepEqual(back.words(), ["$5 to Dad. Send it?", "$5 to Dad. Send it?"]);
+  assert.deepEqual(back.words(), ["500 pennies ($5) to Dad. Send it?", "500 pennies ($5) to Dad. Send it?"]);
   // an old question is not asked again under a newer one
   const v = linked({}, {}, undefined, undefined, { waits: [30] });
-  await v.text("send dad 5");
+  await v.text("send dad $5");
   v.said[0].fate = "lost";
   await v.text("make it 7");
   await soon(60);
   await v.bot.quiet();
-  assert.deepEqual(v.words(), ["$5 to Dad. Send it?", "$7 to Dad. Send it?"]);
+  assert.deepEqual(v.words(), ["500 pennies ($5) to Dad. Send it?", "700 pennies ($7) to Dad. Send it?"]);
 });
 
 test("an old question does not come back on top of a newer one", async (c) => {
@@ -334,28 +334,28 @@ test("an old question does not come back on top of a newer one", async (c) => {
   const look = { waits: [30] };
   // "did you mean Maya" is lost, and they ask for something else
   const t = linked({}, {}, undefined, undefined, look);
-  await t.text("send mayo 20");
+  await t.text("send mayo $20");
   assert.match(t.last(), /Maya/);
   t.said[0].fate = "lost";
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   await soon(60);
   await t.bot.quiet();
-  assert.deepEqual([t.said.length, t.last()], [2, "$5 to Dad. Send it?"]);
+  assert.deepEqual([t.said.length, t.last()], [2, "500 pennies ($5) to Dad. Send it?"]);
   // and a read-back they said no to
   const u = linked({}, {}, undefined, undefined, look);
-  await u.text("send dad 20");
+  await u.text("send dad $20");
   u.said[0].fate = "lost";
   await u.text("no");
-  await u.text("send dad 5");
+  await u.text("send dad $5");
   await soon(60);
   await u.bot.quiet();
-  assert.deepEqual([u.said.length, u.last()], [3, "$5 to Dad. Send it?"]);
+  assert.deepEqual([u.said.length, u.last()], [3, "500 pennies ($5) to Dad. Send it?"]);
   // nor "okay, not sent" after a payment that went
   const v = linked({}, {}, undefined, undefined, look);
-  await v.text("send dad 20");
+  await v.text("send dad $20");
   await v.text("no");
   v.said.at(-1)!.fate = "lost";
-  await v.text("send dad 20");
+  await v.text("send dad $20");
   await v.text("yes");
   const n = v.said.length;
   await soon(60);
@@ -366,7 +366,7 @@ test("an old question does not come back on top of a newer one", async (c) => {
 test("a lost read-back does not come back once the app has answered it", async (c) => {
   quietly(c);
   const t = linked({}, {}, undefined, undefined, { waits: [30] });
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   t.said.at(-1)!.fate = "lost";
   const n = t.said.length;
   await types(t.accounts, t.ada, "no");
@@ -378,21 +378,21 @@ test("a lost read-back does not come back once the app has answered it", async (
 test("a text Sendblue never takes does not hold up the ones after it", async (c) => {
   quietly(c);
   const said: string[] = [];
-  const t = linked({}, { send: async (_to, text) => { if (text.startsWith("$5")) throw new SendblueSaid(400, "send: 400", true); said.push(text); return undefined; } });
-  await t.text("send dad 5");
+  const t = linked({}, { send: async (_to, text) => { if (text.startsWith("500 pennies")) throw new SendblueSaid(400, "send: 400", true); said.push(text); return undefined; } });
+  await t.text("send dad $5");
   await t.text("how much do i have");
-  await t.text("send dad 6");
-  assert.deepEqual(said, ["You have $100.", "Still waiting: $5 to Dad. Send it?", "$6 to Dad. Send it?"]);
+  await t.text("send dad $6");
+  assert.deepEqual(said, ["You have 10,000 pennies ($100).", "Still waiting: 500 pennies ($5) to Dad. Send it?", "600 pennies ($6) to Dad. Send it?"]);
 });
 
 test("a receipt that was lost comes back, also when Sendblue is away just then, or the server stops", async (c) => {
   quietly(c);
-  const receipt = `You sent Dad $5.\nhttps://example.test/tx/${TX}`;
+  const receipt = `You sent Dad 500 pennies ($5).\nhttps://example.test/tx/${TX}`;
   let away = false;
   const phone: Phone = { said: [], next: 1 };
   const send = async (to: string, text: string) => { if (away) throw new SendblueSaid(503, "send: 503"); const handle = `out-${phone.next++}`; phone.said.push({ to, text, handle, fate: "sent" }); return handle; };
   const t = linked({}, { send }, undefined, phone, { waits: [30] });
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   await t.text("yes");
   assert.equal(t.last(), receipt);
   t.said.at(-1)!.fate = "lost";
@@ -400,7 +400,7 @@ test("a receipt that was lost comes back, also when Sendblue is away just then, 
   await t.text("how much do i have");
   away = true;
   await soon(60);
-  assert.equal(t.last(), "You have $95.");
+  assert.equal(t.last(), "You have 9,500 pennies ($95).");
   // stopped before it could be tried again
   away = false;
   const back = strange({}, { send }, t.keep, phone, { waits: [5] });
@@ -415,14 +415,14 @@ test("a receipt that was lost comes back, also when Sendblue is away just then, 
 
 test("stop, right after a yes: they hear how it ended when they are back", async (c) => {
   quietly(c);
-  const receipt = `You sent Dad $5.\nhttps://example.test/tx/${TX}`;
+  const receipt = `You sent Dad 500 pennies ($5).\nhttps://example.test/tx/${TX}`;
   // turned away at once
   let hushed = false, land = () => {};
   const said: string[] = [];
   const t = linked(
     { sendOnYes: () => new Promise((r) => { land = () => r({ status: "landed", receipt: `https://example.test/tx/${TX}` }); }) },
     { send: async (_to, text) => { if (hushed) throw new SendblueSaid(400, "send: 400 OPTED_OUT", "hushed"); said.push(text); return undefined; } });
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   wait(5_000);
   t.drop("yes");
   await soon(5);
@@ -431,7 +431,7 @@ test("stop, right after a yes: they hear how it ended when they are back", async
   await soon(5);
   land();
   await t.bot.quiet();
-  assert.deepEqual(said, ["$5 to Dad. Send it?"]);
+  assert.deepEqual(said, ["500 pennies ($5) to Dad. Send it?"]);
   hushed = false;
   await t.text("start");
   assert.ok(said.includes("Sent. Dad has it.") && said.includes(receipt), said.join("\n"));
@@ -439,7 +439,7 @@ test("stop, right after a yes: they hear how it ended when they are back", async
 
   // or taken, and turned away after that
   const u = linked({}, {}, undefined, undefined, { waits: [30] });
-  await u.text("send dad 5");
+  await u.text("send dad $5");
   await u.text("yes");
   for (const m of u.said.slice(1)) m.fate = "hushed";
   await soon(60);
@@ -453,7 +453,7 @@ test("stop, right after a yes: they hear how it ended when they are back", async
 test("unlinking waits for the money, and an account the app takes away while a yes is looked at pays nothing", async () => {
   let land = () => {};
   const t = linked({ sendOnYes: () => new Promise((r) => { land = () => r({ status: "landed", receipt: `https://example.test/tx/${TX}` }); }) });
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   wait(5_000);
   t.drop("yes");
   await soon(5);
@@ -463,13 +463,13 @@ test("unlinking waits for the money, and an account the app takes away while a y
   assert.equal(t.last(), "Wait for this one to land first.");
   land();
   await t.bot.quiet();
-  assert.match(t.last(), /^You sent Dad \$5\./);
+  assert.match(t.last(), /^You sent Dad 500 pennies \(\$5\)\./);
   await t.text("unlink");
   assert.equal(t.last(), "This chat isn't on that account anymore.");
 
   let hold = false, looking = false;
   const u = linked({}, { fate: async () => { looking = true; while (hold) await soon(); return "sent"; } });
-  await u.text("send dad 5");
+  await u.text("send dad $5");
   hold = true;
   looking = false;
   wait(5_000);
@@ -487,7 +487,7 @@ test("a text Sendblue did not take is still owed, and one it refuses is let go",
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(setImmediate); };
   let no: SendblueSaid | undefined = new SendblueSaid(0, "send: no answer");
   const said: string[] = [], p = linked({}, { send: async (_to, text) => { if (no) throw no; said.push(text); return `h${said.length}`; }, fate: async () => "sent" });
-  p.drop("send dad 5");
+  p.drop("send dad $5");
   await settle();
   // the read-back is not on their screen, whatever they say next
   wait(5_000);
@@ -497,11 +497,11 @@ test("a text Sendblue did not take is still owed, and one it refuses is let go",
   no = undefined;
   t.mock.timers.tick(20_000);
   await settle();
-  assert.deepEqual([said, p.paid], [["$5 to Dad. Send it?", "Still waiting: $5 to Dad. Send it?"], []]);
+  assert.deepEqual([said, p.paid], [["500 pennies ($5) to Dad. Send it?", "Still waiting: 500 pennies ($5) to Dad. Send it?"], []]);
   wait(5_000);
   p.drop("yes");
   await settle();
-  assert.deepEqual([said.slice(2), p.paid], [["Sent. Dad has it.", `You sent Dad $5.\nhttps://example.test/tx/${TX}`], ["dad 500"]]);
+  assert.deepEqual([said.slice(2), p.paid], [["Sent. Dad has it.", `You sent Dad 500 pennies ($5).\nhttps://example.test/tx/${TX}`], ["dad 500"]]);
   no = new SendblueSaid(400, "send: 400", true);
   p.drop("how much do i have");
   await settle();
@@ -517,22 +517,22 @@ test("the money landed while Sendblue was away: they still hear of it, once, and
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(setImmediate); };
   let away = false;
   const said: string[] = [], p = linked({}, { send: async (_to, text) => { if (away) throw new SendblueSaid(503, "send: 503"); said.push(text); return `h${said.length}`; }, fate: async () => { away = true; return "sent"; } });
-  p.drop("send dad 5");
+  p.drop("send dad $5");
   await settle();
   wait(5_000);
   p.drop("yes");
   await settle();
-  assert.deepEqual([said, p.paid], [["$5 to Dad. Send it?"], ["dad 500"]]);
+  assert.deepEqual([said, p.paid], [["500 pennies ($5) to Dad. Send it?"], ["dad 500"]]);
   away = false;
   for (let i = 0; i < 4; i++) { t.mock.timers.tick(20_000); await settle(); }
-  assert.deepEqual([said.slice(1), p.paid], [["Sent. Dad has it.", `You sent Dad $5.\nhttps://example.test/tx/${TX}`], ["dad 500"]]);
+  assert.deepEqual([said.slice(1), p.paid], [["Sent. Dad has it.", `You sent Dad 500 pennies ($5).\nhttps://example.test/tx/${TX}`], ["dad 500"]]);
 });
 
 // ---------- stopped and started ----------
 
 test("stopped before a text was dealt with: the next server reads it, and stopped after a yes it pays once", async () => {
   const t = linked();
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   wait(5_000);
   // written down, and that was all there was time for
   const yes = t.row("yes"), stuck = strange({}, { fate: () => new Promise(() => {}) }, t.keep, t.phone);
@@ -541,7 +541,7 @@ test("stopped before a text was dealt with: the next server reads it, and stoppe
   assert.deepEqual(stuck.paid, []);
   const back = strange({}, {}, t.keep, t.phone);
   await back.bot.quiet();
-  assert.deepEqual([back.paid, back.last()], [["dad 500"], `You sent Dad $5.\nhttps://example.test/tx/${TX}`]);
+  assert.deepEqual([back.paid, back.last()], [["dad 500"], `You sent Dad 500 pennies ($5).\nhttps://example.test/tx/${TX}`]);
   // the yes is read once more after it was already paid
   t.keep.put("imessage text", "in-again", { chat: t.keep.all<{ chat: string }>("imessage text")[0][1].chat, sent: Date.now(), at: Date.now(), text: "yes", imessage: true });
   const third = strange({}, {}, t.keep, t.phone);
@@ -551,25 +551,25 @@ test("stopped before a text was dealt with: the next server reads it, and stoppe
 
 test("stopped while the money was moving: the end is told once", async () => {
   const t = linked({ sendOnYes: (_v, _o, tell) => { tell.leaving(); return new Promise(() => {}); } });
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   wait(5_000);
   t.drop("yes");
   await soon(20);
   const back = strange({ begun: () => true, carryOn: async () => ({ status: "landed", receipt: `https://example.test/tx/${TX}` }) }, {}, t.keep, t.phone);
   await back.bot.quiet();
-  assert.deepEqual(back.words(), ["$5 to Dad. Send it?", "Sent. Dad has it.", `You sent Dad $5.\nhttps://example.test/tx/${TX}`]);
+  assert.deepEqual(back.words(), ["500 pennies ($5) to Dad. Send it?", "Sent. Dad has it.", `You sent Dad 500 pennies ($5).\nhttps://example.test/tx/${TX}`]);
   assert.deepEqual(back.paid, []);
 });
 
 test("texts that came while nobody was here are found in the list, oldest first, and once", async () => {
   const t = linked();
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   wait(5_000);
   t.inbox.push(t.row("make it 9"), t.row("make it 8", { date_sent: new Date(Date.now() - 2_000).toISOString() }), t.row("hi", { from_number: BEN, date_sent: new Date(Date.now() - 20 * 60_000).toISOString() }));
   await t.bot.catchUp();
   await t.bot.catchUp();
   await t.bot.quiet();
-  assert.deepEqual(t.said.filter((m) => m.to === ADA).map((m) => m.text), ["$5 to Dad. Send it?", "$8 to Dad. Send it?", "$9 to Dad. Send it?"]);
+  assert.deepEqual(t.said.filter((m) => m.to === ADA).map((m) => m.text), ["500 pennies ($5) to Dad. Send it?", "800 pennies ($8) to Dad. Send it?", "900 pennies ($9) to Dad. Send it?"]);
   assert.deepEqual(t.said.filter((m) => m.to === BEN).map((m) => m.text), ["I was away for a bit. Say that again?"]);
   await t.bot.receive(t.inbox[0]);
   await t.bot.quiet();
@@ -578,16 +578,16 @@ test("texts that came while nobody was here are found in the list, oldest first,
 
 test("a payment that cannot go says so, and never that it went", async () => {
   const t = linked({ sendOnYes: async () => ({ status: "failed", why: "refused" }) });
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   await t.text("yes");
-  assert.deepEqual(t.words().slice(1), ["That didn't go through. Your $5 never left.", "$5 to Dad. Send it?"]);
+  assert.deepEqual(t.words().slice(1), ["That didn't go through. Your 500 pennies ($5) never left.", "500 pennies ($5) to Dad. Send it?"]);
 });
 
 // ---------- the same account as the app ----------
 
 test("a code: a yes does not link, it's mine does, and only after the question", async () => {
   const t = strange({}, {}, undefined, undefined, { app: "https://pennywise.test/app" });
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   assert.match(t.last(), /^I don't know you yet\..*\nhttps:\/\/pennywise\.test\/app$/s);
   const { code } = t.accounts.linkCode(t.ada);
   // sent along with the code, so before anybody was asked
@@ -606,7 +606,7 @@ test("a code: a yes does not link, it's mine does, and only after the question",
   assert.equal(t.linkedTo(ADA), undefined);
   await t.text(code);
   await t.text("It’s mine.");
-  assert.equal(t.last(), "Linked. You have $100, the same money as in the app.");
+  assert.equal(t.last(), "Linked. You have 10,000 pennies ($100), the same money as in the app. 100 pennies make a dollar.");
   // a name is asked of nobody, and a number is never shown
   assert.equal(t.accounts.view(t.ada).linked, "iMessage");
   assert.ok(t.ada.lines.some((l) => l.kind === "text" && l.text === "You can text me from iMessage now, too."));
@@ -619,10 +619,10 @@ test("a code: a yes does not link, it's mine does, and only after the question",
   await t.text("it's mine");
   assert.equal(t.linkedTo(ADA), t.ada);
   // over the limit, a face is asked for in the app
-  await t.text("send dad 60");
-  assert.equal(t.last(), "$60 to Dad. That's over your $50 a day. Use Face ID, or make it $50 or less.\nhttps://pennywise.test/app");
+  await t.text("send dad $60");
+  assert.equal(t.last(), "6,000 pennies ($60) to Dad. That's over your $50 a day. Use Face ID, or make it 5,000 pennies ($50) or less.\nhttps://pennywise.test/app");
   await t.text("yes");
-  assert.deepEqual([t.paid, t.last()], [[], "$60 to Dad. It needs Face ID, not just a yes.\nhttps://pennywise.test/app"]);
+  assert.deepEqual([t.paid, t.last()], [[], "6,000 pennies ($60) to Dad. It needs Face ID, not just a yes.\nhttps://pennywise.test/app"]);
   await t.text("unlink");
   assert.equal(t.last(), "This chat isn't on that account anymore.");
 });
@@ -669,13 +669,13 @@ test("a friend's money lands in their chat, without the way to the sender's acco
   t.accounts.link(t.accounts.linkCode(t.maya).code, nameFor(BEN), "iMessage", "iMessage");
   // we can only write to somebody who wrote first
   await t.text("hi", ben);
-  await t.text("send maya 20 for dinner");
+  await t.text("send maya $20 for dinner");
   await t.text("yes", ben);
   assert.deepEqual(t.paid, []);
   await t.text("yes");
   await lands(t.accounts, t.ada, t.maya);
   await t.bot.quiet();
-  assert.deepEqual(t.said.filter((m) => m.to === BEN).at(-1)!.text, "Ada sent you $20 for dinner.");
+  assert.deepEqual(t.said.filter((m) => m.to === BEN).at(-1)!.text, "Ada sent you 2,000 pennies ($20) for dinner.");
 });
 
 test("beside Telegram: neither hears the other's chats, and an account is in one of them", async () => {
@@ -683,12 +683,12 @@ test("beside Telegram: neither hears the other's chats, and an account is in one
   const api = (async (method: string, p: { text: string }) => { if (method === "sendMessage") told.push(p.text); return { message_id: told.length }; }) as unknown as TelegramApi;
   const telegram = createTelegram(t.accounts, api, t.keep);
   const tell = async (text: string) => { await telegram.receive({ update_id: 1, message: { message_id: 100 + told.length, date: Date.now() / 1_000, chat: { id: 7, type: "private" }, from: { id: 7, is_bot: false, first_name: "Ada" }, text } }); await telegram.quiet(); await t.bot.quiet(); };
-  await t.text("send sam 6");
+  await t.text("send sam $6");
   await t.text("yes");
   assert.deepEqual([told, t.paid], [[], ["sam 600"]]);
   t.accounts.link(t.accounts.linkCode(t.ada).code, 7, "Ada");
   await tell("how much do i have");
-  assert.equal(told.at(-1), "You have $94.");
+  assert.equal(told.at(-1), "You have 9,400 pennies ($94).");
   assert.equal(t.last(), "This chat isn't on that account anymore.");
   // and back again. Money is told in the one it is on, and Telegram is not even asked
   await t.text(t.accounts.linkCode(t.ada).code);
@@ -696,10 +696,10 @@ test("beside Telegram: neither hears the other's chats, and an account is in one
   await telegram.quiet();
   assert.equal(told.at(-1), "This chat isn't on that account anymore.");
   const before = told.length;
-  await t.text("send sam 2");
+  await t.text("send sam $2");
   await t.text("yes");
   await telegram.quiet();
-  assert.match(t.last(), /^You sent Sam \$2\./);
+  assert.match(t.last(), /^You sent Sam 200 pennies \(\$2\)\./);
   assert.equal(told.length, before);
 });
 
@@ -710,7 +710,7 @@ test("a phone number is in no log, page, error or file, whatever goes wrong", as
   const watched: Keep = { ...keep, put: (kind, id, value) => { kept.push(`${kind} ${id} ${JSON.stringify(value)}`); keep.put(kind, id, value); } };
   let n = 0;
   const t = linked({}, { send: async (to) => { if (n++ % 3 === 1) throw new Error(`could not reach ${to}`); return `h${n}`; }, typing: async (to) => { throw new Error(to); }, fate: async () => { throw new Error(ADA); } }, watched);
-  for (const words of ["hi", "send dad 5", "yes", "unlink", t.accounts.linkCode(t.ada).code, "it's mine", "send maya 20", "yes"]) await t.text(words);
+  for (const words of ["hi", "send dad $5", "yes", "unlink", t.accounts.linkCode(t.ada).code, "it's mine", "send maya $20", "yes"]) await t.text(words);
   await t.text("yes", { from_number: "Ada@Example.test", service: "SMS" });
   const seen = [...lines, ...kept, JSON.stringify(t.accounts.view(t.ada)), JSON.stringify(t.ada.lines), JSON.stringify(t.ada.linked)].join("\n");
   assert.ok(lines.length > 0 && kept.length > 10);
@@ -721,7 +721,7 @@ test("a phone number is in no log, page, error or file, whatever goes wrong", as
 
 test("a number goes when its chat is on no account anymore, and what was said is not kept beside it", async () => {
   const t = linked();
-  await t.text("send dad 5");
+  await t.text("send dad $5");
   assert.ok(t.keep.all<{ text?: string }>("imessage text").every(([, x]) => x.text === undefined));
   wait(25 * 3_600_000);
   await t.bot.receive(null);

@@ -11,7 +11,7 @@ const NOTHING = { authenticatorData: "", clientDataJSON: "", signature: "" };
 
 test("Ada says yes and it lands with Maya, and only Ada has a receipt", async () => {
   const { accounts, ada, maya, paid } = pretend();
-  await types(accounts, ada, "send maya 20 for dinner");
+  await types(accounts, ada, "send maya $20 for dinner");
   const { waiting, lines } = accounts.view(ada), asked = lines.at(-1)!;
   assert.equal(asked.kind === "text" && asked.asks, waiting!.id);
   await types(accounts, ada, "yh");
@@ -28,7 +28,7 @@ test("two people at once keep their own money and chats", async () => {
   const { accounts, ada, dad, sam } = pretend();
   meet(dad, sam);
   dad.account.balance = 5_000;
-  await Promise.all([types(accounts, ada, "send sam 20"), types(accounts, dad, "send sam 5 for coffee")]);
+  await Promise.all([types(accounts, ada, "send sam $20"), types(accounts, dad, "send sam $5 for coffee")]);
   await Promise.all([types(accounts, ada, "yes"), types(accounts, dad, "yes")]);
   await lands(accounts, ada, dad, sam);
   assert.deepEqual([ada, dad, sam].map((s) => s.account.balance), [8_000, 4_500, 2_500]);
@@ -38,7 +38,7 @@ test("two people at once keep their own money and chats", async () => {
 test("a yes cannot approve a payment that was offered while it was on its way", async () => {
   let rate = async () => RATE;
   const { accounts, ada, paid } = pretend({ market: () => rate(), sendOnYes: async () => ({ status: "failed", why: "rate moved" }) });
-  await types(accounts, ada, "send maya 20");
+  await types(accounts, ada, "send maya $20");
   await types(accounts, ada, "yes");
   // typed while nothing was waiting on the screen, and still waiting for the rate when the payment comes back
   assert.equal(accounts.view(ada).waiting, null);
@@ -53,12 +53,12 @@ test("a yes cannot approve a payment that was offered while it was on its way", 
   go();
   await yes;
   assert.deepEqual([accounts.view(ada).waiting?.id, paid.length], [offered.id, 0]);
-  assert.match(last(ada)!, /^Still waiting: \$20 to Maya\./);
+  assert.match(last(ada)!, /^Still waiting: 2,000 pennies \(\$20\) to Maya\./);
 });
 
 test("an old button does nothing, and a double tap pays once", async () => {
   const { accounts, ada, paid } = pretend();
-  await types(accounts, ada, "send maya 20");
+  await types(accounts, ada, "send maya $20");
   const old = accounts.view(ada).waiting!.id;
   await types(accounts, ada, "make it 15");
   accounts.button(ada, "yes", old);
@@ -73,10 +73,10 @@ test("an old button does nothing, and a double tap pays once", async () => {
 test("no connection: says so, gives the money back, and one yes tries again", async () => {
   let down = true;
   const { accounts, ada, maya } = pretend({ sendOnYes: async () => (down ? { status: "failed", why: "no line" } : { status: "landed", receipt: "r" }) });
-  await types(accounts, ada, "send maya 20 for dinner");
+  await types(accounts, ada, "send maya $20 for dinner");
   await types(accounts, ada, "yes");
   await lands(accounts, ada);
-  assert.deepEqual(saidTo(ada).slice(-2), ["I can't get through right now. Your $20 never left.", "$20 to Maya for dinner. Send it?"]);
+  assert.deepEqual(saidTo(ada).slice(-2), ["I can't get through right now. Your 2,000 pennies ($20) never left.", "2,000 pennies ($20) to Maya for dinner. Send it?"]);
   assert.deepEqual([ada.account.balance, moneyOf(maya).length], [10_000, 0]);
   down = false;
   await types(accounts, ada, "yes");
@@ -87,12 +87,12 @@ test("no connection: says so, gives the money back, and one yes tries again", as
 test("slow: says it does not know, refuses a repeat, and tells the truth in the end", async () => {
   let finish: (r: Result) => void = () => {};
   const { accounts, ada, maya } = pretend({ sendOnYes: (_from, _o, tell) => { tell.leaving(); tell.slow(); return new Promise((r) => { finish = r; }); } });
-  await types(accounts, ada, "send maya 20");
+  await types(accounts, ada, "send maya $20");
   await types(accounts, ada, "yes");
   await tick();
   assert.equal(last(ada), "The network is slow. I don't know yet if Maya has it. I'll text you when I do.");
-  await types(accounts, ada, "send maya 20");
-  assert.equal(last(ada), "$20 to Maya is still on its way. I won't send it twice.");
+  await types(accounts, ada, "send maya $20");
+  assert.equal(last(ada), "2,000 pennies ($20) to Maya are still on the way. I won't send it twice.");
   await types(accounts, ada, "did maya get it");
   assert.match(last(ada)!, /^I can't tell yet/);
   assert.equal(moneyOf(maya).length, 0);
@@ -105,40 +105,40 @@ test("the rate moved: nothing goes until a new yes to the new euros", async () =
   let rateMicros = RATE.rateMicros;
   const { accounts, ada, maya } = pretend({ market: async () => ({ rateMicros, fresh: true }), challengeFor: async () => ({ challenge: "x", send: async () => { rateMicros = 930_000; return { status: "failed", why: "rate moved" }; } }) });
   maya.me.coin = "EUR";
-  await types(accounts, ada, "send maya 20");
-  assert.equal(last(ada), "$20 to Maya. They get €18.69. Use Face ID.");
+  await types(accounts, ada, "send maya $20");
+  assert.equal(last(ada), "2,000 pennies ($20) to Maya. They get €18.69. Use Face ID.");
   await types(accounts, ada, "yes");
   assert.equal(accounts.view(ada).moving, false, "euros take more than a yes, however few they are");
   const { id } = accounts.view(ada).waiting!;
   await accounts.faceAsk(ada, id);
   accounts.faceSend(ada, id, [NOTHING]);
   await lands(accounts, ada);
-  assert.equal(last(ada), "$20 to Maya. They get €18.60. Use Face ID.");
+  assert.equal(last(ada), "2,000 pennies ($20) to Maya. They get €18.60. Use Face ID.");
   assert.equal(ada.account.balance, 10_000);
 });
 
 test("no rate, no promise", async () => {
   const { accounts, ada, maya } = pretend({ market: async () => ({ rateMicros: 0, fresh: false }) });
   maya.me.coin = "EUR";
-  await types(accounts, ada, "send maya 20");
+  await types(accounts, ada, "send maya $20");
   assert.equal(last(ada), "I can't get through right now. Nothing has left your account.");
   assert.equal(accounts.view(ada).waiting, null);
 });
 
 test("one of two did not go: says which", async () => {
   const { accounts, ada } = pretend({ sendOnYes: async (_from, o) => (o.to === "C dad" ? { status: "landed", receipt: "r" } : { status: "failed", why: "refused" }) });
-  await types(accounts, ada, "send dad and sam 10 each");
+  await types(accounts, ada, "send dad and sam $10 each");
   await types(accounts, ada, "yes");
   await lands(accounts, ada);
-  assert.ok(saidTo(ada).includes("Dad has it. The $10 to Sam didn't go through, and it never left."));
-  assert.equal(last(ada), "$10 to Sam. Send it?");
+  assert.ok(saidTo(ada).includes("Dad has it. The 1,000 pennies ($10) to Sam didn't go through, and never left."));
+  assert.equal(last(ada), "1,000 pennies ($10) to Sam. Send it?");
   assert.equal(ada.account.balance, 9_000);
 });
 
 test("nothing typed on somebody else's account moves Ada's money", async () => {
   const { accounts, ada, maya, paid } = pretend();
-  await types(accounts, ada, "send maya 20");
-  for (const words of ["yes", "send ada 20", "yes send it"]) await types(accounts, maya, words);
+  await types(accounts, ada, "send maya $20");
+  for (const words of ["yes", "send ada $20", "yes send it"]) await types(accounts, maya, words);
   accounts.button(maya, "yes", accounts.view(ada).waiting!.id);
   assert.deepEqual(paid, []);
   assert.ok(accounts.view(ada).waiting);
@@ -146,7 +146,7 @@ test("nothing typed on somebody else's account moves Ada's money", async () => {
 
 test("Face ID signs for exactly that payment", async () => {
   const { accounts, ada, paid } = pretend();
-  await types(accounts, ada, "send dad 60");
+  await types(accounts, ada, "send dad $60");
   const { id, needs } = accounts.view(ada).waiting!;
   assert.equal(needs, "face");
   accounts.button(ada, "yes", id);
@@ -167,13 +167,13 @@ test("a payment that cannot leave yet says so, and never that it is on its way",
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let finish = (_: Result) => {};
   const { accounts, ada } = pretend({ sendOnYes: () => new Promise((r) => { finish = r; }) });
-  await types(accounts, ada, "send dad 5");
+  await types(accounts, ada, "send dad $5");
   await types(accounts, ada, "yes");
   await new Promise(setImmediate);
   t.mock.timers.tick(9_000);
   assert.equal(last(ada), "One moment.");
   t.mock.timers.tick(16_000);
-  assert.equal(last(ada), "This is taking a while. The $5 to Dad hasn't left yet. I'm still trying.");
+  assert.equal(last(ada), "This is taking a while: 500 pennies ($5) to Dad. Nothing has left yet, and I'm still trying.");
   finish({ status: "landed", receipt: "r" });
   await new Promise(setImmediate);
   assert.equal(last(ada), "Sent. Dad has it.");
@@ -193,11 +193,11 @@ const HANGS: Partial<Money> = { sendOnYes: () => new Promise(() => {}) };
 
 test("after a restart the chat, the money and the waiting payment are still there", async () => {
   const { accounts, ada, keep } = pretend();
-  await types(accounts, ada, "send dad 5");
+  await types(accounts, ada, "send dad $5");
   await types(accounts, ada, "yes");
   await lands(accounts, ada);
   accounts.limit(ada, 3_000);
-  await types(accounts, ada, "send maya 20 for dinner");
+  await types(accounts, ada, "send maya $20 for dinner");
   await tick();
   const before = accounts.view(ada);
 
@@ -210,9 +210,9 @@ test("after a restart the chat, the money and the waiting payment are still ther
 });
 
 test("stopped before anything was signed: a fresh yes still goes, an old one does not", async (t) => {
-  for (const [minutes, says] of [[1, "Sent. Dad has it."], [20, "$5 to Dad. Send it?"]] as const) {
+  for (const [minutes, says] of [[1, "Sent. Dad has it."], [20, "500 pennies ($5) to Dad. Send it?"]] as const) {
     const { accounts, ada, keep } = pretend(HANGS);
-    await types(accounts, ada, "send dad 5");
+    await types(accounts, ada, "send dad $5");
     await types(accounts, ada, "yes");
     await tick();
     const now = Date.now() + minutes * 60_000;
@@ -222,7 +222,7 @@ test("stopped before anything was signed: a fresh yes still goes, an old one doe
     await lands(back.accounts, back.ada);
     assert.equal(last(back.ada), says);
     assert.equal(back.paid.length, minutes === 1 ? 1 : 0);
-    if (minutes > 1) assert.ok(saidTo(back.ada).includes("I was away for a bit. Your $5 never left."));
+    if (minutes > 1) assert.ok(saidTo(back.ada).includes("I was away for a bit. Your 500 pennies ($5) never left."));
     assert.equal(back.ada.account.balance, minutes === 1 ? 9_500 : 10_000);
     t.mock.restoreAll();
   }
@@ -230,7 +230,7 @@ test("stopped before anything was signed: a fresh yes still goes, an old one doe
 
 test("stopped after it was signed: the same payment is carried on, however late, and told once", async (t) => {
   const { accounts, ada, keep } = pretend({ sendOnYes: (_from, o, tell) => { tell.leaving(); if (o.to === "C dad") return Promise.resolve({ status: "landed", receipt: "d" }); tell.slow(); return new Promise(() => {}); } });
-  await types(accounts, ada, "send dad and maya 10 each");
+  await types(accounts, ada, "send dad and maya $10 each");
   await types(accounts, ada, "yes");
   await tick();
   assert.equal(moneyOf(ada).filter((l) => l.status === "unsure").length, 1);
@@ -258,7 +258,7 @@ test("the pay step breaks: it is done again, and the chat never gets stuck", asy
   t.mock.method(console, "error", () => {});
   let broken = 2;
   const { accounts, ada } = pretend({ begun: () => { if (broken-- > 0) throw new Error("disk"); return false; } });
-  await types(accounts, ada, "send dad 5");
+  await types(accounts, ada, "send dad $5");
   await types(accounts, ada, "yes");
   for (let i = 0; i < 4; i++) { await new Promise(setImmediate); t.mock.timers.tick(4_000); }
   await new Promise(setImmediate);
@@ -267,7 +267,7 @@ test("the pay step breaks: it is done again, and the chat never gets stuck", asy
 
 test("the same text sent again, because the page never heard back, is said once", async () => {
   const { accounts, ada, paid } = pretend();
-  for (const [words, key] of [["send dad 5", "a"], ["send dad 5", "a"], ["yes", "b"], ["yes", "b"]]) await types(accounts, ada, words, key);
+  for (const [words, key] of [["send dad $5", "a"], ["send dad $5", "a"], ["yes", "b"], ["yes", "b"]]) await types(accounts, ada, words, key);
   await lands(accounts, ada);
   assert.equal(ada.lines.filter((l) => l.kind === "text" && l.from === "me").length, 2);
   assert.equal(paid.length, 1);
@@ -275,14 +275,14 @@ test("the same text sent again, because the page never heard back, is said once"
 
 test("the daily limit is for a day", async (t) => {
   const { accounts, ada } = pretend();
-  await types(accounts, ada, "send dad 40");
+  await types(accounts, ada, "send dad $40");
   await types(accounts, ada, "yes");
   await lands(accounts, ada);
-  await types(accounts, ada, "send sam 20");
+  await types(accounts, ada, "send sam $20");
   assert.equal(accounts.view(ada).waiting!.needs, "face");
   const later = Date.now() + 25 * 3_600_000;
   t.mock.method(Date, "now", () => later);
-  await types(accounts, ada, "send sam 20");
+  await types(accounts, ada, "send sam $20");
   assert.equal(accounts.view(ada).waiting!.needs, "yes");
 });
 
@@ -340,9 +340,9 @@ test("a payment from a group goes once, whatever is said twice", async () => {
   const [out, got] = [moneyOf(ada)[0], moneyOf(dad)[0]];
   assert.ok(out.receipt && got.name === "Ada" && got.dir === "in" && !got.receipt);
   await types(accounts, dad, "who paid me");
-  assert.equal(last(dad), "Ada sent you $10 for lunch just now.");
-  assert.equal(accounts.give(ada, dad, leg(dad, { id: "two", cents: 4_500 })), "That's over your $50 a day. You can send $40 more today.");
-  assert.equal(accounts.cannotSend(ada, 4_500), "That's over your $50 a day. You can send $40 more today.");
+  assert.equal(last(dad), "Ada sent you 1,000 pennies ($10) for lunch just now.");
+  assert.equal(accounts.give(ada, dad, leg(dad, { id: "two", cents: 4_500 })), "That's over your $50 a day. You can send 4,000 pennies ($40) more today.");
+  assert.equal(accounts.cannotSend(ada, 4_500), "That's over your $50 a day. You can send 4,000 pennies ($40) more today.");
   assert.equal(accounts.cannotSend(ada, 4_000), undefined);
 });
 

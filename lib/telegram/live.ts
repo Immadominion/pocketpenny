@@ -35,7 +35,7 @@ async function listen(api: Api, ask: Api, id: string) {
           { command: "help", description: "How to pay someone" },
           { command: "group", description: "Pay people in a group" }, { command: "unlink", description: "Leave the app's account" },
         ] });
-        await ask("setMyCommands", { commands: [{ command: "pay", description: "Pay someone here" }], scope: { type: "all_group_chats" } });
+        await ask("setMyCommands", { commands: [{ command: "tip", description: "Tip whoever you reply to" }, { command: "pay", description: "Pay someone here" }], scope: { type: "all_group_chats" } });
         // whatever it was called when it was made. Telegram only allows this now and then, so only when it differs
         if (me.first_name !== SITE_NAME) await ask("setMyName", { name: SITE_NAME }).catch((e) => console.warn(`pocketpenny on telegram: it is still called ${me.first_name}: ${(e as Error).message}`));
         if (me.can_join_groups === false) console.warn("pocketpenny on telegram: this bot may not join groups. @BotFather can change that with /setjoingroups.");

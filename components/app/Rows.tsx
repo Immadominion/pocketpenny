@@ -9,7 +9,8 @@ import { forgetAsk } from "@/lib/app/usePennywise";
 import { dayOf, left, when } from "@/lib/app/when";
 import { shown } from "@/lib/handles";
 import { lookOf } from "@/lib/looks";
-import { eur, usd } from "@/lib/money";
+import { both, eur } from "@/lib/money";
+import { P } from "./Money";
 import { AppMark } from "./AppMark";
 import { payLink } from "./AskSheet";
 import { ShareClaim } from "./ShareClaim";
@@ -25,7 +26,7 @@ export const nameOn = (l: MoneyLine) => (l.outside ? "Money in" : l.to ? shown(l
 /** Joined up, with one capital. */
 export const sentence = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(", ").replace(/, (For |Just now$|Yesterday$)/g, (m) => m.toLowerCase()).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 
-export const muchOf = (l: MoneyLine) => ((l.dir === "in" || l.coin) && l.eurCents != null ? eur(l.eurCents) : usd(l.cents));
+export const muchOf = (l: MoneyLine) => ((l.dir === "in" || l.coin) && l.eurCents != null ? eur(l.eurCents) : <P cents={l.cents} />);
 export const isDead = (l: MoneyLine) => l.status === "failed" || l.status === "back";
 /** Whoever is on the other side, or the app they were found in. */
 export function Face({ line, size }: { line: MoneyLine; size: number }) {
@@ -47,7 +48,7 @@ export function MoneyRow({ line, slim, hide }: { line: MoneyLine; slim?: boolean
           <span className="block truncate text-[17px] font-bold leading-snug tracking-[-0.01em]">{friend?.name ?? nameOn(line)}</span>
           <span className="block truncate text-[14px] leading-snug text-ink/60">{sentence(STATE[line.status], line.said?.words || (line.note ? `For ${line.note}` : ""), when(line.at))}</span>
         </span>
-        <span className={`amount ${slim ? "text-[20px]" : "text-[23px]"} ${dead ? "text-ink/40 line-through" : out ? "" : "text-jade-600"}`}>{hide ? "••••" : `${out ? "" : "+"}${muchOf(line)}`}</span>
+        <span className={`amount ${slim ? "text-[20px]" : "text-[23px]"} ${dead ? "text-ink/40 line-through" : out ? "" : "text-jade-600"}`}>{hide ? "••••" : <>{out ? "" : "+"}{muchOf(line)}</>}</span>
       </button>
       {!slim && line.said?.voice && <PlaySaid line={line} className="mb-3 ml-[70px]" />}
     </li>
@@ -63,7 +64,7 @@ export const SavedRow = ({ line, slim, hide }: { line: SavedLine; slim?: boolean
         <span className="block truncate text-[17px] font-bold leading-snug tracking-[-0.01em]">{line.cents < 0 ? "From savings" : "Saved"}</span>
         <span className="block truncate text-[14px] leading-snug text-ink/60">{sentence(line.goal ? `${line.cents < 0 ? "From" : "For"} ${line.goal}` : "", line.itself ? "by itself" : "", when(line.at))}</span>
       </span>
-      <span className={`amount ${slim ? "text-[20px]" : "text-[23px]"}`}>{hide ? "••••" : `${line.cents < 0 ? "+" : ""}${usd(Math.abs(line.cents))}`}</span>
+      <span className={`amount ${slim ? "text-[20px]" : "text-[23px]"}`}>{hide ? "••••" : <>{line.cents < 0 ? "+" : ""}<P cents={line.cents} /></>}</span>
     </Link>
   </li>
 );
@@ -76,7 +77,7 @@ export function HeldRow({ held }: { held: Held }) {
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-3 py-3">
       <span className="relative shrink-0"><img src="/things/envelope.webp" alt="" width={52} height={52} /><AppMark app={held.to.app} size={24} className="absolute -bottom-1 -right-1" /></span>
       <span className="min-w-0 flex-1 basis-[180px]">
-        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]"><span className="tabular-nums">{usd(held.cents)}</span> for {shown(held.to)}</span>
+        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]"><P cents={held.cents} /> for {shown(held.to)}</span>
         <span className="block truncate text-[15px] text-ink/60">{[held.told ? "They know" : "They don't know yet", held.note, left(held.until)].filter(Boolean).join(", ")}</span>
       </span>
       <span className="flex flex-wrap items-center gap-2">
@@ -95,11 +96,11 @@ export function AskedRow({ ask }: { ask: Asked }) {
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-3 py-3">
       <Coin look={ask.look} size={52} />
       <span className="min-w-0 flex-1 basis-[180px]">
-        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]">{ask.name} asks for <span className="tabular-nums">{usd(ask.cents)}</span></span>
+        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]">{ask.name} asks for <P cents={ask.cents} /></span>
         <span className="block truncate text-[15px] text-ink/60">{sentence(ask.note ? `For ${ask.note}` : "", when(ask.at))}</span>
       </span>
       <span className="flex items-center gap-2 max-sm:w-full max-sm:pl-[68px]">
-        <button type="button" onClick={() => payNext({ who: { person: friend }, cents: ask.cents, note: ask.note, ask: ask.id })} className="btn" data-size="s">Pay {usd(ask.cents)}</button>
+        <button type="button" onClick={() => payNext({ who: { person: friend }, cents: ask.cents, note: ask.note, ask: ask.id })} className="btn" data-size="s">Pay <P cents={ask.cents} /></button>
         <button type="button" onClick={() => void act({ do: "ask off", id: ask.id })} className="btn" data-size="s" data-kind="soft">Not now</button>
       </span>
     </li>
@@ -112,7 +113,7 @@ export function AskingRow({ ask }: { ask: Asking }) {
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-3 py-3">
       {ask.look ? <Coin look={ask.look} size={46} /> : <span className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-full bg-mist"><LinkIcon /></span>}
       <span className="min-w-0 flex-1 basis-[180px]">
-        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]"><span className="tabular-nums">{usd(ask.cents)}</span> from {ask.name ?? "anyone with the link"}</span>
+        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]"><P cents={ask.cents} /> from {ask.name ?? "anyone with the link"}</span>
         <span className="block truncate text-[15px] text-ink/60">{sentence(ask.note ? `For ${ask.note}` : "", ask.person ? undefined : ask.paid ? `${ask.paid} paid` : "nobody paid yet", left(ask.until))}</span>
       </span>
       <span className={`flex items-center gap-2 ${ask.person ? "" : "max-sm:w-full max-sm:pl-[62px]"}`}>
@@ -140,11 +141,11 @@ export function LinkRow({ link, onPay }: { link: Extract<AskLink, { id: string }
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-3 py-3">
       <Coin look={link.look} size={52} />
       <span className="min-w-0 flex-1 basis-[180px]">
-        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]">{link.cents ? <>{link.from} asks for <span className="tabular-nums">{usd(link.cents)}</span></> : `Pay ${link.from}`}</span>
+        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]">{link.cents ? <>{link.from} asks for <P cents={link.cents} /></> : `Pay ${link.from}`}</span>
         <span className="block truncate text-[15px] text-ink/60">{link.note ? `For ${link.note}` : "You opened their link"}</span>
       </span>
       <span className="flex items-center gap-2 max-sm:w-full max-sm:pl-[68px]">
-        <button type="button" onClick={() => void onPay()} className="btn" data-size="s">{link.cents ? `Pay ${usd(link.cents)}` : "Pay"}</button>
+        <button type="button" onClick={() => void onPay()} className="btn" data-size="s">{link.cents ? <>Pay <P cents={link.cents} /></> : "Pay"}</button>
         <button type="button" onClick={() => { forgetAsk(); void refresh(); }} className="btn" data-size="s" data-kind="soft">Not now</button>
       </span>
     </li>
@@ -157,7 +158,7 @@ export function RepeatRow({ repeat: r }: { repeat: Repeat }) {
     <li className="flex min-h-[76px] items-center gap-4 px-3 py-3">
       <Coin look={r.look} size={46} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]"><span className="tabular-nums">{usd(r.cents)}</span> to {r.name}</span>
+        <span className="block truncate text-[18px] font-bold tracking-[-0.01em]"><P cents={r.cents} /> to {r.name}</span>
         <span className="block text-[15px] leading-snug text-ink/60">{r.why ? `It didn't go. ${r.why}` : `Every ${r.every}, next on ${dayOf(r.next)}`}</span>
       </span>
       <button type="button" onBlur={() => setSure(false)} onClick={() => (sure ? void act({ do: "stop repeating", id: r.id }) : setSure(true))} data-sure={sure} className="quiet shrink-0">{sure ? "Sure?" : "Stop"}</button>
