@@ -229,11 +229,14 @@ Until now it could send, receive and keep. A bank app does more, so we went thro
 - **Asking costs the asker nothing, so it is where strangers would start.** A request reaches somebody only if that person has already said who the asker is to them. A link reaches anybody, and its page says that the name is only what they call themselves. At most 20 open, 40 a day, 10 people at once.
 - **A request is only a note.** It moves nothing. Paying it is an ordinary payment, read back like any other, and it closes the request only if the amount and the people match.
 - **Repeats use the yes that is already there.** Our key may send up to the daily limit without a face, and the network enforces it. A repeat is that, on a day. It is checked again at the moment it goes, so one that was just stopped does not slip out. Signing out everywhere stops them all.
-- **The jar is a line in our file, not another account.** Moving pennies on the ledger costs a fee every time. If our file is lost, what was in the jar is simply back in the balance.
+- **Savings that do not earn are a line in our file, not another account.** Moving pennies on the ledger costs a fee every time. If our file is lost, what was in there is simply back in the balance.
+- **Savings that earn are lent out on Blend, from the person's own account.** The pool is Fixed v2.1, and Blend's own factory confirms it made it. On 27 December 2026 it held about $27 million and paid lenders about 5.5% a year. We looked at vaults on top of it (one more party to trust, for less), and at tokens of government bonds (from $5,000, or with an identity check). Lending in and out takes the passkey each time, so our server cannot do either. Because of that, what is put by automatically waits until its owner presses once.
+- **The risk is said before the button.** It is not insured, the rate moves, and money can be stuck while all of it is lent out. In February 2026 another pool built with Blend lost about $10 million through a bad price. At most $500 a person can earn for now.
+- **The pool rounds down.** Whoever takes everything out right after putting it in may see a penny less. The rest of that penny is still in their account, under a whole one.
 - **Pennies are cents.** No second unit and no second balance: "5 pennies" is $0.05 everywhere, and only small amounts are also said in pennies.
 - **The code for a camera is drawn at the highest error correction**, because a coin sits on the middle of it. It was read back by a second program from a picture of the page.
 
-**Left out, and why:** a bank account to add money from, naira or any local bank, a card, and interest. Each is a licensed business with a partner that wants a registered company.
+**Left out, and why:** a bank account to add money from, naira or any local bank, and a card. Each is a licensed business with a partner that wants a registered company.
 
 ## 15. Logging in, 26 December
 
@@ -255,7 +258,7 @@ Until now it could send, receive and keep. A bank app does more, so we went thro
 
 **A PIN for every day, the key for the rest.** Joel: a fingerprint is not the key to your money at a bank, a PIN is. So a payment up to the daily limit takes a login and six numbers, on any device. This gives our server nothing new: its key could always move that much on a yes, and the network holds it to the limit. What changed is what the server wants to see before it calls something a yes. Before, that was a key shown in that browser once, however long ago. Now it is the PIN from the last ten minutes, so an open laptop pays nobody.
 
-**What takes the PIN from the last ten minutes is what sends money away.** Getting a payment ready, asking, naming a friend and the jar go on where the key was shown or the PIN was right before. Otherwise it would come up while somebody is still typing, and not after the button. In a browser that has only a login, it comes before the payment is read back: a stolen login could swap the payment that waits, and the owner might say yes to it in a chat. A payment that repeats takes the key and the PIN.
+**What takes the PIN from the last ten minutes is what sends money away.** Getting a payment ready, asking, naming a friend and saving go on where the key was shown or the PIN was right before. Otherwise it would come up while somebody is still typing, and not after the button. In a browser that has only a login, it comes before the payment is read back: a stolen login could swap the payment that waits, and the owner might say yes to it in a chat. A payment that repeats takes the key and the PIN.
 
 **What stays with the key:** above the limit, the limit itself, taking money out, other keys and logins, chats, posts, repeats, logging the others out, and a new PIN.
 

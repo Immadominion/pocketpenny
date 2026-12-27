@@ -26,7 +26,7 @@ This is a web app. It has a real desktop page and a real phone page, and no draw
    You log in first, with an account you have. Then your card, then Face ID, then a PIN.
 2. **`/claim#…`** an envelope with your name on it. Prove the name, it opens.
 3. **`/pay#…`** a paper slip with somebody's coin looking over it: who asks, how much, what for. One button pays it.
-4. **`/app`** Home, People, History, and You. One frame, three places, and sheets for the rest.
+4. **`/app`** Home, Savings, People, Activity, and You. One frame, and sheets for the rest.
 
 ## Sending to somebody who is not here yet
 
@@ -79,18 +79,33 @@ until Joel opens it (`PENNYWISE_OPEN=yes`).
 
 ## Asking
 
-- Home has four things to press under the balance: Add money, Ask, Your link, Take out.
+- Home has four things to press under the balance: Send, Add money, Ask, Take out. Your link is on the card itself.
 - **Ask:** an amount, what it was for, and who shares it. Pick one friend and it is all theirs. Pick three and yourself, and it is split in four. The button says what will happen: "Ask 3 people for $15 each".
 - They see it at the top of Home under "Waiting on you", with Pay and Not now. If their chat is linked, it is said there too.
 - **Only somebody who has said who you are to them can be asked.** Otherwise anybody could call themselves Maya and ask.
 - **Anyone with a link:** the same amount for whoever opens it, for two weeks. It counts who paid. Take it back any time.
 - **Your link** has no amount and does not run out. It changes when you log out everywhere else.
-- Somebody new who opens one makes a card, puts money in, and the box opens by itself with it filled in.
-- "ask maya 12 for lunch" in the box does the same.
+- Somebody new who opens one makes a card, puts money in, and Send opens by itself with it filled in.
 
-## Put by, and by itself
+## Home
 
-- **Penny jar:** put in, take out, or keep the change of everything you send. What is in it cannot be spent until it is taken out.
+One page, and it does not scroll on a computer: your balance with the four things you can do, who you can send to, your savings, one card with whatever wants something of you, and the last few payments. On a phone the same, and what does not fit is one press away. There is no box to type a sentence into: what would go in it was not clear. Texting a payment works in a chat, where people expect it.
+
+## Send
+
+Who, how much, read it back, hold. "Who" is somebody you know, or an app and a username. A payment to a friend can repeat from the same sheet.
+
+## Savings
+
+- **Put in, take out.** What is saved cannot be spent until it is taken out.
+- **Goals:** a name, a picture, a target if you know it. Eight at most. Taking a goal off leaves the money in savings.
+- **Automatic:** round up every payment to the next dollar, the same amount every week or month, or 5, 10, 20 or 50% of whatever comes in. Any of them can go to a goal.
+- **Earning** is a choice, made with the key each time: the rate is what the borrowers pay today, and moves. "How it earns" says who borrows, what can go wrong, and that nobody insures it. $500 at most. While it is on its way, the page says so.
+- Earning starts switched off the first time, because it can be lost. After that the switch stands where you left it.
+- What it made counts up while you look. What went in and came back is a line in Activity.
+
+## By itself
+
 - **On repeat:** "every week" or "every month" on a payment to a friend. The first one goes now. Each one has to fit in the daily limit, because nobody is there to show their face. One that cannot go says why and tries again. Ten at once.
 
 - **Add money:** crypto today, from a wallet. Bank transfer, card, Apple Pay and Google Pay say "Coming soon", and a tap says you want to hear.
@@ -98,29 +113,28 @@ until Joel opens it (`PENNYWISE_OPEN=yes`).
 
 ## First time in
 
-Logging in is a page of its own: a street mural of everybody, and one card to press. The card (name, coin, sky, Face ID) is made on the same wall.
-Then the real Home, dimmed, with one thing lit at a time and an arrow at it: your PIN, then money, then the box you pay from. Doing the thing moves the light. "Skip" is always there.
+Logging in is a page of its own: the screen in two halves. Two of them on a tin-can phone on the left, a penny rolling along the string, and one card to press on the right, with a little grey over that half. On a phone the drawing is on top. The card (name, coin, sky, Face ID) is made there too.
+Then the real Home, dimmed, with one thing lit at a time and an arrow at it: your PIN, then money, then Send. Doing the thing moves the light. "Skip" is always there.
 
 ## Names
 
 A name somebody gave themselves takes no payments. Otherwise anybody could call themselves Maya, send you a dollar, and be who you pay the next time you type "maya 20".
-So the first time you pay a friend you did not name, the box asks "Who is this to you?" After that the name works, here and in a chat.
+So the first time you pay a friend you did not name, Send asks "Who is this to you?" After that the name works, here and in a chat.
 Paid by username, it says the username and not the name they picked.
 
 ## After a payment
 
 "What was it for?" Press and say it, 30 seconds at most. We keep the sound, the words and a label with the payment, for you only.
-The words are read by the browser, and the page says that some do it online. History finds them again, adds them up, and gives you a file for your books.
+The words are read by the browser, and the page says that some do it online. Activity finds them again, adds them up, and gives you a file for your books.
 
 ## Small things to find
 
-- The wall is painted for the hour outside: morning, noon, dusk, night. Or pick one: dunes, beach, snow, rain. Stars at night answer to the pointer.
+- The scene on your card is drawn for the hour outside: the sea in the morning, hills at noon, a city at dusk, a lake at night. Or pick one: dunes, beach, snow, rain.
 - The coins look at the pointer, and blink when you leave them alone.
 - On the front page: the one inside the @ watches you. Push a payment past the line and somebody wakes up. Pull the key, and it goes back. Type at the end, and they all cheer.
 - Hold to send: the coin rolls along and lands.
 - The stickers on the front page can be thrown.
 - Type a name in the front page's card and it becomes yours.
-- `/` puts you in the box, wherever you are.
 
 ## What the page and the server say to each other
 
@@ -170,7 +184,10 @@ guest: { invited, from?, spent?, closed?, soon?: true, open: boolean, apps: AppI
 { do: "ask", cents, note? }  { do: "my link" }   // → { made }  the code of a link
 { do: "ask off", id }                                           // not now, or taken back
 { do: "meet" }                                                  // whoever's link they came by is somebody they know now
-{ do: "stop repeating", id }  { do: "jar", cents }  { do: "round up", on }
+{ do: "stop repeating", id }
+{ do: "save", cents, goal? }  { do: "goal", id?, name, thing, target }  { do: "no goal", id }
+{ do: "round up", on, goal? }  { do: "save every", cents, every, goal? }  { do: "save share", percent, goal? }
+{ do: "earn" }  { do: "unsave", cents, goal? }   // these two come back with something for the key to sign
 // a link we made ourselves
 /pay#a=<code>   // passed on in the header X-Ask
 /claim#c=<code>   and   /claim#in=<ticket>&c=<code>   // the page passes them on in the headers X-Claim and X-Ticket

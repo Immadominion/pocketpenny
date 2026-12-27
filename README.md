@@ -48,12 +48,13 @@ The first run fetches five font files from Fontshare, because their licence does
 - **Never twice.** Each approval carries a number made from the payment, and the network accepts it once. Stop the server in the middle of a payment, and the next one finishes it, once.
 - **Ask, and split.** Ask a friend for $30, or pick who was at dinner and everybody is asked for their share. You can only ask somebody who has already said who you are to them. Everybody else gets a link.
 - **A link of your own.** Anybody who opens it, or points a camera at its code, can pay you. Somebody new makes an account on the way and pays right after. Such a page never vouches for a name: it says "That's what they call themselves."
-- **Every week or every month.** "ada 20 for the wifi every month" goes now and then by itself, inside the daily limit the network keeps, until you stop it. A payment that cannot go says why.
-- **A penny jar.** Money you put by is out of what you can spend. "Keep the change" puts the rest of every dollar in there. It never leaves your account: the jar is a line in our file, not a place.
+- **Every week or every month.** $20 to Ada for the wifi, every month: it goes now and then by itself, inside the daily limit the network keeps, until you stop it. A payment that cannot go says why.
+- **Savings.** Money you put away is out of what you can spend. Give it goals with a name and a target, and let it fill by itself: round up every payment, the same amount every week or month, or a share of whatever comes in. Until it earns, it never leaves your account: what is saved is a line in our file, not a place.
+- **Savings that earn, if you want that.** One approval with your passkey lends them out in [Blend](https://blend.capital), a lending market on Stellar, to people who borrow dollars there and pay for it. The loan is in the name of your account, not ours, and only your key brings it back. The app shows what it pays today, says that this moves, and says that it is not insured. $500 per person at most for now.
 - **Any coin that comes in gets used.** People pay in dollars here. If the network's own coin, XLM, lands in somebody's account, the app says so the next time they open it and what it is worth. One press swaps it on Stellar's open market, for what they were shown less 1% at the most, or nothing happens. Their dollars are there a few seconds later. A login alone cannot do it: the device has to have shown their key or their PIN before.
-- **Pennies.** One cent is the least you can send. "5 pennies", "5p" and "5¢" are all understood.
+- **Pennies.** One cent is the least you can send. In a chat "5 pennies", "5p" and "5¢" are all understood.
 - **It tells you when something comes**, if you want: a payment, somebody asking, a repeat that went or could not.
-- **Say what it was for.** After a payment you can hold a button and talk. The words, the sound and a label hang on your side of the payment, and only you can see or hear them. History adds them up and gives you a file for your books.
+- **Say what it was for.** After a payment you can hold a button and talk. The words, the sound and a label hang on your side of the payment, and only you can see or hear them. Activity adds them up and gives you a file for your books.
 - **Dollars become euros inside the payment**, in one transaction or not at all. On the real network `contracts/market` trades them on an open market and refuses a rate more than 1% under the public one.
 - **The same account in a chat.** A code from the app puts Telegram or iMessage on it, and "send maya 20 for dinner" works there too. In a Telegram group, reply to somebody with `/pay 10`.
 - **A post that pays.** "@heypocketpenny send $5 to @leo" on X. The post is the order and the yes in one, so it is read far more strictly than a chat, it only counts from the X account its owner connected, and posts can send $20 a day until they pick another amount or turn it off. Penny answers under it, and never says there how much somebody has.
@@ -69,7 +70,7 @@ Texts are read by plain code in `lib/brain`. No model is involved. "actually mak
 | `lib/chat`, `lib/telegram`, `lib/imessage` | The chat apps. What they share is in `lib/chat` |
 | `lib/x` | Posts that pay: reading them, answering them, and Penny's own account there |
 | `app`, `components` | The pages |
-| `contracts` | The euro market and the desk that practice uses instead, which are ours. `shared` has the account, its limit and its key checkers, which are not, and the tests that try to break them |
+| `contracts` | The euro market, and the desk and the lending pool that practice uses instead of the real ones, which are ours. `shared` has the account, its limit and its key checkers, which are not, and the tests that try to break them |
 
 How the web app goes, screen by screen: `FLOW.md`. Why each part is the way it is, and what was tried: `DECISIONS.md`.
 
@@ -89,6 +90,8 @@ The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. No
 - **Notifications were never sent to a real phone.** What goes into them, and who gets them, is tested in code. An iPhone only allows them for a site that is on its home screen.
 - **Bank transfer, card, Apple Pay and Google Pay are on the Add money page as "Coming soon", and nothing is behind them yet** but a button to be told. Each needs a company and a licensed partner. Today money comes in from a crypto wallet, and goes out to one.
 - **Swapping a coin was tested with money on the test network**, and on the real one only its price was read. Mail about a coin that came in is written, and goes out once the app has an address of its own to send from. Until then the app and its notifications say it.
+- **Earning was tested with money on the test network, against a pool of our own** that answers the way Blend does. On the real network a deposit and a withdrawal were only simulated. Somebody's dollars come back only as far as the pool has free ones: when nearly all of them are borrowed, they wait. The pool we use is the newer copy of the one that was audited.
+- **Rounding up, saving every week and saving a share put money away by themselves. Making it earn does not**: that takes the key each time.
 - **The PIN stops at our server.** The network knows the daily limit and not the PIN. Whoever breaks into our server gets past it, up to that limit for each person.
 - Whoever has your login can turn your PIN off with five wrong tries. They cannot pay. You need your key to pick another.
 - Passkeys were tested with keys made in code, not yet with a face on a phone. Voice notes were tested with a pretend microphone.
@@ -122,8 +125,8 @@ npm run check -- https://your-address
 
 ## Credits
 
-- **The people in the photos do not exist.** They, the pigeon, the hand and the keys are AI-generated, then cut out by us. The painted walls in the app are AI-generated too, with our own coins as the model.
-- The coins with arms and legs, everything they wear and the blue line are drawn in code, here.
+- **The people in the photos do not exist.** They, the pigeon, the hand and the keys are AI-generated, then cut out by us. 
+- The coins with arms and legs, everything they wear and the blue line are drawn in code, here. So are the ink drawings in the app, by a pen of our own in `scripts/ink.mjs`: `node scripts/ink.mjs` draws them again.
 - The small 3D things on labels are from Microsoft's [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), MIT.
 - The app marks are from [Simple Icons](https://simpleicons.org), CC0. The marks belong to their owners, and only show where a username is from. None of those companies has anything to do with Pocketpenny.
 - Satoshi by Indian Type Foundry, under the [ITF Free Font License](https://www.fontshare.com/licenses/itf-ffl). Its files are not in this repository: `npm run fonts` gets them from Fontshare.
