@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/media/readme/hero.webp" alt="Pocketpenny. Got their @? Send them money." width="100%" />
+  <img src="docs/media/readme/hero.webp" alt="Pocketpenny. Social banking for Gen Z. Send money to anyone, anywhere. Coming soon to Android and iOS." width="100%" />
 </p>
 
-<h1 align="center">Got their @? Send them money.</h1>
+<h1 align="center">Social banking for Gen Z.</h1>
 
 <p align="center">
-  Pocketpenny pays people by their username.<br />
-  They don't need an account first. They log in with that same name, and the money is theirs.
+  <strong>Send money to anyone, anywhere.</strong><br />
+  Coming soon to Android and iOS.
 </p>
 
 <p align="center">
@@ -16,42 +16,47 @@
   &nbsp;·&nbsp;
   <a href="#see-it-on-the-ledger"><strong>See it on the ledger</strong></a>
   &nbsp;·&nbsp;
-  <a href="#what-isnt-finished"><strong>What isn't finished</strong></a>
+  <a href="#coming-next"><strong>Coming next</strong></a>
 </p>
 
-## You know their @, not their bank details
-
-You split dinner with somebody from a group chat. You have their X, their Discord, their email. You don't have an account number, and asking for one is awkward.
+## You follow them with an @. Pay them with one
 
 <p align="center">
   <img src="docs/media/readme/send.webp" alt="The app: a username, an amount and what it is for, then the payment read back with a button to hold" width="100%" />
 </p>
 
-Type `@jamie` and 2,000 pennies, which is $20. Pocketpenny reads it back. Hold the button, and it's done.
+Type `@jamie`. Pick a number. Hold the button. Done.
 
-## They've never used it? Fine
+## Never heard of us? Still theirs
 
 <p align="center">
   <img src="docs/media/readme/claim.webp" alt="What the other person sees: an envelope for @jamie, and the same envelope open with 2,000 pennies in it" width="100%" />
 </p>
 
-Jamie gets a link to an envelope. They log in with that same username, make a passkey with their face or finger, and the money lands.
+They open an envelope with their name on it, log in with that same @, and the money is theirs. Changed your mind? Call it back.
 
-Until then it never leaves **your own** account. Nobody holds it for you, us included. Changed your mind? Call it back. After 7 days it comes home by itself.
-
-## And then it's their account too
+## One app for all of it
 
 <p align="center">
   <img src="docs/media/readme/keep.webp" alt="The app: savings with a goal, and the people you pay" width="100%" />
 </p>
 
-- **Ask and split.** Pick who was at dinner, and everybody is asked for their share.
-- **A link of your own.** Anybody who opens it can pay you.
-- **Every month.** The rent goes by itself, until you stop it.
-- **Savings.** Goals, round-ups, a share of what comes in. It can earn interest, if you want that.
+- **Split it.** Pick who was at dinner. Everybody is asked for their share.
+- **Drop your link.** Anybody who opens it can pay you.
+- **Text it.** "send maya $20 for dinner", on Telegram or iMessage.
+- **Post it.** "@heypocketpenny tip @leo", on X.
+- **Save for it.** Goals, round-ups, and interest if you want it.
 - **Say what it was for.** Hold a button and talk. It keeps the books.
-- **From a chat, or a post.** "send maya $20 for dinner" on Telegram or iMessage. "@heypocketpenny tip @leo" on X.
-- **One penny is enough.** Everything is counted in pennies, and 100 of them are a dollar.
+- **Set it and forget it.** The rent goes by itself, every month.
+- **One penny is enough.** 100 pennies are a dollar.
+
+## Coming next
+
+What you see here is a working prototype, on the web. Next:
+
+- Pocketpenny for Android and iOS
+- Adding money by card, bank transfer, Apple Pay and Google Pay
+- Paying people on WhatsApp, Instagram, TikTok and Snapchat
 
 ## Who can move your money
 
@@ -61,6 +66,8 @@ Until then it never leaves **your own** account. Nobody holds it for you, us inc
 | Send up to $50 a day | Your PIN |
 | Send more, take it out, change a limit | Your passkey: your face or your finger |
 | Us | Never more than your daily limit. The network keeps that limit, not our server |
+
+Money that waits for somebody never leaves **your own** account. Nobody holds it for you, us included. After 7 days it comes home by itself.
 
 ## Try it
 
@@ -132,6 +139,7 @@ On the test network, between made-up people, from `npm run people`:
 
 ## What isn't finished
 
+- **There is no Android or iOS app yet.** Today it is a web app, and it can sit on a phone's home screen.
 - **Nobody has received real money from somebody else with it yet.** The first 10 pennies, sent by [a post on X](https://x.com/heypocketpenny/status/2137040374422278570), are waiting for somebody to come in.
 - Real logins with Google and X work. Claiming with a username was only tested against pretend sign-in pages.
 - WhatsApp, Instagram, TikTok, Snapchat, iMessage and Messenger names are shown, and cannot be paid yet.

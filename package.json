@@ -3,7 +3,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
-  "description": "If you know their @, you can pay them.",
+  "description": "Social banking for Gen Z. Send money to anyone, anywhere.",
   "scripts": {
     "fonts": "node scripts/fonts.mjs",
     "predev": "node scripts/fonts.mjs --if-you-can",

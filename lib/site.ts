@@ -2,9 +2,9 @@ import { REAL } from "./mode.ts";
 
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:5210";
 export const SITE_NAME = "Pocketpenny";
-export const SITE_TITLE = "Pocketpenny. Got their @? Send them money.";
+export const SITE_TITLE = "Pocketpenny. Social banking for Gen Z.";
 export const SITE_DESCRIPTION =
-  "They log in with that username, and it's theirs.";
+  "Send money to anyone, anywhere.";
 
 /** The home screen. */
 export const APP_URL = "/app";
