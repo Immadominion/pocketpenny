@@ -76,8 +76,8 @@ account there. Home has a row that leads here until the first one is connected.
 
 ## Getting in without money waiting
 
-Practice is open to everybody, up to the most people there may be. With real money it takes an invitation or money that is waiting for you,
-until whoever runs it opens it (`PENNYWISE_OPEN=yes`).
+Anybody may open an account, with practice money and with real money, for as long as there is room (`PENNYWISE_MOST_PEOPLE`, and enough XLM in
+the house). `PENNYWISE_OPEN=no` closes it: then it takes an invitation, or money that is waiting for you.
 
 ## Asking
 

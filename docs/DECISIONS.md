@@ -84,7 +84,9 @@ What that costs: the sender could take the money out in the meantime with their 
 - A link says who sent how much. Somebody's email address or number in it is hidden until they have shown that it is theirs.
 - One person can try 30 new usernames an hour, so nobody can go through a list to find out who is here.
 
-**Invitations are still there** for real money, where somebody with nothing waiting needs one from a friend. It works once, for a week.
+**Anybody who logs in can open an account**, since 27 December, with real money too. Until then it took an invitation, and that was a wall in front of exactly the people it is for. What keeps it from being emptied: every account needs a login of its own at Google, X, Discord or GitHub, one address opens 30 a day at most, and what is in the house ends it before our list does.
+
+**Invitations are still there**, and now they only make two people friends from the start. Each works once, for a week. With `PENNYWISE_OPEN=no` they are the way in again.
 
 - A name is refused when it would be misread, when it is too close to another friend's, or when it only looks different to a computer: letters of two alphabets, invisible letters, a Turkish ı for an i. Sam, Will and May are fine: a name that is also a word is only a name where one goes.
 - An invitation is behind the # of the link too. Anybody who gets hold of it first could use it, so the one who sent it is told who came in.
@@ -99,7 +101,7 @@ What that costs: the sender could take the money out in the meantime with their 
 
 ## 7. Limits
 
-At most $200 to one person at a time. A penny is the least, because somebody who wants to try it should risk a cent. It costs us more than it carries, so there are at most 50 payments a day per person. 25 people (`PENNYWISE_MOST_PEOPLE`), and five invited by any one person except the first. Ten payments waiting for people at once, and all of them have to fit in the daily limit. After money has been carried in from a door 20 times in a day, the next waits for an hour. We pay the fees, so without these one member could send cents in circles until nobody's payment has a fee left.
+At most $200 to one person at a time. A penny is the least, because somebody who wants to try it should risk a cent. It costs us more than it carries, so there are at most 50 payments a day per person. 1,000 people (`PENNYWISE_MOST_PEOPLE`). Where it is closed to strangers, five invited by any one person except the first. Ten payments waiting for people at once, and all of them have to fit in the daily limit. After money has been carried in from a door 20 times in a day, the next waits for an hour. We pay the fees, so without these one member could send cents in circles until nobody's payment has a fee left.
 
 ## 8. What it costs to run
 

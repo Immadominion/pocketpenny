@@ -1,89 +1,116 @@
-# Pocketpenny
+<p align="center">
+  <img src="docs/media/readme/hero.webp" alt="Pocketpenny. Got their @? Send them money." width="100%" />
+</p>
 
-If you know their @, you can pay them.
+<h1 align="center">Got their @? Send them money.</h1>
 
-You pick @jamie, type 2,000 pennies, which is $20, say yes, and the money waits for Jamie. Jamie does not need an account first. They log in with that same username, make a passkey with their face, and the money is theirs.
+<p align="center">
+  Pocketpenny pays people by their username.<br />
+  They don't need an account first. They log in with that same name, and the money is theirs.
+</p>
 
-It is a web app, for people who already have each other in a chat and never have each other's bank details.
+<p align="center">
+  <a href="https://pennywiseapp.up.railway.app"><strong>Open Pocketpenny</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#how-to-run"><strong>How to run</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#see-it-on-the-ledger"><strong>See it on the ledger</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#what-isnt-finished"><strong>What isn't finished</strong></a>
+</p>
 
-Built for Stellar Hacks: Full Orbit.
+## You know their @, not their bank details
+
+You split dinner with somebody from a group chat. You have their X, their Discord, their email. You don't have an account number, and asking for one is awkward.
+
+<p align="center">
+  <img src="docs/media/readme/send.webp" alt="The app: a username, an amount and what it is for, then the payment read back with a button to hold" width="100%" />
+</p>
+
+Type `@jamie` and 2,000 pennies, which is $20. Pocketpenny reads it back. Hold the button, and it's done.
+
+## They've never used it? Fine
+
+<p align="center">
+  <img src="docs/media/readme/claim.webp" alt="What the other person sees: an envelope for @jamie, and the same envelope open with 2,000 pennies in it" width="100%" />
+</p>
+
+Jamie gets a link to an envelope. They log in with that same username, make a passkey with their face or finger, and the money lands.
+
+Until then it never leaves **your own** account. Nobody holds it for you, us included. Changed your mind? Call it back. After 7 days it comes home by itself.
+
+## And then it's their account too
+
+<p align="center">
+  <img src="docs/media/readme/keep.webp" alt="The app: savings with a goal, and the people you pay" width="100%" />
+</p>
+
+- **Ask and split.** Pick who was at dinner, and everybody is asked for their share.
+- **A link of your own.** Anybody who opens it can pay you.
+- **Every month.** The rent goes by itself, until you stop it.
+- **Savings.** Goals, round-ups, a share of what comes in. It can earn interest, if you want that.
+- **Say what it was for.** Hold a button and talk. It keeps the books.
+- **From a chat, or a post.** "send maya $20 for dinner" on Telegram or iMessage. "@heypocketpenny tip @leo" on X.
+- **One penny is enough.** Everything is counted in pennies, and 100 of them are a dollar.
+
+## Who can move your money
+
+| | What it takes |
+|---|---|
+| Look at it, and be paid | Your login: Google, X, Discord or GitHub |
+| Send up to $50 a day | Your PIN |
+| Send more, take it out, change a limit | Your passkey: your face or your finger |
+| Us | Never more than your daily limit. The network keeps that limit, not our server |
+
+## Try it
+
+**With real money:** [open Pocketpenny](https://pennywiseapp.up.railway.app). Anybody can sign up, no invitation needed. You put money in as dollars (USDC) or XLM on Stellar. It is an early app that nobody outside has checked, so start with a dollar.
+
+**With play money:** run it yourself, with one command.
 
 ## How to run
 
-You need Node 22.18 or newer.
+This is the app with play money, for looking around. You need Node 22.18 or newer. No keys, no settings, no account anywhere.
 
 ```bash
 npm install && npm run demo
 ```
 
-`demo` builds it and starts it. Later, `npm start` is enough.
+Open http://localhost:5210 in Chrome or Safari, on something with Touch ID, Face ID or a passkey. Then:
 
-That is practice: real accounts and real transactions, on Stellar's test network, where money is free. No keys and no settings are needed. The first start takes about a minute, because it puts up the desk that sells practice euros.
+1. Log in with **any** email address. The six-number code is printed in the terminal.
+2. Make a card, pick a PIN, and take the 2,000 practice pennies.
+3. Send some to another email address, and open the link it gives you in another browser. That is the other person.
 
-Open http://localhost:5210 in Chrome or Safari, on a computer or phone that has Touch ID, Face ID or a passkey. Press Open Pocketpenny, log in with an email address, make a card, pick a PIN, and take the practice money it offers. Any address will do.
+These are real accounts and real transactions, on Stellar's test network. The first start takes about a minute.
 
-Then send some to an email address, and open the link it gives you in another browser. On your own machine the six-number code for an email is printed in the terminal, so there is nothing to set up. Logging in with X, Discord, Google and the others is on once each has its two keys. `.env.example` says where they come from.
-
-No Touch ID, Face ID or passkey at hand? Or no second person? Then made-up people do all of it for you, with somebody trying to break in:
+No passkey at hand, or nobody to pay? Made-up people do all of it, with somebody trying to break in:
 
 ```bash
-npm run people    # about six minutes. Needs the build, and prints what held and what did not
-npm test          # 552 tests: what it understands, limits, repeats, bad networks, restarts
+npm run people    # about six minutes, and it prints what held
+npm test          # 553 tests
 ```
-
-The contracts have tests of their own (`cd contracts && cargo test`). The market contract also has some that run it against a copy of the real network (`cd contracts/market-fork && cargo test`).
-
-The first run fetches five font files from Fontshare, because their licence does not let us keep them here. Without a connection it still works, in your system's letters.
 
 ## How it works
 
-- **Money for somebody who is not here yet stays in the sender's own account.** It is set aside, so it cannot be spent twice, and nobody else holds it. The sender can call it back until it is claimed. After 7 days it comes back by itself.
-- **A link opens nothing by itself.** Only whoever shows that the username is theirs can claim: on that app's own sign-in page, by a code to their email, or by writing to our bot on Telegram.
-- **You log in with an account you have already, on any device.** Google, X, Discord, GitHub or a code by email. That opens your account, for looking and for being paid. Connect more than one, and each of them is a way in.
-- **Your PIN sends money, up to your daily limit.** Six numbers, on any device you are logged in on. Wrong five times and it is off, for every device, until you show your passkey and pick another. We keep it scrambled with a secret of ours, and never write it anywhere else.
-- **Your passkey owns the account.** It is a smart account on Stellar. The key is made on your phone or laptop and never leaves your own devices. It is asked for above the limit, to take money out, and to change your limit, your PIN or your logins. Up to five devices can have one of their own. Somebody who takes over your X sees your balance and moves nothing.
-- **Every key lost is not everything lost.** Your PIN goes on working up to the limit. Lost that too? You say so, all your devices are told, and any of them can stop it. After 3 days logging in is enough to send up to your daily limit, and nothing above it. The network keeps that limit, so we could not do more for you if we wanted to.
-- **A plain yes covers up to $50 a day, in dollars.** Our server's key can move that much and no more. A payment that arrives as euros always takes your face. The network enforces it, not our server. You can move the limit with your face. Above it, you approve each payment with your face.
-- **It says it back first.** Nothing moves until you hold the button, or say yes, to exactly what it read back.
-- **Never twice.** Each approval carries a number made from the payment, and the network accepts it once. Stop the server in the middle of a payment, and the next one finishes it, once.
-- **Ask, and split.** Ask a friend for $30, or pick who was at dinner and everybody is asked for their share. You can only ask somebody who has already said who you are to them. Everybody else gets a link.
-- **A link of your own.** Anybody who opens it, or points a camera at its code, can pay you. Somebody new makes an account on the way and pays right after. Such a page never vouches for a name: it says "That's what they call themselves."
-- **Every week or every month.** $20 to Ada for the wifi, every month: it goes now and then by itself, inside the daily limit the network keeps, until you stop it. A payment that cannot go says why.
-- **Savings.** Money you put away is out of what you can spend. Give it goals with a name and a target, and let it fill by itself: round up every payment, the same amount every week or month, or a share of whatever comes in. Until it earns, it never leaves your account: what is saved is a line in our file, not a place.
-- **Savings that earn, if you want that.** One approval with your passkey lends them out in [Blend](https://blend.capital), a lending market on Stellar, to people who borrow dollars there and pay for it. The loan is in the name of your account, not ours, and only your key brings it back. The app shows what it pays today, says that this moves, and says that it is not insured. $500 per person at most for now.
-- **Any coin that comes in gets used.** People pay in dollars here. If the network's own coin, XLM, lands in somebody's account, the app says so the next time they open it and what it is worth. One press swaps it on Stellar's open market, for what they were shown less 1% at the most, or nothing happens. Their dollars are there a few seconds later. A login alone cannot do it: the device has to have shown their key or their PIN before.
-- **Pennies.** Everything is counted in them, with a sign of their own, and 100 of them are a dollar. A plain number is pennies everywhere: in the app, a chat, a post. "$2" and "0.02" are dollars. One is the least you can send. What enters and leaves Pocketpenny, and the limits, stay in dollars.
-- **A usual tip.** "tip maya" needs no amount. It sends the one you picked, or the small one you send most, or 10 pennies.
-- **It tells you when something comes**, if you want: a payment, somebody asking, a repeat that went or could not.
-- **Say what it was for.** After a payment you can hold a button and talk. The words, the sound and a label hang on your side of the payment, and only you can see or hear them. Activity adds them up and gives you a file for your books.
-- **Dollars become euros inside the payment**, in one transaction or not at all. On the real network `contracts/market` trades them on an open market and refuses a rate more than 1% under the public one.
-- **The same account in a chat.** A code from the app puts Telegram or iMessage on it, and "send maya $20 for dinner" works there too. In a Telegram group, reply to somebody with `/tip`, or `/pay 10`.
-- **A post that pays.** "@heypocketpenny tip @leo", or "send $5 to @leo", on X. The post is the order and the yes in one, so it is read far more strictly than a chat, it only counts from the X account its owner connected, and posts can send $20 a day until they pick another amount or turn it off. Penny answers under it, and never says there how much somebody has.
+```mermaid
+flowchart LR
+  You["The web app, a chat<br/>or a post on X"] --> Brain["Reads the words<br/>lib/brain"]
+  Brain --> Accounts["People, PINs, money that waits<br/>lib/accounts"]
+  Accounts --> Pay["The only part that knows Stellar<br/>lib/pay"]
+  Pay --> Yours["Your smart account<br/>owned by your passkey"]
+  Yours --> Limit{"Under the daily limit?"}
+  Limit -- yes --> Theirs["Their smart account"]
+  Limit -- no --> Face["Your face or finger"] --> Theirs
+```
 
-Texts are read by plain code in `lib/brain`. No model is involved. "actually make it 30", "yes but only 10", "send dad and sam 10 each" and "how much do i have left" all work.
+Everybody gets a smart account on Stellar with their own passkey as its only owner. Our server's key may send from it up to a daily limit that the network itself enforces. That one rule is what lets a claim at 3 in the morning go through while the sender sleeps, and it is also the most a break-in at our end could take from an account in a day. Nobody needs XLM: Pocketpenny pays the fees.
 
-| Folder | What is in it |
-|---|---|
-| `lib/brain` | Reads a text and decides. Knows nothing of networks, chats or pages |
-| `lib/pay` | The only place that knows Stellar |
-| `lib/accounts` | People, usernames, money that waits for one, passkeys, PINs, voice notes |
-| `lib/apps` | Logging in with another app, which also shows that a username is yours |
-| `lib/chat`, `lib/telegram`, `lib/imessage` | The chat apps. What they share is in `lib/chat` |
-| `lib/x` | Posts that pay: reading them, answering them, and Penny's own account there |
-| `app`, `components` | The pages |
-| `contracts` | The euro market, and the desk and the lending pool that practice uses instead of the real ones, which are ours. `shared` has the account, its limit and its key checkers, which are not, and the tests that try to break them |
+More: [how each part works](docs/HOW-IT-WORKS.md) · [every screen](docs/FLOW.md) · [why it is built this way](docs/DECISIONS.md) · [how it looks](docs/ART.md)
 
-How the web app goes, screen by screen: `FLOW.md`. Why each part is the way it is, and what was tried: `DECISIONS.md`.
+## See it on the ledger
 
-## Real money
-
-The same code, built with `NEXT_PUBLIC_MONEY=real`, runs on the real network. Nothing of ours has to be put up first, so it opens with 13 XLM. Everything but the euro market is the same as in practice. Paying somebody in euros is off until `NEXT_PUBLIC_EUROS=yes`, because that market costs about 18 XLM to put up.
-
-**It is online with real money since 26 December 2026.** That evening the first account was opened and [the first $2 came in](https://stellar.expert/explorer/public/tx/77596431c252bafc72fd8cd42595ec8fae1507fe297ad3c34b6d06201bd9313d). On 27 December [$1 of it went into savings](https://stellar.expert/explorer/public/tx/bfd010665862522f9ae4c5cde7db7ef6499f9a1973bd349d5acc3da54ea6eaee), on Blend, and the first post on X was paid by [Penny's answer to it](https://x.com/heypocketpenny/status/2137040374422278570): 10 pennies wait there for somebody who has not come in yet. So nobody has received money from somebody else with it yet. To look around, run the practice version above: the real one lets in who is invited, or who has money waiting. The market trade was tried on a copy of the real network's state and in a dry run on the real network. Nobody outside has checked the contracts.
-
-## Check it on the network
-
-On the real one:
+On the real network:
 
 | What | Where |
 |---|---|
@@ -92,7 +119,7 @@ On the real one:
 | The daily limit every account has, by OpenZeppelin | [`CDB2CVES…CY3UG`](https://stellar.expert/explorer/public/contract/CDB2CVES2QMAL73US4EEAM43B4V3MBEP4K6I2UM7XZ25O4GGQE5CY3UG) |
 | The passkey checker, by OpenZeppelin | [`CB7HENHJ…Q5YR`](https://stellar.expert/explorer/public/contract/CB7HENHJ7NF34I5FFXQK7D5I3WWQRGB5O5XO77D3NXMT7LM7LOKRQ5YR) |
 
-On the test network, from one run of `npm run people` on 25 December. Everybody in it is made up:
+On the test network, between made-up people, from `npm run people`:
 
 | What | Where |
 |---|---|
@@ -100,63 +127,96 @@ On the test network, from one run of `npm run people` on 25 December. Everybody 
 | "send ben 10 for dinner", then "yes". $10 leaves Ada, €9.33 reaches Ben | [`e3877346…dc95`](https://stellar.expert/explorer/testnet/tx/e3877346f8ae309e8be2c1d651d0cba1720ac67da20265ac94694b43a743dc95) |
 | $8 more, over Ada's limit for the day, approved with her passkey | [`5b840364…07a4`](https://stellar.expert/explorer/testnet/tx/5b840364839b58e165dd5cdf8bd1294337abe24873daa05e72b5ba2f1b2007a4) |
 | $3, with the server stopped in the middle. The next one finished it, once | [`9f2b0c2d…2d47`](https://stellar.expert/explorer/testnet/tx/9f2b0c2d6400464a78995f51b0df9b83a48ed742a3bf5ce5441ef2d16baa2d47) |
-| A yes that would pass $50 in a day, refused by the network. From the first prototype, 23 December | [`e2bc22f5…37f0`](https://stellar.expert/explorer/testnet/tx/e2bc22f5f0f9a3cd422ff924d550e38d3d35aba2ce4d7f0cde833d752a6837f0) |
-| Our own key tries to raise a limit. Refused. Same prototype | [`22bdeefe…64f1`](https://stellar.expert/explorer/testnet/tx/22bdeefe9a252050cb9b225a813ea387e12f2aba27d16f38eb8faf695dfb64f1) |
+| A yes that would pass $50 in a day, refused by the network | [`e2bc22f5…37f0`](https://stellar.expert/explorer/testnet/tx/e2bc22f5f0f9a3cd422ff924d550e38d3d35aba2ce4d7f0cde833d752a6837f0) |
+| Our own key tries to raise a limit. Refused | [`22bdeefe…64f1`](https://stellar.expert/explorer/testnet/tx/22bdeefe9a252050cb9b225a813ea387e12f2aba27d16f38eb8faf695dfb64f1) |
 | The contract that trades dollars for euros in those payments | [`CC57G2OF…SS2F`](https://stellar.expert/explorer/testnet/contract/CC57G2OFVLG7QDIIREMR24YI54HEAEZ6AJEYMHI2MTCGJQTWW3Z3SS2F) |
 
-## What is not done
+## What isn't finished
 
-- **Claiming was only tested against pretend sign-in pages and a pretend mailbox**, for X, Discord, GitHub, Google and email. Logging in with the real Google, and connecting a real X, work. Twitch and Reddit are written and were only tested in code.
-- **Usernames on WhatsApp, Instagram, TikTok, Snapchat, iMessage and Messenger are shown and cannot be paid yet.** Each needs a way for its people to show that a username is theirs.
-- The Telegram bot answers in the real Telegram. **Claiming and paying there, groups included, were only tested against a pretend Telegram.**
-- **iMessage is connected to the real Sendblue**, who carries the texts. Paying there was only tested against a pretend one.
-- **Paying with a post works on the real X since 27 December**, for money that waits. Everything else about it was tested against a pretend X. She cannot see posts of people whose account is protected.
-- **Notifications were never sent to a real phone.** What goes into them, and who gets them, is tested in code. An iPhone only allows them for a site that is on its home screen.
-- **Bank transfer, card, Apple Pay and Google Pay are on the Add money page as "Coming soon", and nothing is behind them yet** but a button to be told. Each needs a company and a licensed partner. Today money comes in from a crypto wallet, and goes out to one.
-- **Swapping a coin was tested with money on the test network**, and on the real one only its price was read. Mail about a coin that came in is written, and goes out once the app has an address of its own to send from. Until then the app and its notifications say it.
-- **Earning was tested with money on the test network, against a pool of our own** that answers the way Blend does. On the real network one deposit was made. Taking it out again was only simulated. Somebody's dollars come back only as far as the pool has free ones: when nearly all of them are borrowed, they wait. The pool we use is the newer copy of the one that was audited.
-- **Rounding up, saving every week and saving a share put money away by themselves. Making it earn does not**: that takes the key each time.
-- **The PIN stops at our server.** The network knows the daily limit and not the PIN. Whoever breaks into our server gets past it, up to that limit for each person.
-- Whoever has your login can turn your PIN off with five wrong tries. They cannot pay. You need your key to pick another.
-- Passkeys work with Touch ID on a Mac, and were otherwise tested with keys made in code, not yet with a face on a phone. Voice notes were tested with a pretend microphone.
-- In practice, euros are a coin of our own, sold by a desk of our own, because almost nobody sells euros on the test network.
-- Paying starts from dollars. Euros can be kept or taken out, not sent on.
-- For the seconds it takes to carry money in, it is at an address whose key our server has.
-- **Without any passkey only the daily limit goes out**: with your PIN at once, without it 3 days after saying so. An account like that cannot get a new key. Its owner sends what is in it to a new account, a day at a time. Somebody who has your login, and whose warning you miss for those 3 days, could do the same.
-- Telegram's own login is written and was only tested in code. Until it has its keys, Telegram shows that a username is yours, and does not log you in.
-- The privacy page and the terms were written from what the code does. **No lawyer has read them.** Getting a copy of your data, or having it deleted, is done by hand.
-- The public euro price it checks against is paid for until 27 January 2027. If nobody renews it, euros stop and dollars go on.
+- **Nobody has received real money from somebody else with it yet.** The first 10 pennies, sent by [a post on X](https://x.com/heypocketpenny/status/2137040374422278570), are waiting for somebody to come in.
+- Real logins with Google and X work. Claiming with a username was only tested against pretend sign-in pages.
+- WhatsApp, Instagram, TikTok, Snapchat, iMessage and Messenger names are shown, and cannot be paid yet.
+- Bank transfer, card, Apple Pay and Google Pay say "Coming soon". Money comes in from a crypto wallet, and goes out to one.
+- Passkeys were tried with Touch ID on a Mac, not yet with a face on a phone.
+- Paying in Telegram and iMessage was only tested against pretend ones.
+- Paying somebody in euros works on the test network, and is off with real money.
+- Nobody outside has checked the contracts, and no lawyer has read the terms.
 
-## What can go wrong with usernames
-
-- **Usernames change hands.** We keep the number an app has for a person, and on Telegram we ask again before anybody pays by username. The other apps do not let us ask, so there a username counts for 30 days after it was shown. If it passes to somebody else inside those days, a payment can still go to the one who had it before.
-- **Money that waits, or a pay-me link, lets somebody in without an invitation.** With real money those are the only ways in besides one, and a link lets in five at most. There can be 25 people in all.
-- **A name can be picked to look like somebody you know.** So a name somebody gave themselves takes no payments until you say who they are to you. Paid by username, you read the username back and not their name.
-
-## Put it online
-
-One server that stays on, with a disk. The `Dockerfile` builds and starts it, and `/api/health` says whether it is up. Never run two copies. Add a volume, set `PENNYWISE_SEED`, `NEXT_PUBLIC_MONEY` and `NEXT_PUBLIC_SITE_URL`, and deploy. Then look at it from outside:
-
-```bash
-npm run check -- https://your-address
-```
-
-## What existed before the hackathon
-
-- Nothing you see. The front page, the people on it, the web app, the chats, claiming, the payments and the contracts were made during the hackathon.
-- The first versions of the front page, in this history until 25 December, had a bridge and a van adapted from Plinth, a site by the same maker from July 2026. They are gone.
-- The account, the spending limit and the two key checkers are OpenZeppelin's, unchanged. The Stellar Development Foundation put them on the network for anybody to use, and we use those.
+The whole list: [docs/STATUS.md](docs/STATUS.md).
 
 ## Licence
 
-The code is under the GNU AGPL, version 3: `LICENSE`. Use it, change it, run it, and share your changes the same way. The name Pocketpenny, Penny herself, the drawings and the photos are not part of that.
+The code is under the [GNU AGPL, version 3](LICENSE). The name Pocketpenny, Penny herself, the drawings and the photos are not part of that. The people in the photos do not exist: they are AI-generated. [Who made what else](docs/CREDITS.md), and what existed before the hackathon: nothing you see.
 
-## Credits
+Built for Stellar Hacks: Full Orbit, from 23 December 2026.
 
-- **The people in the photos do not exist.** They, the pigeon, the hand and the keys are AI-generated, then cut out by us. 
-- The coins with arms and legs, everything they wear and the blue line are drawn in code, here. So are the ink drawings in the app, by a pen of our own in `scripts/ink.mjs`: `node scripts/ink.mjs` draws them again.
-- The small 3D things on labels are from Microsoft's [Fluent Emoji](https://github.com/microsoft/fluentui-emoji), MIT.
-- The app marks are from [Simple Icons](https://simpleicons.org), CC0. The marks belong to their owners, and only show where a username is from. None of those companies has anything to do with Pocketpenny.
-- Satoshi by Indian Type Foundry, under the [ITF Free Font License](https://www.fontshare.com/licenses/itf-ffl). Its files are not in this repository: `npm run fonts` gets them from Fontshare.
-- Rubik and JetBrains Mono, under the SIL Open Font License. Icons from Phosphor, MIT. The wheel glides with [Lenis](https://github.com/darkroomengineering/lenis), MIT. The squares that a camera reads are worked out by [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT.
-- Those licences, and OpenZeppelin's, are in `licenses/`.
+---
+
+## For agents
+
+Everything below is for a coding agent, or for somebody checking this with one.
+
+**Facts**
+
+| Key | Value |
+|---|---|
+| What | Web app that sends USDC on Stellar to a social username. The recipient claims by proving the username through OAuth or an emailed code |
+| Live | https://pennywiseapp.up.railway.app (Stellar mainnet, open sign-up) |
+| Stack | Next.js 15, React 19, TypeScript, Tailwind 3, SQLite through `node:sqlite`, Rust and Soroban contracts. One Node process, no queue, no other service |
+| Needs | Node >= 22.18. Rust only for `contracts/` |
+| Default mode | Testnet, no environment variables, port 5210, anybody may sign up |
+| Mainnet mode | `NEXT_PUBLIC_MONEY=real` at build time |
+| State | `pennywise.db` and `.pennywise-seed` in the repository folder, or in `PENNYWISE_DATA`. Delete both for a clean start |
+| Every variable | [`.env.example`](.env.example). All are optional on testnet |
+
+**Verify, in this order**
+
+| Command | Takes | Expect |
+|---|---|---|
+| `npm install` | under a minute | no errors, 0 known vulnerabilities |
+| `npm run typecheck` | seconds | no output |
+| `npm test` | about a minute | 553 pass, 0 fail. No network needed |
+| `npm run build` | 1 to 4 minutes | ends with the route table |
+| `npm run people` | about 6 minutes | needs the build and a connection. Starts its own server on 5214, opens accounts on testnet, pays, claims, attacks. Ends with `All of it held` |
+| `npm start`, then `npm run check -- http://localhost:5210` | seconds | ends with `All good` |
+| `cd contracts && cargo test` | minutes, the first time | all pass |
+
+**Where things are**
+
+| Path | What is in it | Start reading at |
+|---|---|---|
+| `lib/brain` | Turns a text into a payment or a question. Pure, no I/O, no model | `brain.ts` |
+| `lib/accounts` | Members, usernames, held money, PINs, savings, repeats, what a login may do | `members.ts`, `accounts.ts`, `gate.ts` |
+| `lib/pay` | The only code that knows Stellar: opening accounts, signing, sending, never twice | `house.ts`, `send.ts`, `once.ts` |
+| `lib/apps` | OAuth logins and email codes, which also prove a username | `signin.ts` |
+| `lib/telegram`, `lib/imessage`, `lib/x` | The chat apps, and posts that pay. What chats share is in `lib/chat` | `bot.ts` in each |
+| `app/api/account/route.ts` | The one endpoint the app talks to. Its messages are typed in `lib/app/types.ts` | |
+| `app`, `components` | Pages and interface | `components/app/Home.tsx` |
+| `contracts/market` | Ours: USDC to EURC inside a payment, with a price floor | `src/lib.rs` |
+| `contracts/shared` | OpenZeppelin's smart account, spending limit and verifiers, unchanged, and our tests that attack them | |
+| `contracts/desk`, `contracts/pool` | Testnet stand-ins for a euro market and for Blend | |
+
+**What always holds**
+
+1. A payment carries a number derived from its id, and the network accepts that number once. Restarting in the middle never pays twice: `lib/pay/once.ts`, `once.test.ts`.
+2. The server's key can move at most the account's daily limit, enforced on the ledger by OpenZeppelin's spending limit policy. It cannot raise it.
+3. Money set aside for a username stays in the sender's account until the claim. There is no pooled balance and no escrow.
+4. A link proves nothing. A claim needs a proven username: `lib/accounts/usernames.ts`.
+5. In the app and in chats, a payment is only sent after a yes to the exact text that was read back. A post on X is the order and the yes in one, and has a daily limit of its own.
+6. `lib/pay/network.main.json`, the files in `contracts/wasm`, the salts in `lib/pay/network.ts` and the key labels passed to `keypair()` never change. Live accounts were opened with them, and the server refuses to start if they differ.
+
+**Easy to trip over**
+
+- Amounts are whole cents everywhere in the code, and one cent is one penny. In a chat or a post, "5" means 5 pennies and "$5" means 500.
+- In practice, euros come from `contracts/desk`, and savings earn in `contracts/pool`. On mainnet they are Aquarius and Blend.
+- "The house" is the account that pays every fee. "A door" is the address somebody's money comes in at. "Practice" is testnet.
+- Run one server for each `pennywise.db`. A second one on the same file stops.
+
+**If you change it**
+
+- Run `npm run typecheck && npm test`, then `npm run build && npm run people`. The last one is the one that counts.
+- Only `lib/pay` imports the Stellar SDK, and only `lib/keep.ts` opens the database. `lib/brain` stays pure: no model decides about money.
+- What a login, a PIN or a passkey may do is one list, in `lib/accounts/gate.ts`. An action that is not on it takes the passkey.
+- A new saved field is optional, so that what is already in somebody's file still opens.
+- Tests sit beside what they test, and use made-up people from `lib/accounts/pretend.ts`.
+- Words people read are short, the way you would say them to a friend. How it looks: [docs/ART.md](docs/ART.md).

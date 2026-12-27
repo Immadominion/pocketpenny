@@ -1,5 +1,5 @@
 # Built in /srv/pennywise on purpose. Built in /app, as hosts like to do, the pages came out without
-# the main stylesheet. Our own app folder is probably why (DECISIONS.md, 9). npm run check looks for it.
+# the main stylesheet. Our own app folder is probably why (docs/DECISIONS.md, 9). npm run check looks for it.
 FROM node:24-slim
 WORKDIR /srv/pennywise
 COPY package.json package-lock.json ./

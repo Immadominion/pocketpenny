@@ -1,4 +1,4 @@
-/* What the page and the server say to each other. The rules for it are in FLOW.md. */
+/* What the page and the server say to each other. The rules for it are in docs/FLOW.md. */
 
 import type { Handle, AppId } from "../handles.ts";
 import type { GoalThing, Look, Tag } from "../looks.ts";

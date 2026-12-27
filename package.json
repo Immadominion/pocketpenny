@@ -3,7 +3,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
-  "description": "A contact you text to send money.",
+  "description": "If you know their @, you can pay them.",
   "scripts": {
     "fonts": "node scripts/fonts.mjs",
     "predev": "node scripts/fonts.mjs --if-you-can",
