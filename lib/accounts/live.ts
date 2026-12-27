@@ -17,10 +17,10 @@ import { createVoices, type Voices } from "./voice.ts";
 const store = globalThis as typeof globalThis & { __accounts?: Accounts; __members?: Members; __voices?: Voices };
 export const accounts = () => (store.__accounts ??= createAccounts({ sendOnYes, begun, carryOn, challengeFor, passkeyFrom, openFor, market: marketNow }, keep()));
 
-/** How many people there may be while Pocketpenny is new. */
-const MOST = Number(process.env.PENNYWISE_MOST_PEOPLE) || 25;
-/** Whether anybody may come in. For practice, yes, unless this says "no". With real money it takes an invitation, or money that waits for them, until this says "yes". */
-export const OPEN = REAL ? process.env.PENNYWISE_OPEN?.trim() === "yes" : process.env.PENNYWISE_OPEN?.trim() !== "no";
+/** How many people there may be. Every account costs the house a little, so with real money that runs out first. */
+const MOST = Number(process.env.PENNYWISE_MOST_PEOPLE) || 1_000;
+/** Anybody may come in, unless this says "no". Then it takes an invitation, or money that waits for them. */
+export const OPEN = process.env.PENNYWISE_OPEN?.trim() !== "no";
 /** The most one person can be sent at once: what the rate is asked for, and what anyone should trust to something this new. */
 const AT_ONCE = 20_000;
 /** We pay a fee for each payment, a penny as much as a hundred dollars. This is far more than anybody sends to friends, and far less than it takes to empty the house. */

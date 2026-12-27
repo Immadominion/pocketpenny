@@ -103,7 +103,7 @@ export const LOST_DAYS = 3;
 export const PIN_LASTS = 10 * 60_000;
 const MOST_KEYS = 5;
 const OPEN_INVITES = 10;
-/** Every account costs us something and takes a place, so one person can only bring in so many. */
+/** Every account costs us something and takes a place. Where it is not open to anybody, one person can only bring in so many. */
 const BRINGS = 5;
 /** Anybody can leave money at a door, and carrying it in costs us a fee. After this many in a day, the rest waits for an hour. */
 const CARRIES = 20;
@@ -272,7 +272,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     return anew;
   }
 
-  const mayBring = (s: Member) => !!s.me.first || (s.me.brought ?? 0) < BRINGS;
+  const mayBring = (s: Member) => !!rules.open || !!s.me.first || (s.me.brought ?? 0) < BRINGS;
   /** A link for being paid may be anywhere, so it only ever lets a few in, whoever it belongs to. */
   const mayBringByLink = (s: Member) => mayBring(s) && (s.me.byLink ?? 0) < BRINGS;
   /** `anew` is for somebody without an account, who takes a place. */

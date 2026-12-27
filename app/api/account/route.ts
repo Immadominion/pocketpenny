@@ -7,7 +7,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { isBusy, WAYS, type Member } from "@/lib/accounts/accounts";
-import { asker, fromHere, heldBy, hold, tooMany } from "@/lib/accounts/browser";
+import { asker, fromHere, heldBy, hold, tooMany, tooManyNew } from "@/lib/accounts/browser";
 import { gate } from "@/lib/accounts/gate";
 import { accounts, beginBy, members, voices } from "@/lib/accounts/live";
 import { isNo, type Guest } from "@/lib/accounts/members";
@@ -118,6 +118,7 @@ async function atTheDoor(req: NextRequest, body: Body) {
     if (REAL && new URL(origin).host !== new URL(SITE_URL).host) return no(403, "not from here");
     const name = str(body.name, 40), code = str(body.from, 60), slip = str(body.slip, 200);
     if (!credentialId || !publicKey || !name || !slip) return no(400, "not understood");
+    if (tooManyNew(req)) throw new No("A lot of people came in from where you are today. Try again tomorrow.");
     const made = m.comeIn({ code, ticket: heldBy(req, "in"), link: linkTicket(req), ask: askIn(req), name, look: body.look, coin: wants(body.coin), credentialId, publicKey, slip, origin, answer: signed(body.answer) });
     const res = answer(req, made, {}, { key: m.letIn(made, credentialId) });
     // it did its work

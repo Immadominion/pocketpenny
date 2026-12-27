@@ -379,6 +379,16 @@ test("one person brings in five, and the one who opened Pocketpenny as many as t
   assert.equal(theirs.length, 5, "somebody who is in already takes no place");
 });
 
+test("where anybody may come in, nobody runs out of friends to bring, and a used invitation keeps nobody out", async () => {
+  const p = pretend({ most: 30, open: true }), ada = join(p, p.m.first(), "Ada"), ben = join(p, p.m.invite(ada, "Ben").code, "Ben");
+  const names = ["Cyril", "Deborah", "Efua", "Farouk", "Gwen", "Hana", "Ines"], codes = names.map((n) => p.m.invite(ben, n).code);
+  codes.forEach((code, i) => join(p, code, names[i]));
+  assert.equal(p.m.view(ben).me.people.length, 8, "seven of them, and Ada");
+  const zoe = join(p, codes[0], "Zoe");
+  assert.equal(p.m.view(zoe).me.people.length, 0, "in, and nobody's friend yet");
+  assert.equal(p.m.guest({}).open, true);
+});
+
 test("the daily limit changes on the network first, up or down, and only by passkey", async (c) => {
   c.mock.method(console, "warn", () => {});
   let lost: "before" | "after" | undefined;

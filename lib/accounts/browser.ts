@@ -30,6 +30,12 @@ export function tooMany(req: NextRequest): boolean {
   const who = whoIsAsking(req.headers);
   return who ? known(who) : unknown("");
 }
+const newcomers = often(30, 86_400_000);
+/** Every account costs us something, so one address opens so many a day. A phone company can have a lot of people behind one. */
+export function tooManyNew(req: NextRequest): boolean {
+  const who = whoIsAsking(req.headers);
+  return !!who && newcomers(who);
+}
 export const asker = (req: NextRequest) => whoIsAsking(req.headers) ?? "";
 
 /** Only our own page may speak for somebody. A page somewhere else cannot set either of these host headers. */

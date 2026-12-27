@@ -7,7 +7,7 @@ export const metadata: Metadata = { title, description, openGraph: { url: "./", 
 
 const PARTS: Part[] = [
   { h: "What this is", says: [
-    <>{SITE_NAME} is an early app, run by one person: <Joel />. You get in by invitation, or with money somebody sent you.</>,
+    <>{SITE_NAME} is an early app, run by one person: <Joel />. Anybody can open an account, for as long as there is room.</>,
     "It is not a bank. No government scheme covers what you keep here.",
   ] },
   { h: "Your money", says: [
