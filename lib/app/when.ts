@@ -17,4 +17,6 @@ export function left(until: number, now = Date.now()) {
 }
 export const monthOf = (at: number) => new Date(at).toLocaleDateString([], { month: "long", ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
 /** "1 Jan": the day something is for. */
+/** The day by its whole name, in a sentence. */
+export const longDayOf = (at: number) => new Date(at).toLocaleDateString([], { day: "numeric", month: "long" });
 export const dayOf = (at: number) => new Date(at).toLocaleDateString([], { day: "numeric", month: "short" });

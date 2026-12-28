@@ -61,14 +61,16 @@ export type View = {
   /** money of another kind came in, and what it comes to in dollars. They swap it before they can spend it */
   swap?: { much: string; cents: Cents };
   /** the bot's name, when we are on Telegram, and our number when we are on iMessage */
-  telegram?: string; imessage?: string; /** what Penny is called on X, while posts can pay */ x?: string; /** for whoever runs this: her account there */ penny?: { name?: string; lost?: true }; email?: MailWays; invitation?: { from?: string; spent?: true };
+  telegram?: string; imessage?: string; /** what Penny is called on X, while posts can pay */ x?: string; /** for whoever runs this: her account there */ penny?: { name?: string; lost?: true };
+  /** nobody new fits just now */ full?: true; /** for whoever runs this: how many more fit, how many found it full, and where to send more */ seats?: { left: number; missed: number; fill: string };
+  email?: MailWays; invitation?: { from?: string; spent?: true };
   /** the username that the link they came by says is theirs */
   offered?: Handle;
 };
 /** What a page may know that nobody is signed in on. */
 export type Guest = {
   invited: boolean; from?: string; spent?: boolean; closed?: boolean; /** only for a few seconds, while the server starts */ soon?: true; open: boolean; apps: AppId[]; doors: AppId[]; telegram?: string; email?: MailWays;
-  /** they logged in, and no account is theirs yet */ login?: Handle; /** the usernames that are theirs, from logging in and from our bot */ proved: Handle[]; here?: string; claim?: Claim; asked?: AskLink; waiting: { from: string; look: Look; by?: Handle; cents: Cents; note?: string }[];
+  /** they logged in, and no account is theirs yet */ login?: Handle; /** the usernames that are theirs, from logging in and from our bot */ proved: Handle[]; here?: string; claim?: Claim; asked?: AskLink; waiting: { from: string; look: Look; by?: Handle; cents: Cents; note?: string; until?: number }[];
 };
 export type Invited = { code: string; name: string; until: number };
 export type Code = { code: string; until: number };

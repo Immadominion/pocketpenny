@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppMark } from "@/components/app/AppMark";
-import { ComeIn, LogIn, Prove } from "@/components/app/Enter";
+import { ComeIn, Full, LogIn, Prove, isFull } from "@/components/app/Enter";
 import { KeySheet } from "@/components/app/Key";
 import { PinSheet } from "@/components/app/Pin";
 import { Amount, P } from "@/components/app/Money";
@@ -90,6 +90,7 @@ function Envelope() {
                       <p className="small-print">{guest!.login ? `You logged in as ${shown(guest!.login)}. This one is for ${shown(shownOn.to)}.` : "That's how we know it's you."}</p>
                     </div>
                   ) : guest!.here ? <div className="grid justify-items-center"><LogIn title="You have an account. Log in to it." /></div>
+                  : isFull(guest) && guest!.login ? <Full />
                   : <div className="enter grid justify-items-center gap-4 text-left" style={{ transitionDelay: "0.9s" }}>{guest!.login && <p className="text-center font-display text-[24px] font-semibold tracking-[-0.02em]">Last thing. Who&apos;s it going to?</p>}<ComeIn calm title="Now log in, so you can always get back to it" onIn={() => setMine(true)} /></div>}
               </div>
             </>

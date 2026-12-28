@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ComeIn, LogIn } from "@/components/app/Enter";
+import { ComeIn, Full, LogIn, isFull } from "@/components/app/Enter";
 import { KeySheet } from "@/components/app/Key";
 import { Amount, P, RATE } from "@/components/app/Money";
 import { PennywiseProvider, startTour, useHere } from "@/components/app/Provider";
@@ -61,7 +61,7 @@ function Slip() {
                 </div>
               </div>
               {ask.mine ? home : card ? (
-                <div className="enter mt-9 w-full max-w-[440px] shrink-0 text-left lg:mt-0">{can ? <ComeIn at="app" title={`Log in to pay ${ask.from}`} leave={payAsk.set} onIn={() => {}} /> : <LogIn at="app" leave={payAsk.set} />}</div>
+                <div className="enter mt-9 w-full max-w-[440px] shrink-0 text-left lg:mt-0">{can ? <ComeIn at="app" title={`Log in to pay ${ask.from}`} leave={payAsk.set} onIn={() => {}} /> : isFull(guest) ? <Full at="app" leave={payAsk.set} /> : <LogIn at="app" leave={payAsk.set} />}</div>
               ) : (
                 <div className="mt-8 grid justify-items-center gap-1">
                   {ask.paid && <p className="mb-3 text-[18px] font-bold">You paid this already.</p>}

@@ -14,6 +14,7 @@ const PARTS: Part[] = [
     "Your voice notes. They are locked, and played to nobody but you.",
     "Your PIN, scrambled so that nobody can read it, us included.",
     "If you text Penny, your phone number, locked. If you turn on notifications, where to send them.",
+    "If you log in and every seat is taken, that somebody did. Without your name, for 30 days.",
   ] },
   { h: "What we never get", says: [
     "Your face, your finger or your passkey. They stay with your device.",

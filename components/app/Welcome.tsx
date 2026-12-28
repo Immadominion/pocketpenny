@@ -8,7 +8,7 @@ import { shown } from "@/lib/handles";
 import type { Guest } from "@/lib/app/types";
 import { are, both } from "@/lib/money";
 import { SITE_NAME } from "@/lib/site";
-import { ComeIn, LogIn, NotYou } from "./Enter";
+import { ComeIn, Full, LogIn, NotYou, isFull } from "./Enter";
 import { Friends } from "./Friends";
 import { startTour, useHere } from "./Provider";
 
@@ -29,10 +29,10 @@ export function Welcome({ guest }: { guest: Guest }) {
             <p className="slap font-display street-said enter">{said || "Make your card"}</p>
             <ComeIn at="app" onNot={() => setAgain(true)} onIn={() => { startTour(paid ? "pay" : "money"); light(paid ? "pay" : "money"); }} />
           </>
-        ) : login ? (
+        ) : login && isFull(guest) ? <Full onNot={() => setAgain(true)} /> : login ? (
           <div className="card enter grid justify-items-center gap-3 px-6 pb-4 pt-9 text-center text-ink">
-            <p className="max-w-[16ch] text-balance font-display text-[34px] font-semibold leading-[1.04] tracking-[-0.02em]">{guest.soon ? "Just waking up" : guest.closed ? "Every seat is taken for now" : guest.spent ? "That invitation is used up" : "You need an invitation"}</p>
-            <p className="max-w-[32ch] text-[17px] leading-snug text-ink/60">{guest.soon ? "Give it a moment." : guest.closed ? "Come back in a while." : "Ask a friend who is here for one. Or have them send you a penny."}</p>
+            <p className="max-w-[16ch] text-balance font-display text-[34px] font-semibold leading-[1.04] tracking-[-0.02em]">{guest.soon ? "Just waking up" : guest.spent ? "That invitation is used up" : "You need an invitation"}</p>
+            <p className="max-w-[32ch] text-[17px] leading-snug text-ink/60">{guest.soon ? "Give it a moment." : "Ask a friend who is here for one. Or have them send you a penny."}</p>
             {!guest.soon && <NotYou login={login} onNot={() => setAgain(true)} />}
           </div>
         ) : <LogIn at="app" title={said || (guest.here && guest.proved[0] ? `${shown(guest.proved[0])} lives here already` : undefined)} />}

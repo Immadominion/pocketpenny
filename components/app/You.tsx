@@ -17,10 +17,11 @@ import { useFaceWord } from "./Enter";
 import { KeyNews, Keys } from "./Key";
 import { P, Sign } from "./Money";
 import { PinRow } from "./Pin";
+import { Seats } from "./Seats";
 import { useHere, useMine } from "./Provider";
 import { Much } from "./Send";
 import { COINS, Either } from "./Sheets";
-import { BellIcon, CaretLeftIcon, CaretRightIcon, DownloadIcon, FingerprintIcon, HandCoinsIcon, LinkIcon, LockIcon, SendIcon, SwapIcon } from "./icons";
+import { BellIcon, CaretLeftIcon, CaretRightIcon, DownloadIcon, FingerprintIcon, HandCoinsIcon, LinkIcon, LockIcon, SendIcon, SwapIcon, UsersIcon } from "./icons";
 import { useInstall, useTell } from "./useTell";
 
 /** One thing about them, and the page it opens. Its address is `/app/you#id`, so "back" goes back. */
@@ -64,6 +65,7 @@ function Mine() {
     ) },
     EUROS && { id: "coin", icon: <SwapIcon />, title: "When I'm paid", now: me.coin === "EUR" ? "Euros" : "Pennies", name: "When I'm paid, I get", words: "Friends send what they have, and you get this.", page: <Either label="What you get" all={COINS} value={me.coin} onPick={(coin) => void act({ do: "coin", coin })} /> },
     !!view.penny && { id: "penny", icon: <AppMark app="x" size={42} />, title: "Penny's own X", now: view.penny.lost ? "Connect it again" : view.penny.name ? `@${view.penny.name}` : "Not connected", wants: !view.penny.name || view.penny.lost, words: "Only you see this. Sign in on X as Penny first, not as yourself.", page: <PennysOwn {...view.penny} /> },
+    !!view.seats && { id: "seats", icon: <UsersIcon />, title: "Room for people", now: view.seats.left ? `${view.seats.left} more` : "Full", wants: view.seats.left <= 3, words: "Only you see this. Everybody who comes in costs a little XLM, and it comes from here.", page: <Seats {...view.seats} /> },
   ];
   const open = things.find((x): x is Thing => x && x.id === at), looks = at === "card";
   return (

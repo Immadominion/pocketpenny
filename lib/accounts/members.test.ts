@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inMemory } from "../keep.ts";
+import { NO_SEATS, seatsFor } from "../pay/seats.ts";
 import type { FaceAnswer, Order } from "../pay/send.ts";
 import { nameTrouble, tidyName } from "../brain/names.ts";
-import { answer, b64, done, HERE, join, last, login, phone, pretend, refused, says, sha, tick, two } from "./pretend.ts";
+import { answer, b64, comes, done, HERE, join, last, login, phone, pretend, refused, says, sha, tick, two } from "./pretend.ts";
 import { createQuestions } from "./passkey.ts";
 
 test("a passkey nobody can have is turned down at the door, and leaves nothing behind", () => {
@@ -185,9 +186,9 @@ test("somebody with an account takes an invitation, and either can end it", asyn
 test("there is room for only so many people", () => {
   const p = pretend(), ada = join(p, p.m.first(), "Ada");
   for (const n of ["Ben", "Cy", "Dee"]) join(p, p.m.invite(ada, n).code, n);
-  assert.throws(() => join(p, p.m.invite(ada, "Eve").code, "Eve"), refused(/full/));
-  const q = pretend({ house: { room: () => false } });
-  assert.throws(() => join(q, q.m.first(), "Ada"), refused(/full/));
+  assert.throws(() => join(p, p.m.invite(ada, "Eve").code, "Eve"), refused(/seat is taken/));
+  const q = pretend({ house: { room: () => NO_SEATS } });
+  assert.throws(() => join(q, q.m.first(), "Ada"), refused(/seat is taken/));
 });
 
 test("only the passkey of an account opens it on another phone", async () => {
@@ -528,4 +529,53 @@ test("after a restart everybody is still there, and an account that was being op
   const p = pretend({ keep }), again = p.m.byKey(word)!;
   await tick();
   assert.deepEqual([again.me.name, p.m.view(again).me.ready], ["Ada", true]);
+});
+
+test("a seat is taken from the moment somebody comes in, before their account is paid for", async () => {
+  let open!: () => void;
+  const until = new Promise<void>((r) => { open = r; });
+  const p = pretend({ open: true, most: 60, house: { room: () => seatsFor(7) }, money: { openFor: async (_owner, salt) => { await until; return { account: `C ${salt}`, salt }; } } });
+  comes(p, "Ada");
+  assert.equal(p.m.guest().closed, false);
+  comes(p, "Ben");
+  assert.equal(p.m.guest().closed, true);
+  assert.throws(() => comes(p, "Cy"), refused(/seat is taken/));
+  open();
+  await tick();
+  assert.equal(p.m.guest().closed, false);
+});
+
+test("whoever runs it hears when seats run out, once for each step, and sees how many found none", async () => {
+  let has = 200;
+  const p = pretend({ open: true, most: 1_000, house: { room: () => seatsFor(has) } }), ada = join(p, p.m.first(), "Ada"), ben = comes(p, "Ben"), told: string[] = [];
+  await tick();
+  p.accounts.whenNews((s, n) => { assert.equal(s, ada); told.push(n.title); });
+  const at = (left: number) => { has = left; p.m.fewLeft(); p.m.fewLeft(); };
+  at(200); at(23); at(21); at(5); at(3);
+  assert.deepEqual(told, ["Room for 10 more people", "Room for 1 more person", "Pocketpenny is full"]);
+  // more came, and it runs out again
+  at(200); at(3);
+  assert.deepEqual(told.slice(3), ["Pocketpenny is full"]);
+  const ticket = p.m.names.ticket({ app: "x", name: "eve_test", uid: "1" });
+  for (let i = 0; i < 3; i++) p.m.guest({ ticket });
+  p.m.guest();
+  assert.deepEqual(p.m.view(ada).seats, { left: 0, missed: 1, fill: "G house" });
+  assert.deepEqual([p.m.view(ben).seats, p.m.view(ben).full], [undefined, true]);
+  // she got in after all
+  has = 200;
+  comes(p, "Eve", { ticket });
+  assert.equal(p.m.view(ada).seats!.missed, 0);
+  assert.equal(p.m.view(ben).full, undefined);
+});
+
+test("no address to add money by is promised when there is nothing left to make it from", async () => {
+  let has = 100;
+  const p = pretend({ house: { room: () => seatsFor(has) } }), ada = join(p, p.m.first(), "Ada");
+  has = 2;
+  await assert.rejects(() => p.m.add(ada), refused(/can't make you an address just now/));
+  has = 100;
+  const { address } = await p.m.add(ada);
+  // the one they have goes on working
+  has = 0;
+  assert.equal((await p.m.add(ada)).address, address);
 });

@@ -5,6 +5,7 @@ import type { Handle } from "../handles.ts";
 import { inMemory } from "../keep.ts";
 import { FACES, lookOf } from "../looks.ts";
 import { sealedBytes, unsealedBytes } from "../pay/keys.ts";
+import { NO_SEATS, seatsFor } from "../pay/seats.ts";
 import { handlesOf, type MoneyLine } from "./accounts.ts";
 import { SHOWN_FOR } from "./usernames.ts";
 import { comes, done, join, last, moneyOf, phone, pretend, refused, rich, says, tick, yes, type P } from "./pretend.ts";
@@ -21,7 +22,7 @@ test("where it is open, anybody comes in with a name and a passkey, for as long 
   assert.equal(ada.me.first, undefined);
   comes(p, "Ben");
   assert.equal(p.m.guest().closed, true);
-  assert.throws(() => comes(p, "Eve"), refused(/full/));
+  assert.throws(() => comes(p, "Eve"), refused(/seat is taken/));
 });
 
 test("where it is not open, a username gets nobody in unless money waits for it", async () => {
@@ -373,12 +374,46 @@ test("a link that is passed on does not give away somebody's address", async () 
 
 test("a server that has just started says so, and not that it is full", () => {
   let step = "starting";
-  const p = open({ house: { room: () => step === "open", soon: () => step === "starting" } });
+  const p = open({ house: { room: () => (step === "open" ? { anybody: 9, owed: 9, doors: 9 } : NO_SEATS), soon: () => step === "starting" } });
   assert.deepEqual([p.m.guest().closed, p.m.guest().soon], [true, true]);
   assert.throws(() => comes(p, "Ada"), refused(/waking up/));
   step = "empty";
   assert.deepEqual([p.m.guest().closed, p.m.guest().soon], [true, undefined]);
-  assert.throws(() => comes(p, "Ada"), refused(/full/));
+  assert.throws(() => comes(p, "Ada"), refused(/seat is taken/));
   step = "open";
   comes(p, "Ada");
+});
+
+test("when it is full, whoever has money waiting still gets in, and nobody else does", async () => {
+  let has = 100;
+  const p = open({ house: { room: () => seatsFor(has) } }), maya = comes(p, "Maya");
+  await tick();
+  maya.account = { ...maya.account, balance: 10_000 };
+  await p.m.pay(maya, leo, 10);
+  yes(p, maya);
+  // what was left on 28 December 2026
+  has = 2.87;
+  const eve = p.m.names.ticket({ app: "x", name: "eve_test", uid: "1" }), mine = p.m.names.ticket(LEO);
+  assert.deepEqual([p.m.guest().closed, p.m.guest({ ticket: eve }).closed, p.m.guest({ ticket: mine }).closed], [true, true, false]);
+  assert.throws(() => comes(p, "Eve", { ticket: eve }), refused(/seat is taken for now. Come back/));
+  const him = comes(p, "Leo", { ticket: mine });
+  await done(p, maya, him);
+  assert.equal(him.account.balance, 10);
+});
+
+test("when nobody at all fits, whoever has money waiting hears that it waits, and until when", async () => {
+  let has = 100;
+  const p = open({ house: { room: () => seatsFor(has) } }), maya = comes(p, "Maya");
+  await tick();
+  maya.account = { ...maya.account, balance: 10_000 };
+  await p.m.pay(maya, leo, 10);
+  yes(p, maya);
+  has = 0;
+  const ticket = p.m.names.ticket(LEO), g = p.m.guest({ ticket });
+  assert.equal(g.closed, true);
+  assert.ok(g.waiting[0].until! > Date.now() + 6 * 86_400_000);
+  assert.throws(() => comes(p, "Leo", { ticket }), refused(/Your money waits for you/));
+  // it was only the seat that was missing
+  has = 100;
+  comes(p, "Leo", { ticket });
 });

@@ -66,7 +66,7 @@ function OutSheet() {
 
 /** A link for one friend, by the name you will call them. */
 function InviteSheet() {
-  const { sheet, open: show, me, act } = useMine();
+  const { sheet, open: show, view, me, act } = useMine();
   const open = sheet === "invite";
   const [name, setName] = useState(""), [made, setMade] = useState<Invited | null>(null), [why, setWhy] = useState<string | null>(null);
   const { done, copy } = useCopy();
@@ -82,6 +82,7 @@ function InviteSheet() {
   return (
     <Sheet open={open} onClose={() => show(null)} art="envelope" title={made ? `Send this to ${made.name}` : "Bring a friend in"}>
       <Words>{made ? "To nobody else. Whoever opens it first is who you pay. It works once, for a week." : "No money, just a link. They get their own card, and you can pay each other."}</Words>
+      {view.full && <p className="mt-3 text-[16px] font-bold leading-snug">Every seat is taken for now. Send them money and they get one.</p>}
       {made ? (
         <>
           <p className="mb-5 mt-5 select-all rounded-[20px] bg-mist px-5 py-4 text-[15px] font-medium leading-snug [overflow-wrap:anywhere]">{link}</p>

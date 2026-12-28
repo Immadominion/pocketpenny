@@ -49,7 +49,7 @@ export function pretend({ keep = inMemory(), net = {}, money: more = {}, house: 
     passkeyFrom: () => ({ verifier: "V", publicKey: new Uint8Array(65) }), ...more,
   }, keep);
   const m = createMembers(accounts, {
-    room: () => true, holds: async (a) => ({ ...held(a) }), saltFor: (id) => `salt ${id}`, addressFor: (salt) => `C ${salt}`, ownerOf: async () => null,
+    room: () => ({ anybody: 1_000, owed: 1_000, doors: 1_000 }), fill: () => "G house", holds: async (a) => ({ ...held(a) }), saltFor: (id) => `salt ${id}`, addressFor: (salt) => `C ${salt}`, ownerOf: async () => null,
     beginning: (a, until) => ({ question: b64(sha(`begin ${a} ${until}`)), yes: () => `begin ${a} ${until}` }),
     openDoor: async (salt) => `G ${salt}`, doorFor: async () => undefined,
     // the network's own word on the limit, which only this passkey changes

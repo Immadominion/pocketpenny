@@ -4,10 +4,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { carriedCard } from "@/lib/app/carried";
 import { canUseFace, makePasskey, showPasskey } from "@/lib/app/face";
 import { faceWord } from "@/lib/app/face-word";
+import type { Guest } from "@/lib/app/types";
 import { forget, invitation, keepAll, pinNext } from "@/lib/app/usePennywise";
 import { nameTrouble, tidyName } from "@/lib/brain/names";
 import { APPS, appOf, handleOf, isMasked, shown, type AppId, type Handle } from "@/lib/handles";
+import { longDayOf } from "@/lib/app/when";
 import { lookOf, type Look } from "@/lib/looks";
+import { are, both } from "@/lib/money";
 import { AppMark } from "./AppMark";
 import { CardEditor } from "./Card";
 import { useHere } from "./Provider";
@@ -51,14 +54,32 @@ export const NotYou = ({ login, onNot }: { login: Handle; onNot(): void }) => (
   </p>
 );
 
+/** Nobody new fits just now. Whoever is here already gets in as ever. */
+export const isFull = (g?: Guest | null) => !!g?.closed && !g.soon && !g.here;
+/** They logged in, and there is no seat for them. The page asks again by itself, so it opens when there is one. */
+export function Full({ onNot, leave, at }: { onNot?(): void; leave?(): void; at?: Back }) {
+  const { guest } = useHere(), [again, setAgain] = useState(false), { waiting, login } = guest!, cents = waiting.reduce((n, w) => n + w.cents, 0), until = Math.min(...waiting.map((w) => w.until ?? Infinity));
+  if (again || !login) return <LogIn leave={leave} at={at} />;
+  return (
+    <div className="card enter grid justify-items-center gap-3 px-6 pb-4 pt-9 text-center text-ink">
+      <p className="max-w-[16ch] text-balance font-display text-[34px] font-semibold leading-[1.04] tracking-[-0.02em]">{cents ? `Your ${both(cents)} ${are(cents)} waiting` : "Every seat is taken for now"}</p>
+      <p className="max-w-[32ch] text-pretty text-[17px] leading-snug text-ink/60">{cents ? `Every seat is taken for now. ${until < Infinity ? `They're kept for you until ${longDayOf(until)}. ` : ""}` : "More are coming. "}Leave this page open and it lets you in when there&apos;s one.</p>
+      <NotYou login={login} onNot={onNot ?? (() => setAgain(true))} />
+    </div>
+  );
+}
+
 /** Where they come back to. Nothing: the envelope they were looking at. */
 type Back = "app" | "you";
 /** The ways in, on a card of their own. */
-export function LogIn({ title = "Log in or sign up", leave, at }: { title?: string; leave?(): void; at?: Back }) {
+export function LogIn({ title, leave, at }: { title?: string; leave?(): void; at?: Back }) {
   const { guest } = useHere(), { busy, signIn } = useSignIn(), able = useAble(), word = useFaceWord();
+  // said before they log in, and not after. Some still get in, so the ways to stay
+  const full = isFull(guest), taken = "Every seat is taken for now", says = title ?? (full ? taken : "Log in or sign up");
   return (
-    <section aria-label={title} className="card enter grid w-full max-w-[440px] gap-5 px-6 pb-4 pt-8 text-center text-ink sm:px-8">
-      <h2 className="text-balance font-display text-[32px] font-semibold leading-[1.05] tracking-[-0.02em]">{title}</h2>
+    <section aria-label={says} className="card enter grid w-full max-w-[440px] gap-5 px-6 pb-4 pt-8 text-center text-ink sm:px-8">
+      <h2 className="text-balance font-display text-[32px] font-semibold leading-[1.05] tracking-[-0.02em]">{says}</h2>
+      {full && <p className="-mt-2 text-pretty text-[17px] leading-snug text-ink/60">{title ? `${taken}. ` : ""}Got an account, or money waiting for you? Come in.</p>}
       <Prove apps={guest?.doors ?? []} at={at} door leave={leave} />
       {able && <button type="button" disabled={busy} onClick={() => { leave?.(); void signIn(); }} className="quiet -mt-1 justify-center"><FingerprintIcon className="h-5 w-5" />{busy ? "Waiting" : `Been here before? Use ${word}`}</button>}
     </section>

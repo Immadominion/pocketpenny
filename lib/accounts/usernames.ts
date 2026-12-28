@@ -20,7 +20,7 @@ import { createProofs } from "./proofs.ts";
 /** Asks an app what somebody is called there now. Null: they have no username. Undefined: it would not say. */
 export type Ask = (uid: string) => Promise<string | null | undefined>;
 /** A payment that is waiting for whoever is looking, and who it is from. `by` is only ever a name in the same app. */
-export type From = { from: string; look: Look; by?: Handle; cents: Cents; note?: string };
+export type From = { from: string; look: Look; by?: Handle; cents: Cents; note?: string; /** when it goes back to them, if nobody claims it */ until?: number };
 
 const MOST_HANDLES = 20;
 /** Long enough for reading a payment back and saying yes. */
@@ -191,7 +191,7 @@ export function createUsernames(accounts: Accounts, keep: Keep, nameless: (what:
     const mine = appOf(h.to.app)!.asks === "username" ? handlesOf(by).find((x) => x.app === h.to.app) : undefined;
     return { from: by.me.name, look: lookFor(by.me), ...(mine ? { by: bare(mine) } : {}), cents: h.cents, ...(h.note ? { note: h.note } : {}) };
   };
-  const waiting = (h: Sure) => waitsFor(h).map(([by, x]) => fromWhom(by, x));
+  const waiting = (h: Sure) => waitsFor(h).map(([by, x]) => ({ ...fromWhom(by, x), until: x.until }));
   /** What a link leads to. It says who sent how much, and opens nothing. Links get passed on, so
       somebody's address is only whole for whoever showed that it is theirs. */
   function claim(code: string | undefined, sure: Handle[]): (From & { to: Handle; state: "waiting" | "gone" }) | undefined {

@@ -1,6 +1,6 @@
 import { keep } from "../keep.ts";
 import { REAL } from "../mode.ts";
-import { DAILY_LIMIT, addressFor, almostOpen, builtOn, carryIn, doorFor, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, roomInTheHouse, saltFor, swapAt, worth } from "../pay/house.ts";
+import { DAILY_LIMIT, addressFor, almostOpen, builtOn, carryIn, doorFor, holds, marketNow, mayGo, openDoor, openFor, openHouse, ownerOf, saltFor, seatsLeft, swapAt, theHouse, worth } from "../pay/house.ts";
 import { nameless, pepper, sealedBytes, unsealedBytes } from "../pay/keys.ts";
 import { practiceDollars } from "../pay/practice.ts";
 import { lendFor, poolNow, sharesOf, takeFor } from "../pay/savings.ts";
@@ -26,7 +26,7 @@ const AT_ONCE = 20_000;
 /** We pay a fee for each payment, a penny as much as a hundred dollars. This is far more than anybody sends to friends, and far less than it takes to empty the house. */
 const A_DAY = 50;
 export const members = () => (store.__members ??= createMembers(accounts(), {
-  room: roomInTheHouse, soon: almostOpen, holds, saltFor, addressFor, ownerOf, openDoor, doorFor, carryIn, worth, swapAt, mayGo, nameless, pepper,
+  room: seatsLeft, fill: () => theHouse().address, soon: almostOpen, holds, saltFor, addressFor, ownerOf, openDoor, doorFor, carryIn, worth, swapAt, mayGo, nameless, pepper,
   beginning: (account, until, passkey) => beginning(account, DAILY_LIMIT, until, passkeyFrom(passkey)),
   limitOf: (account) => limitOf({ account }), limitFor: (account, cents, passkey, rule) => limitFor({ account }, cents, passkeyFrom(passkey, rule)),
   keyFor: (account, more, passkey, rule) => keyFor({ account }, passkeyFrom(more), passkeyFrom(passkey, rule)), ruleOn: (account, more, after) => ruleOn({ account }, passkeyFrom(more), after),

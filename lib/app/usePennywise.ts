@@ -131,8 +131,8 @@ export function usePennywise() {
     return () => { clearTimeout(again); document.removeEventListener("visibilitychange", back); window.removeEventListener("hashchange", another); };
   }, [refresh]);
 
-  // while money is moving, the page could not reach us, or another phone is on this account, look again soon
-  const every = problem ? 3_000 : view?.moving ? 700 : linking || watching || view?.linked || view?.me.ready === false || (view?.me.practised && !view.balance && !view.lines.some((l) => l.kind === "money")) ? 2_000 : view ? 8_000 : guest?.soon ? 1_500 : 0;
+  // while money is moving, the page could not reach us, another phone is on this account, or there was no seat for them, look again soon
+  const every = problem ? 3_000 : view?.moving ? 700 : linking || watching || view?.linked || view?.me.ready === false || (view?.me.practised && !view.balance && !view.lines.some((l) => l.kind === "money")) ? 2_000 : view ? 8_000 : guest?.soon ? 1_500 : guest?.closed ? 15_000 : 0;
   useEffect(() => {
     if (!every) return;
     const t = window.setInterval(() => document.visibilityState === "visible" && void refresh(), every);

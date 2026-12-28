@@ -17,6 +17,7 @@ import { MARKET, MARKET_AT, MARKET_SALT, DESK_SALT, POOL_SALT, VENUE, contractAd
 import { wayToEuros } from "./euros.ts";
 import { practiceDollars } from "./practice.ts";
 import { addr, call, i128, sha256, struct, u32, u64, type Key } from "./signing.ts";
+import { A_PERSON, KEPT_BACK, NO_SEATS, seatsFor, type Seats } from "./seats.ts";
 import { canReceive, readBegin } from "./send.ts";
 import { DOLLAR, EURO, Refused, balanceOf, carryOut, codeOf, daysAwake, dollarsFor, exists, friendbot, giveBack, helped, housekeep, isUp, keepAwake, lyingAt, needsMemo, network, openAccount, priceEnds, readContract, spendable, toCents, units, written7, type Up } from "./stellar.ts";
 
@@ -29,10 +30,8 @@ const COIN = 10_000_000n;
 const FOR_THE_MARKET = 20n;
 /** What an account that sends payments starts with, and gets again when it is nearly out. Half of it stays put, because every address needs that. A payment takes about 0.005. */
 const FOR_A_CHANNEL = 2n, NEARLY_OUT = COIN / 2n;
-/** One more person: 0.5 for their account, their limit and the first dollars in it, and 1.5 lent to their door, which only somebody who adds money has. From dry runs on the real network, 25 December 2026. */
-const A_PERSON = 2n;
-/** Kept back, so that payments go on when no more accounts can be opened. */
-const KEPT_BACK = 3n;
+/** What has to be left before the first one can come in. */
+const TO_BEGIN = BigInt(KEPT_BACK + A_PERSON);
 /** For the fees of opening. The 1 that an address nobody has paid yet will keep for itself is counted on its own. Without it, whoever sends exactly what we ask for ends a hair short of letting the first one in. */
 const FOR_OPENING = 1n;
 const MOST_FOR_SETUP = 60n * COIN;
@@ -93,7 +92,7 @@ async function setUp(): Promise<boolean> {
 
   const has = await spendable(bank.publicKey()), isThere = await exists(bank.publicKey());
   const costs = (noMarket ? FOR_THE_MARKET : 0n) + BigInt(quiet.length) * FOR_A_CHANNEL;
-  const needs = costs ? (costs + FOR_OPENING + KEPT_BACK + A_PERSON + (isThere ? 0n : 1n)) * COIN - has : 0n;
+  const needs = costs ? (costs + FOR_OPENING + TO_BEGIN + (isThere ? 0n : 1n)) * COIN - has : 0n;
   house = { ...house, has: coins(has), needs: needs > 0n ? Math.ceil(coins(needs)) : 0, step: needs > 0n ? "waiting" : "setting up" };
   if (needs > 0n) return false;
 
@@ -134,11 +133,16 @@ async function stayAwake() {
   if (least < DAYS_AHEAD) console.warn(`pocketpenny: in ${least} days nobody can pay anymore, because the contracts it takes fall asleep. Send XLM to ${house.address}. It is tried again every day.`);
 }
 
+/** What the house can spend this minute. */
+async function count(): Promise<bigint> {
+  const has = await spendable(bank.publicKey());
+  house = { ...house, has: coins(has) };
+  return has;
+}
 /** Keeps the accounts that send payments from running dry. */
 async function tend() {
-  const [has, ...sending] = await Promise.all([bank, ...channels].map((k) => spendable(k.publicKey())));
-  house = { ...house, has: coins(has) };
-  if (!roomInTheHouse()) console.warn(`pocketpenny: ${house.has} XLM left in the house, at ${house.address}. Nobody new can come in until there is more.`);
+  const [has, ...sending] = await Promise.all([count(), ...channels.map((k) => spendable(k.publicKey()))]);
+  if (!seatsLeft().anybody) console.warn(`pocketpenny: ${house.has} XLM left in the house, at ${house.address}. Nobody new can come in until there is more.`);
   const dry = channels.filter((_, i) => sending[i] < NEARLY_OUT);
   if (dry.length && has > BigInt(dry.length) * FOR_A_CHANNEL * COIN)
     await atBank(() => housekeep(bank, dry.map((k) => Operation.payment({ destination: k.publicKey(), asset: Asset.native(), amount: `${FOR_A_CHANNEL}` }))));
@@ -167,6 +171,8 @@ export function openHouse(): Promise<void> {
     mind();
     setInterval(mind, DAY).unref();
     setInterval(look, 10 * 60_000).unref();
+    // people are at the door, so more is noticed soon after it comes
+    setInterval(() => { if (!seatsLeft().anybody) void count().catch(() => {}); }, 20_000).unref();
   })());
 }
 
@@ -175,16 +181,16 @@ export function openHouse(): Promise<void> {
 /** An account grows from its owner's passkey, so whoever still has that finds it again, even if we lose our list. */
 export const saltFor = (credentialId: string) => sha256(Buffer.from(`pennywise account ${credentialId}`)).toString("hex");
 export const addressFor = (salt: string) => contractAddress(net.passphrase, bank.publicKey(), Buffer.from(salt, "hex"));
-/** Whether there is enough in the house for one more person, with their door. It is counted again before anything is spent. */
-export const roomInTheHouse = () => house.step === "open" && house.has > Number(KEPT_BACK + A_PERSON);
+/** How many more fit. It is counted again before anything is spent. */
+export const seatsLeft = (): Seats => (house.step === "open" ? seatsFor(house.has) : NO_SEATS);
 /** Just started, and still looking at what is there. That takes seconds, and is not the same as being full. */
 export const almostOpen = () => house.step === "looking" || house.step === "setting up";
 /** Asked in the bank's queue, right before spending, so two people at once cannot both have the last of it. */
-async function mustHaveRoom() {
-  const has = await spendable(bank.publicKey());
-  house = { ...house, has: coins(has) };
-  if (has < (KEPT_BACK + A_PERSON) * COIN) throw new Refused("not enough in the house", []);
+async function mustHave(what: keyof Seats) {
+  if (!seatsFor(coins(await count()))[what]) throw new Refused("not enough in the house", []);
 }
+/** After it was spent, so that the next one is not promised what is gone. */
+const countAgain = () => void count().catch(() => {});
 
 /** An account whose only owner is this passkey. Nobody else, us included, can ever take that over.
     Asking again with the same salt finds the same account. `begin` is what they signed when they came in.
@@ -193,7 +199,7 @@ export async function openFor(owner: Key, salt: string, begin?: string): Promise
   const account = await retry("opening an account", 180, () => atBank(async () => {
     const { op, address } = openAccount(bank.publicKey(), Buffer.from(salt, "hex"), owner);
     const theirs = await ownerOf(address);
-    if (!theirs) { await mustHaveRoom(); await housekeep(bank, [op]); }
+    if (!theirs) { await mustHave("owed"); await housekeep(bank, [op]); countAgain(); }
     else if (Buffer.compare(theirs.publicKey, owner.publicKey)) throw new Refused("that account has another owner", []);
     return address;
   }), (e) => e instanceof Refused);
@@ -270,13 +276,14 @@ export async function openDoor(salt: string): Promise<string> {
   const door = doorOf(salt), at = door.publicKey();
   await retry("opening a door", 60, () => atBank(async () => {
     if (await exists(at)) return;
-    await mustHaveRoom();
+    await mustHave("doors");
     await housekeep(bank, [
       Operation.beginSponsoringFutureReserves({ sponsoredId: at }),
       Operation.createAccount({ destination: at, startingBalance: "0" }),
       Operation.changeTrust({ asset: DOLLAR, source: at }),
       Operation.endSponsoringFutureReserves({ source: at }),
     ], [door]);
+    countAgain();
   }), (e) => e instanceof Refused);
   return at;
 }

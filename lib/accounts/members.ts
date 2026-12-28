@@ -27,8 +27,9 @@ import type { Keep } from "../keep.ts";
 import { tidyLook, type Look } from "../looks.ts";
 import { both, eur, usd, type Cents } from "../money.ts";
 import { written, type Key } from "../pay/signing.ts";
+import type { Seats } from "../pay/seats.ts";
 import type { FaceAnswer, Change } from "../pay/send.ts";
-import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, postsFrom, postsUpTo, WAYS, type Accounts, type Me, type Member, type Passkey, type Way } from "./accounts.ts";
+import { Busy, handlesOf, lookFor, MOST_A_DAY, MOST_FRIENDS, postsFrom, postsUpTo, WAYS, type Accounts, type Me, type Member, type Passkey, type Proved, type Way } from "./accounts.ts";
 import { createAsks } from "./asks.ts";
 import { No } from "./no.ts";
 import { often } from "./often.ts";
@@ -41,8 +42,10 @@ import { bare, createUsernames, loginFrom, type From } from "./usernames.ts";
 
 /** What the door needs from the money side. Tests pass a pretend one. */
 export type House = Lender & {
-  /** whether Pocketpenny has started, and one more account can be opened */
-  room(): boolean;
+  /** how many more accounts can be opened, and for whom. None before Pocketpenny has started */
+  room(): Seats;
+  /** where whoever runs this sends more, so that more people fit */
+  fill(): string;
   /** there is no room only because the server has just started */
   soon?(): boolean;
   holds(account: string): Promise<{ dollars: Cents; euros: Cents }>;
@@ -92,7 +95,10 @@ type Invite = { by: string; name: string; until: number };
 /** `key`: when their passkey was last shown in this browser, and `by` which one. `pin`: when their PIN was last right here. Without either nothing leaves from here.
     `heard`: up to when it was told the news. */
 type Door = { chat: string; at: number; key?: number; by?: string; pin?: number; heard?: number };
-const INVITE = "invite", KEY = "key";
+const INVITE = "invite", KEY = "key", MISSED = "missed";
+const MISSED_FOR = 30 * 86_400_000;
+/** So many seats left is news, for whoever runs this. */
+const FEW = [10, 3, 0];
 const DAY = 86_400_000;
 export const INVITE_DAYS = 7;
 /** a browser nobody opened Pocketpenny in for this long has to show the passkey again */
@@ -156,7 +162,31 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   }
   const invitesOf = (s: Member) => keep.all<Invite>(INVITE).filter(([, i]) => i.by === s.id);
 
-  const room = () => members().length < rules.most && house.room();
+  /** Whoever came in and whose account is still being opened has a seat, and it is not paid for yet. */
+  const opening = () => members().filter((s) => !s.wallet).length;
+  /** How many more can come in. Fewer when nothing waits for them, so that money never waits for somebody who can't get in. */
+  const seats = (owed = false) => Math.max(0, Math.min(rules.most - members().length, house.room()[owed ? "owed" : "anybody"] - opening()));
+  const starting = () => !seats(true) && !!house.soon?.();
+
+  /** Somebody logged in and there was no seat. Kept without their name, so whoever runs this knows how many. */
+  const missedAs = (p: Proved) => house.nameless(`missed ${p.app} ${p.uid ?? p.name}`);
+  function missed(): number {
+    const all = keep.all<{ at: number }>(MISSED), old = all.filter(([, m]) => m.at < Date.now() - MISSED_FOR);
+    for (const [id] of old) keep.drop(MISSED, id);
+    return all.length - old.length;
+  }
+  /** Whoever runs this hears it when seats run out, once for each step down. */
+  function fewLeft() {
+    const runs = members().find((s) => s.me.first);
+    if (!runs || house.soon?.()) return;
+    const left = seats(), step = FEW.findLast((n) => left <= n), told = keep.get<{ step: number }>("mode", "seats")?.step;
+    if (step === told) return;
+    if (step === undefined) return keep.drop("mode", "seats");
+    keep.put("mode", "seats", { step });
+    // there are more than when they last heard
+    if (told !== undefined && told < step) return;
+    accounts.news(runs, { title: left ? `Room for ${left} more ${left === 1 ? "person" : "people"}` : "Pocketpenny is full", body: left ? "Add to it before it's full." : "Nobody new can come in until you add to it.", to: "/app/you#seats", stays: true, letter: true });
+  }
 
   // ---------- getting in ----------
 
@@ -292,9 +322,11 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   function guest({ code, ticket, link, claim, ask }: { code?: string; /** they logged in, and no account is theirs yet */ ticket?: string; /** our bot's link says that a username is theirs */ link?: string; claim?: string; ask?: string } = {}) {
     const by = from(code, true), login = names.look(ticket), linked = names.links.look(link), proved = [login, linked].filter((p) => !!p), here = proved.map((p) => names.hasStill(p)?.passkey.credentialId).find((id) => !!id);
     const asked = asks.look(ask), lets = !!asked && mayBringByLink(asked.by);
+    const waiting = proved.flatMap(names.waiting), closed = !seats(!!waiting.length), soon = starting();
+    if (closed && !soon && login && names.opens(login) && !here && !keep.get(MISSED, missedAs(login))) keep.put(MISSED, missedAs(login), { at: Date.now() });
     return {
-      invited: !!by || lets, from: by?.from, spent: !!code && !by, ...(ask ? { asked: asks.shown(ask) } : {}), closed: !room(), ...(!house.room() && house.soon?.() ? { soon: true as const } : {}), open: !!rules.open, apps: names.apps(), doors: names.doors(),
-      ...(login && names.opens(login) ? { login: bare(login) } : {}), proved: proved.map(bare), ...(here ? { here } : {}), waiting: proved.flatMap(names.waiting), claim: names.claim(claim, proved),
+      invited: !!by || lets, from: by?.from, spent: !!code && !by, ...(ask ? { asked: asks.shown(ask) } : {}), closed, ...(soon ? { soon: true as const } : {}), open: !!rules.open, apps: names.apps(), doors: names.doors(),
+      ...(login && names.opens(login) ? { login: bare(login) } : {}), proved: proved.map(bare), ...(here ? { here } : {}), waiting, claim: names.claim(claim, proved),
     };
   }
 
@@ -319,8 +351,9 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     const login = names.look(w.ticket), linked = names.links.look(w.link), shown = [login, linked].filter((p) => !!p);
     if (!login || !names.opens(login)) throw new No("Log in first.");
     const invited = invitation(w.code, true), asked = asks.look(w.ask), byLink = !invited && !rules.open && asked && mayBringByLink(asked.by) ? asked.by : undefined;
-    if (!invited && !byLink && !rules.open && !shown.some((p) => names.waiting(p).length)) throw new No(w.code ? NO_INVITE : "Nothing is waiting for you. Ask a friend for an invitation.");
-    if (!room()) throw new No(!house.room() && house.soon?.() ? "I'm just waking up. Try again in a few seconds." : "Pocketpenny is full for now.");
+    const owed = shown.some((p) => names.waiting(p).length);
+    if (!invited && !byLink && !rules.open && !owed) throw new No(w.code ? NO_INVITE : "Nothing is waiting for you. Ask a friend for an invitation.");
+    if (!seats(owed)) throw new No(starting() ? "I'm just waking up. Try again in a few seconds." : `Every seat is taken for now. ${owed ? "Your money waits for you." : "Come back in a while."}`);
     // one person, one account
     for (const p of shown) if (names.loginOf(p) || names.hasStill(p)) throw new No(`${inWords(p)} has an account already. Log in to that one.`);
     const name = checkName(w.name);
@@ -345,6 +378,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     // they came to pay somebody, who hears of them once they do
     if (asked) accounts.befriend(s, asked.by);
     names.drop(w.ticket!);
+    keep.drop(MISSED, missedAs(login));
     names.take(s, login, true);
     if (linked) { names.links.drop(w.link!); names.take(s, linked); }
     return s;
@@ -730,6 +764,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
     accounts.hear(s);
     await accounts.walletOf(s);
     if (!s.me.door) {
+      if (!house.room().doors) throw new No("I can't make you an address just now. Try again in a while. Friends can still pay you.");
       s.me.door = await house.openDoor(s.me.salt);
       accounts.touch(s);
     }
@@ -762,6 +797,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
       asks.sweep();
       repeats.run();
       savings.run();
+      fewLeft();
       void savings.fresh();
       const all = members(), s = all[turn++ % all.length];
       if (s) void (async () => {
@@ -778,7 +814,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   /** The username a friend was found by, while it is still theirs. Which others they have is theirs to tell. */
   const foundBy = (them: Member, h?: Handle) => (h && handlesOf(them).some((x) => sameHandle(x, h)) ? { handle: bare(h) } : {});
   const view = (s: Member, claim?: string, ask?: string) => ({
-    ...accounts.view(s), apps: names.apps(), doors: names.doors(), claim: names.claim(claim, handlesOf(s)),
+    ...accounts.view(s), ...(seats() ? {} : { full: true as const }), ...(s.me.first ? { seats: { left: seats(), missed: missed(), fill: house.fill() } } : {}), apps: names.apps(), doors: names.doors(), claim: names.claim(claim, handlesOf(s)),
     asks: asks.forThem(s), asking: asks.byThem(s), ...(ask ? { asked: asks.shown(ask, s) } : {}),
     savings: savings.view(s), repeats: repeats.view(s), ...(toSwap(s) ? { swap: { much: coins(toSwap(s)!.own), cents: toSwap(s)!.cents } } : {}),
     me: {
@@ -789,7 +825,7 @@ export function createMembers(accounts: Accounts, house: House, keep: Keep, rule
   });
 
   return {
-    first, from, room, guest, comeIn, signIn, signOut, byKey, letIn, heard, unlocked, mayPay, trusted, pinOf, tryPin, setPin, unlock, looks, keysOf, keyIn, addKey, lose, found, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
+    first, from, seats, fewLeft, guest, comeIn, signIn, signOut, byKey, letIn, heard, unlocked, mayPay, trusted, pinOf, tryPin, setPin, unlock, looks, keysOf, keyIn, addKey, lose, found, ask: () => questions.ask(), begin, invite, accept, call, remove, setName, setLook, setCoin, setLimit,
     pay, meetAsker, callBack, posts, postsMost, setUsual, sawWhy, sawPosts, practice, add, swap, want, out, look, fetch, rounds, view, names, asks, repeats, savings,
   };
 }
