@@ -132,11 +132,19 @@ async function build(source: string, ops: xdr.Operation[], about?: xdr.SorobanTr
   return b.setTimeout(60).build();
 }
 
-async function withResources(tx: Transaction): Promise<Transaction> {
-  const sim = await within(15_000, server.simulateTransaction(tx));
-  if (rpc.Api.isSimulationError(sim)) throw new Refused(sim.error.split("\n")[0], contractErrors(sim));
-  return rpc.assembleTransaction(tx, sim).build() as Transaction;
+/** Has the network try something without sending it. A server with too much to do says so in the same place as a real no.
+    That is no answer at all, so it is asked again, and if it stays busy whoever asked hears that and not a no. */
+async function tryOut(tx: Transaction) {
+  for (let again = 1; ; again++) {
+    const sim = await within(15_000, server.simulateTransaction(tx));
+    if (!rpc.Api.isSimulationError(sim)) return sim;
+    const said = sim.error.split("\n")[0];
+    if (!said.startsWith("preflight queue full")) throw new Refused(said, contractErrors(sim));
+    if (again > 3) throw new Error(said);
+    await new Promise((r) => setTimeout(r, again * 300));
+  }
 }
+const withResources = async (tx: Transaction) => rpc.assembleTransaction(tx, await tryOut(tx)).build() as Transaction;
 
 function contractErrors(sim: rpc.Api.SimulateTransactionErrorResponse): number[] {
   const topics = sim.events.flatMap((e) => (e.event.body as unknown as { v0: { topics: xdr.ScVal[] } }).v0.topics);
@@ -194,9 +202,7 @@ export const readContract = async (op: xdr.Operation) => scValToNative((await dr
 /** What would come of a call. Nothing is sent, so nobody has to have approved it. */
 export async function dryRun(op: xdr.Operation) {
   const tx = new TransactionBuilder(new Account(NOBODY, "0"), { fee: "100", networkPassphrase: net.passphrase }).addOperation(op).setTimeout(30).build();
-  const sim = await within(15_000, server.simulateTransaction(tx));
-  if (rpc.Api.isSimulationError(sim)) throw new Refused(sim.error.split("\n")[0], contractErrors(sim));
-  return sim;
+  return tryOut(tx);
 }
 export const balanceOf = (token: string, who: string): Promise<bigint> => readContract(call(token, "balance", addr(who)));
 export const quote = async (dollars: bigint): Promise<bigint> => (await readContract(call(net.desk, "quote", i128(dollars)))).euros_out;
