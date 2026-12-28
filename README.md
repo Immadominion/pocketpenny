@@ -95,7 +95,7 @@ No passkey at hand, or nobody to pay? Made-up people do all of it, with somebody
 
 ```bash
 npm run people    # about six minutes, and it prints what held
-npm test          # 554 tests
+npm test          # 561 tests
 ```
 
 ## How it works
@@ -182,7 +182,7 @@ Everything below is for a coding agent, or for somebody checking this with one.
 |---|---|---|
 | `npm install` | under a minute | no errors, 0 known vulnerabilities |
 | `npm run typecheck` | seconds | no output |
-| `npm test` | about a minute | 554 pass, 0 fail. No network needed |
+| `npm test` | about a minute | 561 pass, 0 fail. No network needed |
 | `npm run build` | 1 to 4 minutes | ends with the route table |
 | `npm run people` | about 6 minutes | needs the build and a connection. Starts its own server on 5214, opens accounts on testnet, pays, claims, attacks. Ends with `All of it held` |
 | `npm start`, then `npm run check -- http://localhost:5210` | seconds | ends with `All good` |
