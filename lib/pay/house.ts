@@ -143,8 +143,9 @@ async function count(): Promise<bigint> {
 async function tend() {
   const [has, ...sending] = await Promise.all([count(), ...channels.map((k) => spendable(k.publicKey()))]);
   if (!seatsLeft().anybody) console.warn(`pocketpenny: ${house.has} XLM left in the house, at ${house.address}. Nobody new can come in until there is more.`);
-  const dry = channels.filter((_, i) => sending[i] < NEARLY_OUT);
-  if (dry.length && has > BigInt(dry.length) * FOR_A_CHANNEL * COIN)
+  // they run out at about the same time, so when there is not enough for all of them, some get theirs
+  const dry = channels.filter((_, i) => sending[i] < NEARLY_OUT).slice(0, Math.max(0, Number((has - 1n) / (FOR_A_CHANNEL * COIN))));
+  if (dry.length)
     await atBank(() => housekeep(bank, dry.map((k) => Operation.payment({ destination: k.publicKey(), asset: Asset.native(), amount: `${FOR_A_CHANNEL}` }))));
 }
 

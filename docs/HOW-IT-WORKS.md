@@ -41,4 +41,4 @@ One server that stays on, with a disk. The `Dockerfile` builds and starts it, an
 npm run check -- https://your-address
 ```
 
-With real money, nothing of ours has to be put up first, so it opens with 13 XLM. Each person after that costs about 0.4 XLM, and 1.5 more is lent to whoever adds money. Everything but the euro market is the same as in practice. Paying somebody in euros is off until `NEXT_PUBLIC_EUROS=yes`, because that market costs about 18 XLM to put up.
+With real money, nothing of ours has to be put up first, so it opens with 15 XLM. Each person after that costs about 0.4 XLM, and 1.5 more is lent to whoever adds money. Everything but the euro market is the same as in practice. Paying somebody in euros is off until `NEXT_PUBLIC_EUROS=yes`, because that market costs about 18 XLM to put up.

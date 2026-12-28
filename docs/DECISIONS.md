@@ -107,11 +107,11 @@ At most $200 to one person at a time. A penny is the least, because somebody who
 
 One account, the house, pays every fee. Nobody else ever needs XLM. Until it is filled the site says "I'm not open yet", and the log says how much is missing and where to send it. New accounts wait when it runs low, and payments go on.
 
-**When it runs low, who comes first.** The payments of whoever is here. Then whoever has money waiting for them: the last 3 XLM are kept for payments and for them, so they still get in when nobody else does. Then anybody else, who needs 2: 0.5 to come in and 1.5 for an address to add money by. `lib/pay/seats.ts` counts. Somebody who finds no seat reads that before they log in, and the page they left open lets them in by itself. While it is full the server looks for more every 20 seconds. Whoever runs it sees under You how many more fit and how many found it full, and gets a notification at 10, at 3 and at none.
+**When it runs low, who comes first.** The payments of whoever is here: the last 3 XLM are for those, and nobody new touches them. Then whoever has money waiting for them, who has 2 more kept, so they still get in when nobody else does. Then anybody else, who needs 2: 0.5 to come in and 1.5 for an address to add money by. `lib/pay/seats.ts` counts. Somebody who finds no seat reads that before they log in, and the page they left open lets them in by itself. While it is full the server looks for more every 20 seconds. Whoever runs it sees under You how many more fit and how many found it full, and gets a notification at 10, at 3 and at none.
 
 | | XLM, from dry runs on the real network |
 |---|---|
-| Opening for business, once | 13 has to be there. 6 of it goes to the three accounts that send payments, and the rest is for people and fees |
+| Opening for business, once | 15 has to be there. 6 of it goes to the three accounts that send payments, and the rest is for people and fees |
 | Keeping the contracts awake, from spring, if nobody else does | up to about 20 a month |
 | A new account, its limit and its first dollars | about 0.5 |
 | The euro market, once, only with `NEXT_PUBLIC_EUROS=yes` | about 18 |

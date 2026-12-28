@@ -391,8 +391,7 @@ test("when it is full, whoever has money waiting still gets in, and nobody else 
   maya.account = { ...maya.account, balance: 10_000 };
   await p.m.pay(maya, leo, 10);
   yes(p, maya);
-  // what was left on 28 December 2026
-  has = 2.87;
+  has = 5;
   const eve = p.m.names.ticket({ app: "x", name: "eve_test", uid: "1" }), mine = p.m.names.ticket(LEO);
   assert.deepEqual([p.m.guest().closed, p.m.guest({ ticket: eve }).closed, p.m.guest({ ticket: mine }).closed], [true, true, false]);
   assert.throws(() => comes(p, "Eve", { ticket: eve }), refused(/seat is taken for now. Come back/));

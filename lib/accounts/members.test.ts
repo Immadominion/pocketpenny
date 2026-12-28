@@ -534,7 +534,7 @@ test("after a restart everybody is still there, and an account that was being op
 test("a seat is taken from the moment somebody comes in, before their account is paid for", async () => {
   let open!: () => void;
   const until = new Promise<void>((r) => { open = r; });
-  const p = pretend({ open: true, most: 60, house: { room: () => seatsFor(7) }, money: { openFor: async (_owner, salt) => { await until; return { account: `C ${salt}`, salt }; } } });
+  const p = pretend({ open: true, most: 60, house: { room: () => seatsFor(9) }, money: { openFor: async (_owner, salt) => { await until; return { account: `C ${salt}`, salt }; } } });
   comes(p, "Ada");
   assert.equal(p.m.guest().closed, false);
   comes(p, "Ben");
@@ -551,10 +551,10 @@ test("whoever runs it hears when seats run out, once for each step, and sees how
   await tick();
   p.accounts.whenNews((s, n) => { assert.equal(s, ada); told.push(n.title); });
   const at = (left: number) => { has = left; p.m.fewLeft(); p.m.fewLeft(); };
-  at(200); at(23); at(21); at(5); at(3);
+  at(200); at(25); at(23); at(7); at(5);
   assert.deepEqual(told, ["Room for 10 more people", "Room for 1 more person", "Pocketpenny is full"]);
   // more came, and it runs out again
-  at(200); at(3);
+  at(200); at(5);
   assert.deepEqual(told.slice(3), ["Pocketpenny is full"]);
   const ticket = p.m.names.ticket({ app: "x", name: "eve_test", uid: "1" });
   for (let i = 0; i < 3; i++) p.m.guest({ ticket });
@@ -571,7 +571,7 @@ test("whoever runs it hears when seats run out, once for each step, and sees how
 test("no address to add money by is promised when there is nothing left to make it from", async () => {
   let has = 100;
   const p = pretend({ house: { room: () => seatsFor(has) } }), ada = join(p, p.m.first(), "Ada");
-  has = 2;
+  has = 4;
   await assert.rejects(() => p.m.add(ada), refused(/can't make you an address just now/));
   has = 100;
   const { address } = await p.m.add(ada);
